@@ -1,0 +1,299 @@
+{
+  "date": "2026-11-30",
+  "last_verified_date": "2026-11-30",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 41,119.55（17MA 40,329.16／45MA 44,544.25／117MA 44,989.56／189MA 資料不足）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,611.9 億（單日 +10.1 億 / 5日 -4.3 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": ""
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 21:30 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待 21:30 AI 審計",
+      "total_candidates": 5,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待 21:30 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2323",
+          "stock_name": "中環",
+          "sector": "光碟片與記憶媒體製造",
+          "close": 11.65,
+          "signal": "即將金叉",
+          "vol_status": "💧 量縮整理 (0.75x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2323/technical-chart",
+            "war_room": "charts/2323_fund.html"
+          }
+        },
+        {
+          "stock_id": "2207",
+          "stock_name": "和泰車",
+          "sector": "汽車銷售與租賃通路",
+          "close": 562.0,
+          "signal": "即將金叉",
+          "vol_status": "🔥 放量點火 (3.13x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2207/technical-chart",
+            "war_room": "charts/2207_fund.html"
+          }
+        },
+        {
+          "stock_id": "2603",
+          "stock_name": "長榮",
+          "sector": "貨櫃航運",
+          "close": 254.5,
+          "signal": "即將金叉",
+          "vol_status": "🔥 放量點火 (2.27x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2603/technical-chart",
+            "war_room": "charts/2603_fund.html"
+          }
+        },
+        {
+          "stock_id": "1216",
+          "stock_name": "統一",
+          "sector": "食品加工與綜合通路",
+          "close": 77.6,
+          "signal": "剛金叉起漲",
+          "vol_status": "📈 溫和放量 (1.78x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
+            "war_room": "charts/1216_fund.html"
+          }
+        },
+        {
+          "stock_id": "3293",
+          "stock_name": "鈊象",
+          "sector": "數位遊戲研發與博弈授權",
+          "close": 810.0,
+          "signal": "即將金叉",
+          "vol_status": "📈 溫和放量 (1.59x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
+            "war_room": "charts/3293_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 22:00 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待 22:00 AI 審計",
+      "total_candidates": 16,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待 22:00 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "4526",
+          "stock_name": "東台",
+          "sector": "工具機與精密機械",
+          "close": 35.3,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.06x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/4526/technical-chart",
+            "war_room": "charts/4526_fund.html"
+          }
+        },
+        {
+          "stock_id": "2033",
+          "stock_name": "佳大",
+          "sector": "鋼鐵線材與預力鋼絞線",
+          "close": 66.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.27x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2033/technical-chart",
+            "war_room": "charts/2033_fund.html"
+          }
+        },
+        {
+          "stock_id": "2615",
+          "stock_name": "萬海",
+          "sector": "貨櫃航運",
+          "close": 97.0,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "🔥 放量點火 (2.83x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2615/technical-chart",
+            "war_room": "charts/2615_fund.html"
+          }
+        },
+        {
+          "stock_id": "2882",
+          "stock_name": "國泰金",
+          "sector": "金控與綜合金融服務",
+          "close": 104.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "🔥 放量點火 (2.06x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2882/technical-chart",
+            "war_room": "charts/2882_fund.html"
+          }
+        },
+        {
+          "stock_id": "2891",
+          "stock_name": "中信金",
+          "sector": "綜合商業銀行與金控",
+          "close": 68.8,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "📈 溫和放量 (1.68x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2891/technical-chart",
+            "war_room": "charts/2891_fund.html"
+          }
+        },
+        {
+          "stock_id": "2637",
+          "stock_name": "慧洋-KY",
+          "sector": "散裝航運",
+          "close": 88.2,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.67x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2637/technical-chart",
+            "war_room": "charts/2637_fund.html"
+          }
+        },
+        {
+          "stock_id": "7711",
+          "stock_name": "永擎",
+          "sector": "伺服器與資料中心設備",
+          "close": 411.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "➡️ 量能平穩 (0.88x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/7711/technical-chart",
+            "war_room": "charts/7711_fund.html"
+          }
+        },
+        {
+          "stock_id": "2885",
+          "stock_name": "元大金",
+          "sector": "綜合證券與金融控股",
+          "close": 64.2,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "🔥 放量點火 (2.17x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
+            "war_room": "charts/2885_fund.html"
+          }
+        },
+        {
+          "stock_id": "1301",
+          "stock_name": "台塑",
+          "sector": "石化基礎原料與塑膠製品",
+          "close": 62.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.77x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1301/technical-chart",
+            "war_room": "charts/1301_fund.html"
+          }
+        },
+        {
+          "stock_id": "8227",
+          "stock_name": "巨有科技",
+          "sector": "ASIC設計與矽智財",
+          "close": 211.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.49x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/8227/technical-chart",
+            "war_room": "charts/8227_fund.html"
+          }
+        },
+        {
+          "stock_id": "6112",
+          "stock_name": "邁達特",
+          "sector": "企業IT系統整合與雲端服務",
+          "close": 44.6,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.30x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/6112/technical-chart",
+            "war_room": "charts/6112_fund.html"
+          }
+        },
+        {
+          "stock_id": "2006",
+          "stock_name": "東和鋼鐵",
+          "sector": "電爐煉鋼與型鋼鋼筋",
+          "close": 81.8,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "🔥 放量點火 (2.15x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2006/technical-chart",
+            "war_room": "charts/2006_fund.html"
+          }
+        },
+        {
+          "stock_id": "6834",
+          "stock_name": "天二科技",
+          "sector": "被動元件-晶片電阻",
+          "close": 88.0,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.79x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/6834/technical-chart",
+            "war_room": "charts/6834_fund.html"
+          }
+        },
+        {
+          "stock_id": "4961",
+          "stock_name": "天鈺",
+          "sector": "IC設計-驅動與電源IC",
+          "close": 175.0,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "➡️ 量能平穩 (0.87x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/4961/technical-chart",
+            "war_room": "charts/4961_fund.html"
+          }
+        },
+        {
+          "stock_id": "2609",
+          "stock_name": "陽明",
+          "sector": "貨櫃航運",
+          "close": 55.7,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.68x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2609/technical-chart",
+            "war_room": "charts/2609_fund.html"
+          }
+        },
+        {
+          "stock_id": "2851",
+          "stock_name": "中再保",
+          "sector": "再保險業",
+          "close": 41.8,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "➡️ 量能平穩 (0.94x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2851/technical-chart",
+            "war_room": "charts/2851_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

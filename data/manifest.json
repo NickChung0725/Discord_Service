@@ -1,6 +1,7 @@
 {
-  "updated_at": "2026-11-27 22:34:26",
+  "updated_at": "2026-11-30 22:14:19",
   "available_dates": [
+    "2026-11-30",
     "2026-11-27",
     "2026-11-26",
     "2026-11-25",
@@ -20,10 +21,7 @@
     "2026-11-05",
     "2026-11-04",
     "2026-11-03",
-    "2026-11-02",
-    "2026-10-30",
-    "2026-10-29",
-    "2026-10-28"
+    "2026-11-02"
   ],
   "strategies_catalog": [
     {
@@ -38,10 +36,10 @@
     }
   ],
   "rolling_30d_summary": {
-    "settled_trades": 21,
-    "win_rate_pct": 28.6,
-    "profit_factor": 0.22,
-    "false_negative_rate_pct": 15.5
+    "settled_trades": 23,
+    "win_rate_pct": 34.8,
+    "profit_factor": 0.36,
+    "false_negative_rate_pct": 18.3
   },
   "stock_search_index": {
     "1216": {
@@ -50,6 +48,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/1216/technical-chart",
       "war_room_url": "charts/1216_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "alignment_2130",
@@ -84,13 +89,6 @@
           "category": "TOP_PICK",
           "rank": 5,
           "score": 82
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -100,6 +98,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/1301/technical-chart",
       "war_room_url": "charts/1301_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-04",
           "strategy_id": "rebound_2200",
@@ -240,21 +245,6 @@
         }
       ]
     },
-    "1727": {
-      "stock_name": "中華化",
-      "sector": "電子化學品與基礎化工",
-      "wantgoo_url": "https://www.wantgoo.com/stock/1727/technical-chart",
-      "war_room_url": "charts/1727_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "1808": {
       "stock_name": "潤隆",
       "sector": "建材營造-住宅與商辦開發",
@@ -321,6 +311,13 @@
       "war_room_url": "charts/2006_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -376,11 +373,19 @@
           "category": "TOP_PICK",
           "rank": 2,
           "score": 88
-        },
+        }
+      ]
+    },
+    "2033": {
+      "stock_name": "佳大",
+      "sector": "鋼鐵線材與預力鋼絞線",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2033/technical-chart",
+      "war_room_url": "charts/2033_fund.html",
+      "appearances": [
         {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
           "rank": null,
           "score": null
         }
@@ -408,21 +413,6 @@
         }
       ]
     },
-    "2059": {
-      "stock_name": "川湖",
-      "sector": "伺服器與筆電滑軌及鉸鏈",
-      "wantgoo_url": "https://www.wantgoo.com/stock/2059/technical-chart",
-      "war_room_url": "charts/2059_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "2061": {
       "stock_name": "風青",
       "sector": "電器電纜",
@@ -444,6 +434,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2207/technical-chart",
       "war_room_url": "charts/2207_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "alignment_2130",
@@ -587,13 +584,6 @@
           "category": "PENDING_SCAN",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -603,6 +593,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2323/technical-chart",
       "war_room_url": "charts/2323_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-20",
           "strategy_id": "alignment_2130",
@@ -684,28 +681,6 @@
         }
       ]
     },
-    "2362": {
-      "stock_name": "藍天",
-      "sector": "電腦及週邊設備業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/2362/technical-chart",
-      "war_room_url": "charts/2362_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "2377": {
       "stock_name": "微星",
       "sector": "品牌電競PC與主機板",
@@ -777,13 +752,6 @@
           "category": "PENDING_SCAN",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -795,21 +763,6 @@
       "appearances": [
         {
           "date": "2026-11-04",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
-    "2434": {
-      "stock_name": "統懋",
-      "sector": "半導體業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/2434/technical-chart",
-      "war_room_url": "charts/2434_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-28",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
           "rank": null,
@@ -851,13 +804,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -893,21 +839,6 @@
           "date": "2026-11-03",
           "strategy_id": "alignment_2130",
           "category": "AVOID",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
-    "2481": {
-      "stock_name": "強茂",
-      "sector": "半導體業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/2481/technical-chart",
-      "war_room_url": "charts/2481_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-28",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
           "rank": null,
           "score": null
         }
@@ -964,6 +895,13 @@
       "war_room_url": "charts/2603_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-26",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
@@ -1008,18 +946,18 @@
       "war_room_url": "charts/2609_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 4,
           "score": 76
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 4,
-          "score": 79
         }
       ]
     },
@@ -1029,6 +967,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2615/technical-chart",
       "war_room_url": "charts/2615_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
@@ -1063,20 +1008,6 @@
           "category": "TOP_PICK",
           "rank": 3,
           "score": 85
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 2,
-          "score": 84
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 2,
-          "score": 84
         }
       ]
     },
@@ -1148,27 +1079,6 @@
           "category": "WATCHLIST",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 3,
-          "score": 78
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 5,
-          "score": 76
         }
       ]
     },
@@ -1178,6 +1088,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2637/technical-chart",
       "war_room_url": "charts/2637_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
@@ -1205,27 +1122,6 @@
           "category": "TOP_PICK",
           "rank": 4,
           "score": 83
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 3,
-          "score": 81
         }
       ]
     },
@@ -1257,6 +1153,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2851/technical-chart",
       "war_room_url": "charts/2851_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
@@ -1331,6 +1234,13 @@
       "war_room_url": "charts/2882_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1366,6 +1276,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2885/technical-chart",
       "war_room_url": "charts/2885_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
@@ -1418,6 +1335,13 @@
       "war_room_url": "charts/2891_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1452,13 +1376,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -1474,28 +1391,6 @@
           "category": "TOP_PICK",
           "rank": 1,
           "score": 82
-        }
-      ]
-    },
-    "3022": {
-      "stock_name": "威強電",
-      "sector": "電腦及週邊設備業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/3022/technical-chart",
-      "war_room_url": "charts/3022_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -1540,27 +1435,6 @@
           "category": "TOP_PICK",
           "rank": 1,
           "score": 93
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 1,
-          "score": 88
-        },
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 1,
-          "score": 89
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 1,
-          "score": 89
         }
       ]
     },
@@ -1572,13 +1446,6 @@
       "appearances": [
         {
           "date": "2026-11-02",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-30",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
           "rank": null,
@@ -1700,28 +1567,6 @@
           "category": "PENDING_SCAN",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
-    "3219": {
-      "stock_name": "倚強科",
-      "sector": "其他電子類",
-      "wantgoo_url": "https://www.wantgoo.com/stock/3219/technical-chart",
-      "war_room_url": "charts/3219_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -1742,27 +1587,6 @@
           "date": "2026-11-04",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "TOP_PICK",
-          "rank": 2,
-          "score": 82
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
           "rank": null,
           "score": null
         }
@@ -1789,6 +1613,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/3293/technical-chart",
       "war_room_url": "charts/3293_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "alignment_2130",
@@ -1862,13 +1693,6 @@
         },
         {
           "date": "2026-11-02",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-30",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
           "rank": null,
@@ -2105,13 +1929,6 @@
           "category": "PENDING_SCAN",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2130,13 +1947,6 @@
         },
         {
           "date": "2026-11-02",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-30",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
           "rank": null,
@@ -2245,6 +2055,21 @@
         }
       ]
     },
+    "4526": {
+      "stock_name": "東台",
+      "sector": "工具機與精密機械",
+      "wantgoo_url": "https://www.wantgoo.com/stock/4526/technical-chart",
+      "war_room_url": "charts/4526_fund.html",
+      "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
     "4542": {
       "stock_name": "科嶠",
       "sector": "電子零組件業",
@@ -2346,13 +2171,6 @@
           "category": "PENDING_SCAN",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2362,6 +2180,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/4961/technical-chart",
       "war_room_url": "charts/4961_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
@@ -2411,49 +2236,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
-    "5487": {
-      "stock_name": "通泰",
-      "sector": "半導體業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/5487/technical-chart",
-      "war_room_url": "charts/5487_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-29",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2472,6 +2254,21 @@
         }
       ]
     },
+    "6112": {
+      "stock_name": "邁達特",
+      "sector": "企業IT系統整合與雲端服務",
+      "wantgoo_url": "https://www.wantgoo.com/stock/6112/technical-chart",
+      "war_room_url": "charts/6112_fund.html",
+      "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
     "6187": {
       "stock_name": "萬潤",
       "sector": "其他電子類",
@@ -2480,20 +2277,6 @@
       "appearances": [
         {
           "date": "2026-11-02",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-10-28",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
           "rank": null,
@@ -2846,6 +2629,13 @@
       "war_room_url": "charts/6834_fund.html",
       "appearances": [
         {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-23",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -2909,13 +2699,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-10-28",
-          "strategy_id": "alignment_2130",
-          "category": "WATCHLIST",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2925,6 +2708,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/7711/technical-chart",
       "war_room_url": "charts/7711_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
@@ -2985,27 +2775,19 @@
         }
       ]
     },
-    "8103": {
-      "stock_name": "瀚荃",
-      "sector": "電子工業",
-      "wantgoo_url": "https://www.wantgoo.com/stock/8103/technical-chart",
-      "war_room_url": "charts/8103_fund.html",
-      "appearances": [
-        {
-          "date": "2026-10-30",
-          "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "8227": {
       "stock_name": "巨有科技",
       "sector": "ASIC設計與矽智財",
       "wantgoo_url": "https://www.wantgoo.com/stock/8227/technical-chart",
       "war_room_url": "charts/8227_fund.html",
       "appearances": [
+        {
+          "date": "2026-11-30",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-17",
           "strategy_id": "rebound_2200",
