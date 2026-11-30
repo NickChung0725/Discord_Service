@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-30 22:14:19",
+  "updated_at": "2026-12-01 00:46:57",
   "overall": {
     "settled_trades": 23,
     "win_rate_pct": 34.8,
@@ -24,6 +24,14 @@
     }
   },
   "weekly": [
+    {
+      "period": "2026-W49",
+      "settled_trades": 0,
+      "win_rate_pct": null,
+      "profit_factor": null,
+      "false_negative_rate_pct": null,
+      "whipsaw_count": 0
+    },
     {
       "period": "2026-W48",
       "settled_trades": 3,

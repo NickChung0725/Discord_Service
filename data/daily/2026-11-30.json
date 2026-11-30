@@ -12,79 +12,203 @@
     {
       "id": "alignment_2130",
       "tab_name": "🔥 21:30 右側順勢強勢股",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待 21:30 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 5,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待 21:30 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 5,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "美東11/30美股續彈，費半+2.69%、台積電ADR+3.74%、EWT+4.72%，VIX回落至22.89，對台股開盤具順風助力且未觸及熔斷。惟台股11/30收41,119.55仍處紅燈空頭警戒，雖站上17MA但下彎季線45MA反壓沉重，且大盤融資5,611.9億單日微增10.1億、近5日未續清，散戶凹單疑慮猶存。嚴控總曝險上限25%，絕不追高開盤，專注低Beta強勢股拉回支撐分批低接。",
+      "recommended_exposure_pct": 25,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
+        {
+          "rank": 1,
+          "stock_id": "3293",
+          "stock_name": "鈊象",
+          "sector": "數位遊戲研發與博弈授權",
+          "score": 90,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 35.0,
+          "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
+            "war_room": "charts/3293_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 810.0,
+            "chase_limit": 810.0,
+            "weighted_avg_entry": 776.5,
+            "tier1": {
+              "price": 796.0,
+              "text": "【第1批 30% 試單】788~796元（中值792）。回測MA3(791.7)、0.236回檔(788)與下檔大量區#1(786~797)上緣，量縮止穩且日K不破50觸發。"
+            },
+            "tier2": {
+              "price": 778.0,
+              "text": "【第2批 40% 核心】770~778元（中值774）。回測上升MA17(775.8)、0.382回檔(769)與全區POC(766)上方，留長下影或外資續買觸發。"
+            },
+            "tier3": {
+              "price": 755.0,
+              "text": "【第3批 30% 黃金坑】745~755元（中值750）。大盤急殺回測MA117(751.7)與0.500黃金分割(753)鐵板區，融資減肥且法人護盤觸發。"
+            },
+            "tp1": 850.0,
+            "tp2": 926.0,
+            "stop_loss": 730.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "具備極高護城河，2026Q3毛利率97.60%、營益率連兩季擴張至61.65%，年化ROE達76.50%，TTM EPS 45.84元。10月營收年增18.73%、自結稅前EPS達5.39元，合約負債連三季升至3.29億元，高度印證美國授權佔比升至14%及整體授權佔比達73%~76%的成長動能。前瞻PE僅17.5x低於同業中位數，長線勝率極高。｜籌碼底氣：外資近20日買超3,078張（持股37.08%）、投信同步買超787張，融資大減564張且使用率僅1.93%，呈現完美土洋法人鎖碼、散戶退場之強勢籌碼結構。｜技術與支撐定位：11/30帶量長紅收810元站穩五線之上，均線全數上揚；KD金叉向上(65.4/56.5)、MACD翻紅，20日RS+10.09%且Beta僅0.44極具抗震力。籌碼面近20日外資+3,078張、投信+787張土洋齊買，融資大減564張；11/20集保大戶60.9%(週增0.7%)集中度升。庫存曝險OPEN無衝突，惟現價逼近布林上軌811.95，切忌追高。",
+            "invalidation_rule": "最大警訊為2026Q3 OCF/NI驟降至23.09%及公告H1不分派盈餘，另須留意匯率業外波動。惟OCF季降主因股利發放時點影響，近8季FCF全數為正且零有息負債；公司本以年度高配息為主（近一年殖利率4.44%），本業獲利與現金創造力未見惡化，可豁免入選。｜失效退場：帶量長黑收破730元或跌破MA189，抑或外資與投信同步連3日大賣超且融資急增，代表籌碼結構失效即停損退場。"
+          }
+        },
+        {
+          "rank": 2,
+          "stock_id": "2207",
+          "stock_name": "和泰車",
+          "sector": "汽車銷售與租賃通路",
+          "score": 88,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 30.0,
+          "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2207/technical-chart",
+            "war_room": "charts/2207_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 562.0,
+            "chase_limit": 556.0,
+            "weighted_avg_entry": 538.3,
+            "tier1": {
+              "price": 552.0,
+              "text": "【第1批 30% 試單】546~552元（中值549）。回測11/30爆量長紅中軸(549.5)與0.236回檔(547)，量縮回測且日K修正不破50觸發。"
+            },
+            "tier2": {
+              "price": 538.0,
+              "text": "【第2批 40% 核心】532~538元（中值535）。回測外資20日成本(538)、全區POC(538)、11/30低點(537)與大量區#1(531~536)，長下影止穩觸發。"
+            },
+            "tier3": {
+              "price": 525.0,
+              "text": "【第3批 30% 黃金坑】515~525元（中值520）。大盤急殺回測0.618回檔(524)至MA117(512.4)區間，法人逆勢低接觸發。"
+            },
+            "tp1": 605.0,
+            "tp2": 655.0,
+            "stop_loss": 498.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "穩居台灣車市龍頭，近8季有7季FCF為正，淨負債比降至68.42%。合約負債維持18.94億元高檔，RAV4在手訂單約3,000台且國瑞右駕回銷日本逾700台，法說展望高度可信。近期啟用日本東京新辦公室與日野板橋據點（歷來最大海外投資），並入股日本豐田3億元深化結盟，PE 13.7x具中長線價值。｜籌碼底氣：外資近20日買超756張、投信同步買超158張，三大法人鎖碼明確；融資餘額僅25張（使用率0.02%）幾乎無散戶籌碼干擾，量比3.13x放量點火。｜技術與支撐定位：11/30受日本拓點利多放量長紅收562元突破布林上軌556，五線多頭排列，短線KD(70.2/56.7)進入高檔嚴禁追價。具全場最強雙正RS(5日+0.70%/20日+13.31%)且Beta僅0.31極抗震。籌碼極度乾淨：近20日外資+756張、投信+158張，融資僅25張；11/20集保大戶高達89.8%(週持平)、散戶僅1.3%。庫存曝險OPEN無衝突。",
+            "invalidation_rule": "財報三率與業外佔比資料缺漏、DIO升至30.45天，且10月營收年增7.25%較前兩月趨緩。惟公司TTM EPS 40.93元、ROE達25.54%且單季FCF 39.63億元（OCF/NI 170.7%），獲利與現金流扎實度無虞，搭配11/30海外拓點帶量長紅實質表態，風險可控。｜失效退場：帶量長黑收破498元跌破年線支撐，或外資連續大舉倒貨逾500張導致11/30長紅低點537元失守且反彈無力，即減碼退場。"
+          }
+        },
+        {
+          "rank": 3,
+          "stock_id": "1216",
+          "stock_name": "統一",
+          "sector": "食品加工與綜合通路",
+          "score": 82,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 20.0,
+          "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
+            "war_room": "charts/1216_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 77.6,
+            "chase_limit": 78.0,
+            "weighted_avg_entry": 75.91,
+            "tier1": {
+              "price": 77.2,
+              "text": "【第1批 30% 試單】76.6~77.2元（中值76.9）。回測MA45(77.4)下方、11/30長下影低點(76.9)與0.618回檔(76.6)，量縮不破低觸發。"
+            },
+            "tier2": {
+              "price": 76.0,
+              "text": "【第2批 40% 核心】75.2~76.0元（中值75.6）。回測MA117(75.8)、11/25爆量低點(75.7)與下檔大量區#1(75.2~76.1)，投信續買觸發。"
+            },
+            "tier3": {
+              "price": 74.5,
+              "text": "【第3批 30% 黃金坑】73.5~74.5元（中值74.0）。回測下檔大量區#2(74.3~75.2)、MA189(73.3)與4%殖利率保護區(75)下方觸發。"
+            },
+            "tp1": 83.0,
+            "tp2": 86.8,
+            "stop_loss": 72.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "國內食品與零售通路絕對龍頭，2026Q3 ROE升至17.06%創近8季新高，單季FCF高達216.97億元（OCF/NI 416.72%），現金流極度充沛。前10月累計營收5,941.52億元創同期新高，合約負債達209.39億元（年增9.2%），搭配3.87%殖利率與前瞻PE 13.4x（同業0.67x），具備極高下檔保護與長線回漲底氣。｜籌碼底氣：投信近5日大買36,031張、近20日狂買53,443張強力鎖碼，有效承接外資調節賣壓；融資使用率僅0.06%且近5日續減，屬高純度機構主導籌碼。｜技術與支撐定位：11/30量增收長下影77.6元守穩MA17(77.52)與MA45(77.39)，中長均線上揚但短線糾結；KD(51.6/49.6)、RSI(49.1)中性整理。60日Beta僅0.11防禦力極佳，20日RS+4.74%但5日落後反彈。投信近20日狂買5.34萬張力抗外資調節，融資使用率僅0.06%；11/27集保快照大戶90.4%、散戶3.5%。庫存曝險OPEN無衝突。",
+            "invalidation_rule": "隱憂在於10月營收動能偏弱（MoM-7.61%）、三率微幅年季雙減、子公司統一實受美國反傾銷調查轉虧，且外資5日賣超2.88萬張。惟投信20日逆勢大買5.34萬張屬良性土洋換手，母公司食品通路本業穩健且前瞻PE 13.4x具低估防禦優勢，可豁免入選。｜失效退場：帶量收破72.0元跌破所有均線，或投信由大買轉為連續賣超導致土洋同步倒貨，籌碼支撐失效即停損離場。"
+          }
+        },
+        {
+          "rank": 4,
+          "stock_id": "2603",
+          "stock_name": "長榮",
+          "sector": "貨櫃航運",
+          "score": 76,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 5.0,
+          "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2603/technical-chart",
+            "war_room": "charts/2603_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 254.5,
+            "chase_limit": 254.5,
+            "weighted_avg_entry": 243.85,
+            "tier1": {
+              "price": 251.0,
+              "text": "【第1批 30% 試單】248.0~251.0元（中值249.5）。回測MA17(251.0)、外資20日成本(249)與10/13爆量低點(248)，量縮止穩觸發。"
+            },
+            "tier2": {
+              "price": 244.0,
+              "text": "【第2批 40% 核心】240.0~244.0元（中值242.0）。回測0.618回檔(245)下方與11/24爆量紅K低點(240)承接區，留長下影且外資續買觸發。"
+            },
+            "tier3": {
+              "price": 236.5,
+              "text": "【第3批 30% 黃金坑】231.5~236.5元（中值234.0）。回測下檔大量支撐區#1/#2(231~239)及0.786回檔(237)鐵板，投信賣壓竭盡觸發。"
+            },
+            "tp1": 274.5,
+            "tp2": 308.0,
+            "stop_loss": 225.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3展現強勁三率擴張，毛利率38.47%（QoQ+15.67%）、營益率35.35%（QoQ+16.94%），單季EPS 21.53元且業外佔比僅3.44%，純度極高。單季FCF高達620.1億元、淨負債比-16.22%。10月營收年增96.13%加速成長，Q4首月達成率36.5%確定季增，合約負債148.56億高檔，獲FactSet上修EPS至45.31元。｜籌碼底氣：外資近5日大買58,456張、近20日買超52,391張，持股升至30.17%，強力消化投信調節賣壓；融資使用率僅1.25%且近20日大減1,356張，籌碼穩定度高。｜技術與支撐定位：11/30實體長紅收254.5元重返17MA與45MA之上，惟17MA略下彎待翻揚；KD(64.9/56.4)偏多、MACD收斂將翻正，20日RS+1.17%、Beta 0.55。籌碼呈現劇烈土洋對作，外資近5日狂買5.8萬張對抗投信大賣，融資近20日減1,356張；11/20集保快照大戶77.7%、散戶10.3%。庫存已持同業2609(相關係數0.8155)，須降權並優先換股操作。",
+            "invalidation_rule": "主要隱憂為投信近20日大賣6.19萬張造成土洋對作，且貨櫃具景氣循環特性、17MA暫時下彎。惟外資5日狂買5.84萬張全數承接，籌碼轉由外資主導；本業前瞻PE僅4.1x、PB 0.91x且具6.29%高殖利率保護，基本面爆發力遠勝短線雜音，予以豁免。｜失效退場：帶量收破225元，或外資由大買轉為連續大賣超且投信續砍、運價基本面反轉時，結構失效立即退場。"
+          }
+        }
+      ],
+      "watchlist": [
         {
           "stock_id": "2323",
           "stock_name": "中環",
           "sector": "光碟片與記憶媒體製造",
-          "close": 11.65,
-          "signal": "即將金叉",
-          "vol_status": "💧 量縮整理 (0.75x)",
+          "reason": "雖營益率連三季轉正、10月營收年增32.39%且外資5日買超7,975張，但Q3業外佔稅前淨利高達90.79%（FVPL達176億），本業前瞻PE達33.7x溢價且CCC達200天，獲利純度不足，待追蹤本業佔比提升。",
+          "close_at_pick": 11.65,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2323/technical-chart",
             "war_room": "charts/2323_fund.html"
           }
-        },
-        {
-          "stock_id": "2207",
-          "stock_name": "和泰車",
-          "sector": "汽車銷售與租賃通路",
-          "close": 562.0,
-          "signal": "即將金叉",
-          "vol_status": "🔥 放量點火 (3.13x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2207/technical-chart",
-            "war_room": "charts/2207_fund.html"
-          }
-        },
-        {
-          "stock_id": "2603",
-          "stock_name": "長榮",
-          "sector": "貨櫃航運",
-          "close": 254.5,
-          "signal": "即將金叉",
-          "vol_status": "🔥 放量點火 (2.27x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2603/technical-chart",
-            "war_room": "charts/2603_fund.html"
-          }
-        },
-        {
-          "stock_id": "1216",
-          "stock_name": "統一",
-          "sector": "食品加工與綜合通路",
-          "close": 77.6,
-          "signal": "剛金叉起漲",
-          "vol_status": "📈 溫和放量 (1.78x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
-            "war_room": "charts/1216_fund.html"
-          }
-        },
-        {
-          "stock_id": "3293",
-          "stock_name": "鈊象",
-          "sector": "數位遊戲研發與博弈授權",
-          "close": 810.0,
-          "signal": "即將金叉",
-          "vol_status": "📈 溫和放量 (1.59x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
-            "war_room": "charts/3293_fund.html"
-          }
         }
-      ]
+      ],
+      "avoid": [],
+      "pending_candidates": []
     },
     {
       "id": "rebound_2200",
