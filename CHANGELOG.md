@@ -4,6 +4,18 @@
 
 ---
 
+## [v6.3.5] - 2026-11-30
+### 🔧 優化與修正 — AI 成本第一波優化（Vertex 思考 Token 分級上限、Online 思考計費可觀測性補齊、08:15 晨報 Stage 2 免費化）
+* **Vertex AI（Online ＋ Batch）分級思考 Token 上限（[`services/ai_service.py`](/services/ai_service.py)、[`.env.example`](/.env.example)）**：
+  * 新增 `get_vertex_thinking_budget()` 與環境變數 `VERTEX_MID_THINKING_BUDGET`（預設 `512`）、`VERTEX_HIGH_THINKING_BUDGET`（預設 `1536`；填 `-1` 或 `auto` 可恢復動態無上限思考），同步注入 `_call_vertex_ai_once()`（`ThinkingConfig`）與 `_run_vertex_batch_sync()`（`generationConfig.thinkingConfig.thinkingBudget`），並支援呼叫端以 `thinking_budget` 覆寫，大幅壓低 Batch／Online 隱藏思考 Token 消耗。
+* **補齊 `ONLINE_GEMINI` 思考 Token BigQuery 歸檔（[`services/ai_service.py`](/services/ai_service.py)）**：
+  * `AIResponse` 新增選用欄位 `thought_tokens` 與 `total_tokens`；新增 `_usage_details()` 擷取 `thoughts_token_count` 與 `total_token_count`；`_archive_online_call_sync()` 改寫入真實 `total_tokens` 並於 `response_raw.usageMetadata` 補寫 `thoughtsTokenCount`／`totalTokenCount`（無需變更 BigQuery 13 欄位 Schema），與 `VERTEX_BATCH` 計費口徑完全對齊。
+* **08:15 晨報 Stage 2 JSON 萃取免費化（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`services/ai_service.py`](/services/ai_service.py)）**：
+  * `call_google_ai_structured()` 擴充支援 `custom_id`、`blocking_bq_log` 與 `thinking_budget`；`run_morning_battle_ai_review()` 的 Stage 2 (`MORNING_BRIEF_EXTRACT`) 改優先呼叫免費 Google AI Studio `AI_MODEL_BASE`（`thinking_budget=0`、`temperature=0.0`），僅於無 `GEMINI_API_KEY` 或免費端異常時自動 fallback 至 Vertex AI `AI_MODEL_MID`（同樣 `thinking_budget=0`）。
+* **單元測試補齊（[`tests/test_ai_service.py`](/tests/test_ai_service.py)、[`tests/test_vertex_batch.py`](/tests/test_vertex_batch.py)、[`tests/test_bq_ai_logging.py`](/tests/test_bq_ai_logging.py)、[`tests/test_taishin_nova.py`](/tests/test_taishin_nova.py)）**：補齊 Vertex Thinking Budget 解析、Batch `thinkingConfig` 注入、`ONLINE_GEMINI` 思考 Token 歸檔與晨報 Stage 2 免費路由測試。
+
+---
+
 ## [v6.3.4] - 2026-11-25
 ### 🔧 優化與修正 — 資安：移除誤提交的加密金鑰
 * **[`.env.example`](/.env.example)**：`MY_STOCK_ENC_PASSPHRASE` / `MY_STOCK_KDF_SALT` 先前誤貼 `gen-my-stock-secret` 輸出的真實值（自 `6dbd928` 起進入 git 歷史），已改為佔位字串，並註明請勿將真實值貼回此檔。舊金鑰視同外流，需重新產生並重新發佈 `private/*` 加密頁面。

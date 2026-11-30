@@ -167,6 +167,9 @@ VERTEX_API_KEY=你的_Vertex_API_Key
 
 # Vertex AI Batch 與 GCS 設定（SASD v5.3.0：21:30 / 22:00 AI 選股離線批次，50% 折扣）
 VERTEX_BATCH_ENABLED=true
+# Vertex AI 思考 Token 上限（Online 與 Batch 共用；設 -1 或 auto 可恢復模型預設動態思考）
+VERTEX_MID_THINKING_BUDGET=512
+VERTEX_HIGH_THINKING_BUDGET=1536
 GCS_BUCKET_NAME=nickchung_bucket
 GCS_BATCH_PREFIX=vertex_batch
 VERTEX_BATCH_POLL_SECONDS=60             # Vertex Batch 狀態輪詢秒數（預設 60s）

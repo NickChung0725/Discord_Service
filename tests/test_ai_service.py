@@ -122,9 +122,13 @@ class VertexAiTests(unittest.TestCase):
             location="asia-east1",
             api_key="vertex-key-123",
         )
-        client.models.generate_content.assert_called_once_with(
-            model="gemini-2.5-pro",
-            contents="pick stocks",
+        client.models.generate_content.assert_called_once()
+        gen_call = client.models.generate_content.call_args.kwargs
+        self.assertEqual(gen_call["model"], "gemini-2.5-pro")
+        self.assertEqual(gen_call["contents"], "pick stocks")
+        self.assertEqual(
+            gen_call["config"].thinking_config.thinking_budget,
+            ai_service.DEFAULT_VERTEX_MID_THINKING_BUDGET,
         )
 
     def test_vertex_location_defaults_to_global_while_bq_uses_google_cloud_location(self) -> None:
@@ -201,6 +205,49 @@ class VertexAiTests(unittest.TestCase):
 
         self.assertEqual(vertex_mock.call_count, 4)
         free_tier_mock.assert_not_called()
+
+    def test_vertex_thinking_budget_resolution_and_env_overrides(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {"AI_MODEL_MID": "gemini-4-hydrogen", "AI_MODEL_HIGH": "gemini-4-neon"},
+            clear=True,
+        ):
+            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-hydrogen"), 512)
+            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-neon"), 1536)
+            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-neon", override=0), 0)
+            self.assertIsNone(ai_service.get_vertex_thinking_budget("gemini-4-neon", override=-1))
+
+        with patch.dict(
+            "os.environ",
+            {
+                "AI_MODEL_MID": "gemini-4-hydrogen",
+                "AI_MODEL_HIGH": "gemini-4-neon",
+                "VERTEX_MID_THINKING_BUDGET": "256",
+                "VERTEX_HIGH_THINKING_BUDGET": "auto",
+            },
+            clear=True,
+        ):
+            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-hydrogen"), 256)
+            self.assertIsNone(ai_service.get_vertex_thinking_budget("gemini-4-neon"))
+
+    def test_usage_details_extracts_thought_and_total_tokens(self) -> None:
+        usage = Mock(
+            prompt_token_count=1000,
+            candidates_token_count=300,
+            thoughts_token_count=700,
+            total_token_count=2000,
+        )
+        resp = Mock(usage_metadata=usage)
+        self.assertEqual(ai_service._usage_details(resp), (1000, 300, 700, 2000))
+
+        usage_no_thoughts_attr = Mock(
+            prompt_token_count=1000,
+            candidates_token_count=300,
+            thoughts_token_count=None,
+            total_token_count=1800,
+        )
+        resp2 = Mock(usage_metadata=usage_no_thoughts_attr)
+        self.assertEqual(ai_service._usage_details(resp2), (1000, 300, 500, 1800))
 
 
 if __name__ == "__main__":

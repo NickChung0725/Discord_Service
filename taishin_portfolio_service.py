@@ -35,7 +35,9 @@ import taishin  # noqa: F401 - registers services/, quant/, taishin/ on sys.path
 from ai_service import (
     ask_gemini_diagnosis_with_meta,
     ask_vertex_ai_with_meta,
+    call_google_ai_structured,
     flush_bq_archives,
+    get_gemini_model,
     get_stage1_model,
     get_vertex_stage2_model,
 )
@@ -5037,30 +5039,60 @@ async def run_morning_battle_ai_review(
     if direct_parsed.get("positions"):
         parsed = direct_parsed
     else:
-        # Stage 2 (`AI_MODEL_MID` + Native `response_schema`): Structured extraction from Stage 1 Markdown
+        # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` with thinking_budget=0)
         extract_prompt = TAISHIN_MORNING_EXTRACT_PROMPT.format(
             expected_positions_list="\n".join(expected_positions_lines),
             strategy_markdown=strategy_markdown,
         )
-        extract_model = get_stage1_model()
         extract_schema = _get_morning_brief_extract_schema()
-        try:
-            stage2_resp = await ask_vertex_ai_with_meta(
-                extract_prompt,
-                model=extract_model,
-                tag="taishin_morning_extract",
-                task_type="MORNING_BRIEF_EXTRACT",
-                stock_id="PORTFOLIO",
-                custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
-                response_schema=extract_schema,
-                temperature=0.0,
-                blocking_bq_log=True,
-            )
-            stage2_model_ver = stage2_resp.model_version
-            parsed = parse_morning_battle_ai_response(stage2_resp.text)
-        except Exception as s2_err:  # noqa: BLE001
-            logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper rules: %s", s2_err)
-            parsed = {"morning_battle_headline": "", "positions": []}
+        parsed = {"morning_battle_headline": "", "positions": []}
+        used_free_extract = False
+        if (os.getenv("GEMINI_API_KEY") or "").strip():
+            try:
+                free_resp = await asyncio.to_thread(
+                    call_google_ai_structured,
+                    extract_prompt,
+                    response_schema=extract_schema,
+                    model=get_gemini_model(),
+                    temperature=0.0,
+                    tag="taishin_morning_extract",
+                    task_type="MORNING_BRIEF_EXTRACT",
+                    stock_id="PORTFOLIO",
+                    custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
+                    blocking_bq_log=True,
+                    thinking_budget=0,
+                    log_prompts=True,
+                )
+                free_parsed = parse_morning_battle_ai_response(free_resp.text)
+                if free_parsed.get("positions"):
+                    stage2_model_ver = free_resp.model_version
+                    parsed = free_parsed
+                    used_free_extract = True
+                else:
+                    logger.warning("Morning brief Stage 2 free-tier extraction returned empty positions; falling back to Vertex AI.")
+            except Exception as free_err:  # noqa: BLE001
+                logger.warning("Morning brief Stage 2 free-tier extraction failed (%s); falling back to Vertex AI.", free_err)
+
+        if not used_free_extract:
+            extract_model = get_stage1_model()
+            try:
+                stage2_resp = await ask_vertex_ai_with_meta(
+                    extract_prompt,
+                    model=extract_model,
+                    tag="taishin_morning_extract",
+                    task_type="MORNING_BRIEF_EXTRACT",
+                    stock_id="PORTFOLIO",
+                    custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
+                    response_schema=extract_schema,
+                    temperature=0.0,
+                    thinking_budget=0,
+                    blocking_bq_log=True,
+                )
+                stage2_model_ver = stage2_resp.model_version
+                parsed = parse_morning_battle_ai_response(stage2_resp.text)
+            except Exception as s2_err:  # noqa: BLE001
+                logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper rules: %s", s2_err)
+                parsed = {"morning_battle_headline": "", "positions": []}
 
     if strategy_out is not None:
         strategy_out["markdown"] = strategy_markdown

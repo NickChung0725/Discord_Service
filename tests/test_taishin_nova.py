@@ -2064,6 +2064,98 @@ class TestTaishinNova(unittest.TestCase):
             self.assertIn("3293 鈊象", txt)
             self.assertIn("國際盤氣候", txt)
 
+    def test_morning_brief_stage2_prefers_free_google_ai_with_zero_thinking(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        import taishin_portfolio_service as svc
+
+        active_memories = [
+            {
+                "position_id": "2026-11-20_6526",
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "status": "OPEN",
+                "opened_date": "2026-11-20",
+                "entry_avg_price": 578.0,
+                "initial_tp1": 620.0,
+                "initial_tp2": 680.0,
+                "initial_sl": 560.0,
+                "trailing_stop": 590.0,
+                "entry_thesis": "多頭突破",
+                "invalidation_rule": "跌破 590",
+            }
+        ]
+        agg_holdings = {
+            "6526": {
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "total_qty": 100,
+                "avg_cost": 578.0,
+                "current_price": 606.0,
+                "market_value": 60600.0,
+                "unrealized_pnl": 2800.0,
+                "return_pct": 4.84,
+            }
+        }
+        stage1_md = "### 晨間戰略報告\n達發續抱守 590。"
+        stage2_json = json.dumps(
+            {
+                "morning_battle_headline": "達發續抱觀察。",
+                "positions": [
+                    {
+                        "position_id": "2026-11-20_6526",
+                        "stock_no": "6526",
+                        "action": "HOLD_WATCH",
+                        "order_instruction": "續抱觀望，守 590 防線。",
+                        "pm_rationale": "結構維持偏多。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        vertex_calls: list[dict[str, Any]] = []
+        free_calls: list[dict[str, Any]] = []
+
+        async def _fake_vertex(prompt: str, **kwargs: Any) -> Any:
+            vertex_calls.append(kwargs)
+            return SimpleNamespace(text=stage1_md, model_version="gemini-4-neon")
+
+        def _fake_free(prompt: str, **kwargs: Any) -> Any:
+            free_calls.append(kwargs)
+            return SimpleNamespace(text=stage2_json, model_version="gemini-3.5-flash-lite")
+
+        strat_out: dict[str, Any] = {}
+        with (
+            patch.dict("os.environ", {"GEMINI_API_KEY": "free-key", "AI_MODEL_BASE": "gemini-3.5-flash-lite"}, clear=False),
+            patch.object(svc, "ask_vertex_ai_with_meta", side_effect=_fake_vertex),
+            patch.object(svc, "call_google_ai_structured", side_effect=_fake_free),
+        ):
+            _, decisions, headline, model_ver = asyncio.run(
+                svc.run_morning_battle_ai_review(
+                    active_memories,
+                    agg_holdings=agg_holdings,
+                    public_cache={},
+                    market_regime={"light": "🔴紅燈", "summary": "🔴紅燈"},
+                    macro_context={"prompt_block": "費半 +1.5%"},
+                    eval_date=date(2026, 11, 24),
+                    strategy_out=strat_out,
+                )
+            )
+
+        self.assertEqual(len(vertex_calls), 1)
+        self.assertEqual(vertex_calls[0]["task_type"], "MORNING_BRIEF_STRATEGY")
+        self.assertEqual(len(free_calls), 1)
+        self.assertEqual(free_calls[0]["task_type"], "MORNING_BRIEF_EXTRACT")
+        self.assertEqual(free_calls[0]["model"], "gemini-3.5-flash-lite")
+        self.assertEqual(free_calls[0]["thinking_budget"], 0)
+        self.assertEqual(free_calls[0]["temperature"], 0.0)
+        self.assertTrue(free_calls[0]["blocking_bq_log"])
+        self.assertEqual(strat_out["stage2_model"], "gemini-3.5-flash-lite")
+        self.assertEqual(model_ver, "gemini-4-neon")
+        self.assertEqual(headline, "達發續抱觀察。")
+        self.assertIn("守 590 防線", decisions["6526"]["order_instruction"])
+
 
 if __name__ == "__main__":
     unittest.main()

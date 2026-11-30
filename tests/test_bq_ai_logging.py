@@ -167,6 +167,49 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
             _, kwargs = mock_ask.call_args
             self.assertEqual(kwargs["task_type"], "AI_PICK_RED_BLUE_AUDIT")
 
+    def test_archive_online_call_preserves_thought_tokens_in_total_and_raw(self) -> None:
+        import json
+
+        fake_meta = ai_service.AIResponse(
+            text="Strategic brief",
+            provider="vertex_ai",
+            requested_model="gemini-4-neon",
+            model_version="gemini-4-neon",
+            prompt_tokens=1000,
+            output_tokens=400,
+            thought_tokens=1200,
+            total_tokens=2600,
+        )
+        captured: list[dict] = []
+
+        def _fake_save(_client, _project_id, records):
+            captured.extend(records)
+            return 0.01
+
+        with (
+            patch.dict("os.environ", {"GOOGLE_CLOUD_PROJECT_ID": "test-proj"}, clear=False),
+            patch("google.cloud.bigquery.Client", return_value=Mock()),
+            patch.object(ai_service, "save_to_permanent_logs", side_effect=_fake_save),
+        ):
+            ai_service._archive_online_call_sync(
+                prompt="hello",
+                meta=fake_meta,
+                elapsed_sec=2.5,
+                tag="taishin_morning_strategy",
+                task_type="MORNING_BRIEF_STRATEGY",
+                stock_id="PORTFOLIO",
+                custom_id="MORNING_BRIEF_TEST_S1",
+            )
+
+        self.assertEqual(len(captured), 1)
+        rec = captured[0]
+        self.assertEqual(rec["prompt_tokens"], 1000)
+        self.assertEqual(rec["completion_tokens"], 400)
+        self.assertEqual(rec["total_tokens"], 2600)
+        raw_usage = json.loads(rec["response_raw"])["usageMetadata"]
+        self.assertEqual(raw_usage["thoughtsTokenCount"], 1200)
+        self.assertEqual(raw_usage["totalTokenCount"], 2600)
+
 
 if __name__ == "__main__":
     unittest.main()

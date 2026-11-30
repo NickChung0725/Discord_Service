@@ -51,6 +51,8 @@ class AIResponse:
     text: str
     prompt_tokens: int | None
     output_tokens: int | None
+    thought_tokens: int | None = None
+    total_tokens: int | None = None
 
 
 DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
@@ -61,6 +63,8 @@ DEFAULT_BQ_LOCATION = "us-central1"
 DEFAULT_VERTEX_BATCH_TIMEOUT_SECONDS = 7200.0  # 2 小時（避免 Vertex Batch 排隊超過 30 分鐘逾時）
 
 GOOGLE_AI_THINKING_BUDGET = 128
+DEFAULT_VERTEX_MID_THINKING_BUDGET = 512
+DEFAULT_VERTEX_HIGH_THINKING_BUDGET = 1536
 GOOGLE_AI_HTTP_TIMEOUT_MS = 300_000
 
 # SASD v4.0 Stage 1 單股基本面診斷：改用付費版 gemini-3.8-flash（可由 .env AI_MODEL_MID 覆寫）。
@@ -237,20 +241,35 @@ def _print_ai_telemetry(
     )
 
 
-def _usage_counts(response: Any) -> tuple[int | None, int | None]:
+def _safe_int(val: Any) -> int | None:
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        return int(val)
+    except Exception:
+        return None
+
+
+def _usage_details(response: Any) -> tuple[int | None, int | None, int | None, int | None]:
+    """Extract (prompt_tokens, output_tokens, thought_tokens, total_tokens) from a GenAI response."""
     usage = getattr(response, "usage_metadata", None)
     if usage is None:
-        return None, None
-    prompt = getattr(usage, "prompt_token_count", None)
-    out = getattr(usage, "candidates_token_count", None)
-    try:
-        prompt_int = int(prompt) if prompt is not None else None
-    except Exception:
-        prompt_int = None
-    try:
-        out_int = int(out) if out is not None else None
-    except Exception:
-        out_int = None
+        return None, None, None, None
+    prompt_int = _safe_int(getattr(usage, "prompt_token_count", None))
+    out_int = _safe_int(getattr(usage, "candidates_token_count", None))
+    thought_int = _safe_int(getattr(usage, "thoughts_token_count", None))
+    total_int = _safe_int(getattr(usage, "total_token_count", None))
+    if thought_int is None and total_int is not None and prompt_int is not None and out_int is not None:
+        diff = total_int - prompt_int - out_int
+        if diff >= 0:
+            thought_int = diff
+    if total_int is None and prompt_int is not None and out_int is not None:
+        total_int = prompt_int + out_int + (thought_int or 0)
+    return prompt_int, out_int, thought_int, total_int
+
+
+def _usage_counts(response: Any) -> tuple[int | None, int | None]:
+    prompt_int, out_int, _, _ = _usage_details(response)
     return prompt_int, out_int
 
 
@@ -285,6 +304,7 @@ def _call_google_ai_once(
     response_schema: Any | None = None,
     temperature: float | None = None,
     system_instruction: str | None = None,
+    thinking_budget: int | None = None,
 ) -> AIResponse:
     api_key = (os.getenv("GEMINI_API_KEY") or "").strip()
     if not api_key:
@@ -295,9 +315,10 @@ def _call_google_ai_once(
         http_options=types.HttpOptions(timeout=GOOGLE_AI_HTTP_TIMEOUT_MS),  # 300 秒超時 (毫秒)
     )
     resolved_model = (model or get_gemini_model()).strip()
-    cfg_kwargs: dict[str, Any] = {
-        "thinking_config": types.ThinkingConfig(thinking_budget=GOOGLE_AI_THINKING_BUDGET),
-    }
+    resolved_budget = GOOGLE_AI_THINKING_BUDGET if thinking_budget is None else int(thinking_budget)
+    cfg_kwargs: dict[str, Any] = {}
+    if resolved_budget >= 0:
+        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=resolved_budget)
     if response_schema is not None:
         cfg_kwargs["response_mime_type"] = "application/json"
         cfg_kwargs["response_schema"] = response_schema
@@ -318,7 +339,7 @@ def _call_google_ai_once(
         raise RuntimeError("Google AI Studio returned an empty response.")
 
     model_version = str(getattr(response, "model_version", "") or resolved_model)
-    prompt_tokens, output_tokens = _usage_counts(response)
+    prompt_tokens, output_tokens, thought_tokens, total_tokens = _usage_details(response)
     return AIResponse(
         provider="google_ai_studio",
         requested_model=resolved_model,
@@ -326,6 +347,8 @@ def _call_google_ai_once(
         text=answer,
         prompt_tokens=prompt_tokens,
         output_tokens=output_tokens,
+        thought_tokens=thought_tokens,
+        total_tokens=total_tokens,
     )
 
 
@@ -339,6 +362,9 @@ def call_google_ai_structured(
     tag: str | None = None,
     task_type: str = "NEWS_INTEL",
     stock_id: str | None = None,
+    custom_id: str | None = None,
+    blocking_bq_log: bool = False,
+    thinking_budget: int | None = None,
     log_prompts: bool | None = None,
     retry_delays: tuple[float, ...] = (8.0, 16.0),
 ) -> AIResponse:
@@ -364,6 +390,7 @@ def call_google_ai_structured(
                 response_schema=response_schema,
                 temperature=temperature,
                 system_instruction=system_instruction,
+                thinking_budget=thinking_budget,
             )
             last_meta = meta
             elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -400,7 +427,8 @@ def call_google_ai_structured(
                     tag=tag or task_type,
                     task_type=task_type,
                     stock_id=stock_id or "GENERAL",
-                    blocking=False,
+                    custom_id=custom_id,
+                    blocking=blocking_bq_log,
                 )
             return meta
         except MissingGeminiApiKeyError:
@@ -897,6 +925,47 @@ def get_bq_location() -> str:
     ).strip()
 
 
+def get_vertex_thinking_budget(
+    model: str | None = None,
+    override: int | None = None,
+) -> int | None:
+    """Resolve Vertex AI thinkingBudget for Online & Batch calls.
+
+    - Explicit ``override`` wins (>= 0 sets thinkingBudget; < 0 omits thinkingConfig / dynamic).
+    - Otherwise reads ``VERTEX_HIGH_THINKING_BUDGET`` (default 1536) when ``model`` matches
+      ``AI_MODEL_HIGH`` / ``DEFAULT_VERTEX_HIGH_MODEL``, else ``VERTEX_MID_THINKING_BUDGET``
+      (default 512).
+    - Setting the env var to a negative integer (e.g. ``-1``) or ``auto``/``unlimited``/``none``
+      omits ``thinkingConfig`` so the model falls back to its default dynamic thinking.
+    """
+    if override is not None:
+        val = int(override)
+        return val if val >= 0 else None
+
+    resolved = (model or get_vertex_model()).strip().lower()
+    high_models = {
+        get_vertex_stage2_model().strip().lower(),
+        DEFAULT_VERTEX_HIGH_MODEL.strip().lower(),
+    }
+    if resolved in high_models:
+        env_key = "VERTEX_HIGH_THINKING_BUDGET"
+        default_val = DEFAULT_VERTEX_HIGH_THINKING_BUDGET
+    else:
+        env_key = "VERTEX_MID_THINKING_BUDGET"
+        default_val = DEFAULT_VERTEX_MID_THINKING_BUDGET
+
+    raw = (os.getenv(env_key) or "").strip().lower()
+    if not raw:
+        return default_val
+    if raw in ("auto", "unlimited", "none", "default"):
+        return None
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return default_val
+    return parsed if parsed >= 0 else None
+
+
 def _call_vertex_ai_once(
     prompt: str,
     *,
@@ -904,6 +973,7 @@ def _call_vertex_ai_once(
     response_schema: Any | None = None,
     system_instruction: str | None = None,
     temperature: float | None = None,
+    thinking_budget: int | None = None,
 ) -> AIResponse:
     project_id = (os.getenv("GOOGLE_CLOUD_PROJECT_ID") or "").strip()
     location = get_vertex_location()
@@ -926,15 +996,18 @@ def _call_vertex_ai_once(
         "model": resolved_model,
         "contents": prompt,
     }
-    if response_schema is not None or system_instruction is not None or temperature is not None:
-        cfg_kwargs: dict[str, Any] = {}
-        if response_schema is not None:
-            cfg_kwargs["response_mime_type"] = "application/json"
-            cfg_kwargs["response_schema"] = response_schema
-        if system_instruction is not None:
-            cfg_kwargs["system_instruction"] = system_instruction
-        if temperature is not None:
-            cfg_kwargs["temperature"] = temperature
+    resolved_budget = get_vertex_thinking_budget(resolved_model, override=thinking_budget)
+    cfg_kwargs: dict[str, Any] = {}
+    if resolved_budget is not None:
+        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=resolved_budget)
+    if response_schema is not None:
+        cfg_kwargs["response_mime_type"] = "application/json"
+        cfg_kwargs["response_schema"] = response_schema
+    if system_instruction is not None:
+        cfg_kwargs["system_instruction"] = system_instruction
+    if temperature is not None:
+        cfg_kwargs["temperature"] = temperature
+    if cfg_kwargs:
         gen_kwargs["config"] = types.GenerateContentConfig(**cfg_kwargs)
 
     response = client.models.generate_content(**gen_kwargs)
@@ -943,7 +1016,7 @@ def _call_vertex_ai_once(
         raise RuntimeError("Vertex AI returned an empty response.")
 
     model_version = str(getattr(response, "model_version", "") or resolved_model)
-    prompt_tokens, output_tokens = _usage_counts(response)
+    prompt_tokens, output_tokens, thought_tokens, total_tokens = _usage_details(response)
     return AIResponse(
         provider="vertex_ai",
         requested_model=resolved_model,
@@ -951,6 +1024,8 @@ def _call_vertex_ai_once(
         text=answer,
         prompt_tokens=prompt_tokens,
         output_tokens=output_tokens,
+        thought_tokens=thought_tokens,
+        total_tokens=total_tokens,
     )
 
 
@@ -1093,6 +1168,7 @@ async def ask_vertex_ai_with_meta(
     response_schema: Any | None = None,
     system_instruction: str | None = None,
     temperature: float | None = None,
+    thinking_budget: int | None = None,
     blocking_bq_log: bool = False,
 ) -> AIResponse:
     """Ask Vertex AI and return response metadata; never falls back to Google AI Studio."""
@@ -1116,6 +1192,7 @@ async def ask_vertex_ai_with_meta(
                     response_schema=response_schema,
                     system_instruction=system_instruction,
                     temperature=temperature,
+                    thinking_budget=thinking_budget,
                 )
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
                 _print_ai_telemetry(
@@ -1448,6 +1525,19 @@ def _archive_online_call_sync(
         now_utc = datetime.now(timezone.utc)
         prompt_tokens = int(meta.prompt_tokens or 0)
         completion_tokens = int(meta.output_tokens or 0)
+        thought_tokens = int(meta.thought_tokens or 0)
+        total_tokens = (
+            int(meta.total_tokens)
+            if meta.total_tokens is not None
+            else (prompt_tokens + completion_tokens + thought_tokens)
+        )
+        usage_meta_payload: dict[str, int] = {
+            "promptTokenCount": prompt_tokens,
+            "candidatesTokenCount": completion_tokens,
+            "totalTokenCount": total_tokens,
+        }
+        if meta.thought_tokens is not None or thought_tokens > 0:
+            usage_meta_payload["thoughtsTokenCount"] = thought_tokens
         record = {
             "custom_id": custom_id or f"ONLINE_{now_utc.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:4]}",
             "created_at": now_utc.isoformat(),
@@ -1458,7 +1548,7 @@ def _archive_online_call_sync(
             "duration_sec": round(float(elapsed_sec), 2),
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
-            "total_tokens": prompt_tokens + completion_tokens,
+            "total_tokens": total_tokens,
             "prompt_text": prompt,
             "response_text": meta.text,
             "response_raw": json.dumps(
@@ -1466,10 +1556,7 @@ def _archive_online_call_sync(
                     "provider": meta.provider,
                     "modelVersion": meta.model_version,
                     "text": meta.text,
-                    "usageMetadata": {
-                        "promptTokenCount": prompt_tokens,
-                        "candidatesTokenCount": completion_tokens,
-                    },
+                    "usageMetadata": usage_meta_payload,
                 },
                 ensure_ascii=False,
             ),
@@ -1563,6 +1650,7 @@ def _run_vertex_batch_sync(
     job_prefix: str,
     poll_interval_seconds: float,
     temperature: float | None,
+    thinking_budget: int | None,
     task_type: str,
     stock_ids: Mapping[str, str] | None,
     timeout_seconds: float,
@@ -1597,14 +1685,20 @@ def _run_vertex_batch_sync(
         bigquery.SchemaField("task_type", "STRING", mode="NULLABLE"),
         bigquery.SchemaField("request", "STRING", mode="REQUIRED"),
     ]
+    resolved_budget = get_vertex_thinking_budget(target_model, override=thinking_budget)
     rows_to_load: list[dict] = []
     custom_id_meta: dict[str, dict[str, str]] = {}
     for custom_id, prompt in requests_map.items():
         cid = str(custom_id)
         sid = str((stock_ids or {}).get(cid) or cid)
         req_dict: dict[str, Any] = {"contents": [{"role": "user", "parts": [{"text": prompt}]}]}
+        gen_cfg: dict[str, Any] = {}
         if temperature is not None:
-            req_dict["generationConfig"] = {"temperature": temperature}
+            gen_cfg["temperature"] = temperature
+        if resolved_budget is not None:
+            gen_cfg["thinkingConfig"] = {"thinkingBudget": resolved_budget}
+        if gen_cfg:
+            req_dict["generationConfig"] = gen_cfg
         custom_id_meta[cid] = {"stock_id": sid, "task_type": task_type}
         rows_to_load.append(
             {
@@ -1732,6 +1826,7 @@ async def run_vertex_batch_requests(
     job_prefix: str = "ai_pick_stage1",
     poll_interval_seconds: float = 60.0,
     temperature: float | None = None,
+    thinking_budget: int | None = None,
     tag: str = "vertex_batch",
     task_type: str = "STAGE2_DIAGNOSIS",
     stock_ids: Mapping[str, str] | None = None,
@@ -1754,6 +1849,7 @@ async def run_vertex_batch_requests(
         job_prefix=job_prefix,
         poll_interval_seconds=poll_interval_seconds,
         temperature=temperature,
+        thinking_budget=thinking_budget,
         task_type=task_type,
         stock_ids=stock_ids,
         timeout_seconds=resolved_timeout,

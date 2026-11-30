@@ -122,7 +122,31 @@ class VertexBatchEngineTests(unittest.TestCase):
         self.assertEqual(rows[0]["task_type"], "STAGE2_DIAGNOSIS")
         req = json.loads(rows[0]["request"])
         self.assertEqual(req["contents"][0]["parts"][0]["text"], "prompt A")
-        self.assertEqual(req["generationConfig"], {"temperature": 0.2})
+        self.assertEqual(
+            req["generationConfig"],
+            {
+                "temperature": 0.2,
+                "thinkingConfig": {"thinkingBudget": ai_service.DEFAULT_VERTEX_MID_THINKING_BUDGET},
+            },
+        )
+
+    def test_batch_thinking_budget_respects_high_model_and_unlimited_override(self) -> None:
+        self.get.return_value = _job("JOB_STATE_SUCCEEDED")
+        with patch.dict(
+            os.environ,
+            {"AI_MODEL_HIGH": "m", "VERTEX_HIGH_THINKING_BUDGET": "1536"},
+            clear=False,
+        ):
+            self._run()
+        rows_high = self.bq.load_table_from_json.call_args_list[0].args[0]
+        req_high = json.loads(rows_high[0]["request"])
+        self.assertEqual(req_high["generationConfig"], {"thinkingConfig": {"thinkingBudget": 1536}})
+
+        self.bq.load_table_from_json.reset_mock()
+        self._run(thinking_budget=-1)
+        rows_unlim = self.bq.load_table_from_json.call_args_list[0].args[0]
+        req_unlim = json.loads(rows_unlim[0]["request"])
+        self.assertNotIn("generationConfig", req_unlim)
 
     def test_only_batch_load_is_used_and_permanent_log_appended(self) -> None:
         self.get.return_value = _job("JOB_STATE_SUCCEEDED")
