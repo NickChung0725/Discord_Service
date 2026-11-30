@@ -63,6 +63,9 @@ DEFAULT_BQ_LOCATION = "us-central1"
 DEFAULT_VERTEX_BATCH_TIMEOUT_SECONDS = 7200.0  # 2 小時（避免 Vertex Batch 排隊超過 30 分鐘逾時）
 
 GOOGLE_AI_THINKING_BUDGET = 128
+DEFAULT_VERTEX_MID_THINKING_LEVEL = "LOW"
+DEFAULT_VERTEX_HIGH_THINKING_LEVEL = "MEDIUM"
+VALID_VERTEX_THINKING_LEVELS = frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH"})
 DEFAULT_VERTEX_MID_THINKING_BUDGET = 512
 DEFAULT_VERTEX_HIGH_THINKING_BUDGET = 1536
 GOOGLE_AI_HTTP_TIMEOUT_MS = 300_000
@@ -925,11 +928,62 @@ def get_bq_location() -> str:
     ).strip()
 
 
+def _model_uses_thinking_level(model: str) -> bool:
+    """Return True for Gemini 3+ / 4+ models that use thinkingLevel instead of thinkingBudget."""
+    normalized = (model or "").strip().lower()
+    return bool(re.search(r"(?:^|/)gemini-(?:[3-9]|\d{2,})(?:[.\-]|$)", normalized))
+
+
+def _is_vertex_high_model(model: str | None) -> bool:
+    resolved = (model or get_vertex_model()).strip().lower()
+    high_models = {
+        get_vertex_stage2_model().strip().lower(),
+        DEFAULT_VERTEX_HIGH_MODEL.strip().lower(),
+    }
+    return resolved in high_models
+
+
+def get_vertex_thinking_level(
+    model: str | None = None,
+    override: str | None = None,
+) -> str | None:
+    """Resolve Vertex AI thinkingLevel (LOW/MEDIUM/HIGH/MINIMAL) for Gemini 3+/4+ models.
+
+    - Explicit ``override`` wins (``auto``/``unlimited``/``none``/``default``/``off`` returns None).
+    - Otherwise reads ``VERTEX_HIGH_THINKING_LEVEL`` (default ``MEDIUM``) for high-tier models
+      and ``VERTEX_MID_THINKING_LEVEL`` (default ``LOW``) for mid-tier models.
+    """
+    if override is not None:
+        norm = str(override).strip().upper()
+        if norm in ("", "AUTO", "UNLIMITED", "NONE", "DEFAULT", "OFF"):
+            return None
+        if norm in VALID_VERTEX_THINKING_LEVELS:
+            return norm
+        logger.warning("不支援的 Vertex thinking_level=%r，將改用預設值。", override)
+
+    if _is_vertex_high_model(model):
+        env_key = "VERTEX_HIGH_THINKING_LEVEL"
+        default_val = DEFAULT_VERTEX_HIGH_THINKING_LEVEL
+    else:
+        env_key = "VERTEX_MID_THINKING_LEVEL"
+        default_val = DEFAULT_VERTEX_MID_THINKING_LEVEL
+
+    raw = (os.getenv(env_key) or "").strip().upper()
+    if not raw:
+        return default_val
+    if raw in ("AUTO", "UNLIMITED", "NONE", "DEFAULT", "OFF"):
+        return None
+    if raw in VALID_VERTEX_THINKING_LEVELS:
+        return raw
+    logger.warning("環境變數 %s=%r 無效，退回預設 %s。", env_key, raw, default_val)
+    return default_val
+
+
 def get_vertex_thinking_budget(
     model: str | None = None,
     override: int | None = None,
 ) -> int | None:
-    """Resolve Vertex AI thinkingBudget for Online & Batch calls.
+    """Resolve Vertex AI thinkingBudget for legacy Gemini 2.5 models.
 
     - Explicit ``override`` wins (>= 0 sets thinkingBudget; < 0 omits thinkingConfig / dynamic).
     - Otherwise reads ``VERTEX_HIGH_THINKING_BUDGET`` (default 1536) when ``model`` matches
@@ -942,12 +996,7 @@ def get_vertex_thinking_budget(
         val = int(override)
         return val if val >= 0 else None
 
-    resolved = (model or get_vertex_model()).strip().lower()
-    high_models = {
-        get_vertex_stage2_model().strip().lower(),
-        DEFAULT_VERTEX_HIGH_MODEL.strip().lower(),
-    }
-    if resolved in high_models:
+    if _is_vertex_high_model(model):
         env_key = "VERTEX_HIGH_THINKING_BUDGET"
         default_val = DEFAULT_VERTEX_HIGH_THINKING_BUDGET
     else:
@@ -957,13 +1006,64 @@ def get_vertex_thinking_budget(
     raw = (os.getenv(env_key) or "").strip().lower()
     if not raw:
         return default_val
-    if raw in ("auto", "unlimited", "none", "default"):
+    if raw in ("auto", "unlimited", "none", "default", "off"):
         return None
     try:
         parsed = int(raw)
     except ValueError:
         return default_val
     return parsed if parsed >= 0 else None
+
+
+def resolve_vertex_thinking_config(
+    model: str | None = None,
+    *,
+    thinking_level: str | None = None,
+    thinking_budget: int | None = None,
+) -> dict[str, Any] | None:
+    """Resolve Vertex AI thinkingConfig dict (``thinkingLevel`` or ``thinkingBudget``) for Online & Batch.
+
+    - Gemini 3+/4+ models reject ``thinkingBudget`` and require ``thinkingLevel``.
+    - Legacy Gemini 2.5 models use ``thinkingBudget`` unless ``VERTEX_*_THINKING_LEVEL`` or
+      ``thinking_level`` is explicitly set.
+    """
+    resolved_model = (model or get_vertex_model()).strip()
+
+    if thinking_level is not None:
+        lvl = get_vertex_thinking_level(resolved_model, override=thinking_level)
+        return {"thinkingLevel": lvl} if lvl else None
+
+    if thinking_budget is not None:
+        val = int(thinking_budget)
+        if val < 0:
+            return None
+        if _model_uses_thinking_level(resolved_model):
+            # Gemini 4 (e.g. gemini-4-hydrogen) does not support thinkingBudget or MINIMAL;
+            # safely map legacy numeric budget overrides to valid thinkingLevel tiers.
+            if val <= 512:
+                mapped = "LOW"
+            elif val <= 2048:
+                mapped = "MEDIUM"
+            else:
+                mapped = "HIGH"
+            return {"thinkingLevel": mapped}
+        return {"thinkingBudget": val}
+
+    is_high = _is_vertex_high_model(resolved_model)
+    level_env_key = "VERTEX_HIGH_THINKING_LEVEL" if is_high else "VERTEX_MID_THINKING_LEVEL"
+    budget_env_key = "VERTEX_HIGH_THINKING_BUDGET" if is_high else "VERTEX_MID_THINKING_BUDGET"
+    has_level_env = bool((os.getenv(level_env_key) or "").strip())
+
+    if has_level_env or _model_uses_thinking_level(resolved_model):
+        if not has_level_env:
+            raw_budget = (os.getenv(budget_env_key) or "").strip().lower()
+            if raw_budget in ("auto", "unlimited", "none", "default", "off", "-1"):
+                return None
+        lvl = get_vertex_thinking_level(resolved_model)
+        return {"thinkingLevel": lvl} if lvl else None
+
+    budget = get_vertex_thinking_budget(resolved_model)
+    return {"thinkingBudget": budget} if budget is not None else None
 
 
 def _call_vertex_ai_once(
@@ -973,6 +1073,7 @@ def _call_vertex_ai_once(
     response_schema: Any | None = None,
     system_instruction: str | None = None,
     temperature: float | None = None,
+    thinking_level: str | None = None,
     thinking_budget: int | None = None,
 ) -> AIResponse:
     project_id = (os.getenv("GOOGLE_CLOUD_PROJECT_ID") or "").strip()
@@ -996,10 +1097,21 @@ def _call_vertex_ai_once(
         "model": resolved_model,
         "contents": prompt,
     }
-    resolved_budget = get_vertex_thinking_budget(resolved_model, override=thinking_budget)
+    thinking_cfg = resolve_vertex_thinking_config(
+        resolved_model,
+        thinking_level=thinking_level,
+        thinking_budget=thinking_budget,
+    )
     cfg_kwargs: dict[str, Any] = {}
-    if resolved_budget is not None:
-        cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=resolved_budget)
+    if thinking_cfg is not None:
+        if "thinkingLevel" in thinking_cfg:
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_level=thinking_cfg["thinkingLevel"]
+            )
+        elif "thinkingBudget" in thinking_cfg:
+            cfg_kwargs["thinking_config"] = types.ThinkingConfig(
+                thinking_budget=thinking_cfg["thinkingBudget"]
+            )
     if response_schema is not None:
         cfg_kwargs["response_mime_type"] = "application/json"
         cfg_kwargs["response_schema"] = response_schema
@@ -1168,6 +1280,7 @@ async def ask_vertex_ai_with_meta(
     response_schema: Any | None = None,
     system_instruction: str | None = None,
     temperature: float | None = None,
+    thinking_level: str | None = None,
     thinking_budget: int | None = None,
     blocking_bq_log: bool = False,
 ) -> AIResponse:
@@ -1192,6 +1305,7 @@ async def ask_vertex_ai_with_meta(
                     response_schema=response_schema,
                     system_instruction=system_instruction,
                     temperature=temperature,
+                    thinking_level=thinking_level,
                     thinking_budget=thinking_budget,
                 )
                 elapsed_ms = int((time.perf_counter() - started) * 1000)
@@ -1643,6 +1757,35 @@ def _archive_online_call(
         logger.warning("無法啟動 BigQuery 歸檔執行緒: %s", exc)
 
 
+def _extract_batch_row_error(status_val: Any) -> str:
+    """Extract a concise human-readable error message from a Vertex Batch output row ``status``."""
+    if status_val is None:
+        return ""
+    raw = str(status_val).strip()
+    if not raw or raw in ("{}", "null", "None"):
+        return ""
+    msg = raw
+    if raw.startswith("{"):
+        try:
+            obj = json.loads(raw)
+            if isinstance(obj, dict):
+                code = obj.get("code")
+                parsed_msg = str(obj.get("message") or "").strip()
+                if parsed_msg:
+                    msg = f"(code={code}) {parsed_msg}" if code is not None else parsed_msg
+                elif not obj:
+                    return ""
+        except Exception:  # noqa: BLE001
+            pass
+    # Strip internal Google RPC stack trace noise for readable journalctl output.
+    for sep in ("; RPC to ", "=== Source Location Trace: ==="):
+        if sep in msg:
+            msg = msg.split(sep, 1)[0].strip()
+    if len(msg) > 300:
+        msg = msg[:297] + "..."
+    return msg
+
+
 def _run_vertex_batch_sync(
     requests_map: Mapping[str, str],
     *,
@@ -1650,6 +1793,7 @@ def _run_vertex_batch_sync(
     job_prefix: str,
     poll_interval_seconds: float,
     temperature: float | None,
+    thinking_level: str | None,
     thinking_budget: int | None,
     task_type: str,
     stock_ids: Mapping[str, str] | None,
@@ -1685,7 +1829,11 @@ def _run_vertex_batch_sync(
         bigquery.SchemaField("task_type", "STRING", mode="NULLABLE"),
         bigquery.SchemaField("request", "STRING", mode="REQUIRED"),
     ]
-    resolved_budget = get_vertex_thinking_budget(target_model, override=thinking_budget)
+    thinking_cfg = resolve_vertex_thinking_config(
+        target_model,
+        thinking_level=thinking_level,
+        thinking_budget=thinking_budget,
+    )
     rows_to_load: list[dict] = []
     custom_id_meta: dict[str, dict[str, str]] = {}
     for custom_id, prompt in requests_map.items():
@@ -1695,8 +1843,8 @@ def _run_vertex_batch_sync(
         gen_cfg: dict[str, Any] = {}
         if temperature is not None:
             gen_cfg["temperature"] = temperature
-        if resolved_budget is not None:
-            gen_cfg["thinkingConfig"] = {"thinkingBudget": resolved_budget}
+        if thinking_cfg is not None:
+            gen_cfg["thinkingConfig"] = dict(thinking_cfg)
         if gen_cfg:
             req_dict["generationConfig"] = gen_cfg
         custom_id_meta[cid] = {"stock_id": sid, "task_type": task_type}
@@ -1796,12 +1944,14 @@ def _run_vertex_batch_sync(
     now_utc = datetime.now(timezone.utc)
     perm_records: list[dict] = []
     out: dict[str, dict] = {}
+    row_error_count = 0
     for r in rows:
         cid = str(getattr(r, "custom_id", None) or "UNKNOWN")
         meta = custom_id_meta.get(cid, {})
+        sid = getattr(r, "stock_id", None) or meta.get("stock_id", "UNKNOWN")
         row_dict = {
             "custom_id": cid,
-            "stock_id": getattr(r, "stock_id", None) or meta.get("stock_id", "UNKNOWN"),
+            "stock_id": sid,
             "task_type": getattr(r, "task_type", None) or meta.get("task_type", task_type),
             "request": getattr(r, "request", None),
             "response": getattr(r, "response", None),
@@ -1813,8 +1963,17 @@ def _run_vertex_batch_sync(
             default_model=target_model,
             call_mode="VERTEX_BATCH",
         )
+        row_err = _extract_batch_row_error(getattr(r, "status", None))
+        if row_err:
+            row_error_count += 1
+            logger.error("[vertex-batch] custom_id=%s stock_id=%s status error: %s", cid, sid, row_err)
+            print(f"[vertex-batch] ✗ custom_id={cid} (stock={sid}) 回傳錯誤: {row_err}")
+            if not rec["response_text"] and (not rec["response_raw"] or rec["response_raw"].strip() in ("", "{}")):
+                rec["response_raw"] = json.dumps({"batch_status_error": row_err}, ensure_ascii=False)
         perm_records.append(rec)
         out[cid] = rec
+    if row_error_count:
+        print(f"[vertex-batch] ⚠ 共 {row_error_count}/{len(rows)} 筆請求回傳錯誤（輸出表: {clean_table_path}）")
     save_to_permanent_logs(bq_client, project_id, perm_records)
     return out
 
@@ -1826,6 +1985,7 @@ async def run_vertex_batch_requests(
     job_prefix: str = "ai_pick_stage1",
     poll_interval_seconds: float = 60.0,
     temperature: float | None = None,
+    thinking_level: str | None = None,
     thinking_budget: int | None = None,
     tag: str = "vertex_batch",
     task_type: str = "STAGE2_DIAGNOSIS",
@@ -1849,6 +2009,7 @@ async def run_vertex_batch_requests(
         job_prefix=job_prefix,
         poll_interval_seconds=poll_interval_seconds,
         temperature=temperature,
+        thinking_level=thinking_level,
         thinking_budget=thinking_budget,
         task_type=task_type,
         stock_ids=stock_ids,

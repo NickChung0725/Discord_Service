@@ -4,6 +4,17 @@
 
 ---
 
+## [v6.3.6] - 2026-11-30
+### 🔧 錯誤修正 — Gemini 4 Vertex AI 改採 `thinkingLevel` 並補齊 Batch 逐筆錯誤觀測
+* **修復 `gemini-4-*` 不支援 `thinkingBudget` 導致 Vertex Online／Batch 全數 `INVALID_ARGUMENT`（[`services/ai_service.py`](/services/ai_service.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`.env.example`](/.env.example)）**：
+  * 新增 `get_vertex_thinking_level()` 與 `resolve_vertex_thinking_config()`，改用環境變數 `VERTEX_MID_THINKING_LEVEL`（預設 `LOW`）與 `VERTEX_HIGH_THINKING_LEVEL`（預設 `MEDIUM`；設 `auto` 可恢復動態思考），於 `gemini-3*`/`gemini-4*` 自動改送 `thinkingLevel`（Online `ThinkingConfig(thinking_level=...)`、Batch `generationConfig.thinkingConfig.thinkingLevel`），同時向下相容舊版 `gemini-2.5-*` 的 `thinkingBudget`（若舊呼叫端對 Gemini 4 傳入數字 `thinking_budget` 亦會安全映射為合法等級，避免送出不支援的 `MINIMAL`）。
+  * `taishin_portfolio_service.py` 08:15 晨報 Stage 2 Vertex fallback 改以 `thinking_level="LOW"` 呼叫 `AI_MODEL_MID`（實測 `gemini-4-hydrogen` 最低支援 `LOW`，不支援 `MINIMAL`）。
+* **補齊 Vertex AI Batch BigQuery 輸出列 `status` 錯誤印出與歸檔（[`services/ai_service.py`](/services/ai_service.py)）**：
+  * 新增 `_extract_batch_row_error()`，於 `_run_vertex_batch_sync()` 解析輸出表時若 `status` 非空，立即將精簡後的真實 API 錯誤訊息印至 stdout／log 並寫入永久日誌表 `response_raw`，解決先前 Job 顯示 `JOB_STATE_SUCCEEDED` 卻靜默吞掉逐筆錯誤的問題。
+* **單元測試更新（[`tests/test_ai_service.py`](/tests/test_ai_service.py)、[`tests/test_vertex_batch.py`](/tests/test_vertex_batch.py)）**：補齊 `thinkingLevel` 解析、Batch `thinkingLevel` 注入與 `status` 錯誤歸檔測試。
+
+---
+
 ## [v6.3.5] - 2026-11-30
 ### 🔧 優化與修正 — AI 成本第一波優化（Vertex 思考 Token 分級上限、Online 思考計費可觀測性補齊、08:15 晨報 Stage 2 免費化）
 * **Vertex AI（Online ＋ Batch）分級思考 Token 上限（[`services/ai_service.py`](/services/ai_service.py)、[`.env.example`](/.env.example)）**：

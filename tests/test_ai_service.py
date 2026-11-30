@@ -206,29 +206,54 @@ class VertexAiTests(unittest.TestCase):
         self.assertEqual(vertex_mock.call_count, 4)
         free_tier_mock.assert_not_called()
 
-    def test_vertex_thinking_budget_resolution_and_env_overrides(self) -> None:
+    def test_vertex_thinking_level_and_budget_resolution(self) -> None:
         with patch.dict(
             "os.environ",
             {"AI_MODEL_MID": "gemini-4-hydrogen", "AI_MODEL_HIGH": "gemini-4-neon"},
             clear=True,
         ):
-            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-hydrogen"), 512)
-            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-neon"), 1536)
-            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-neon", override=0), 0)
-            self.assertIsNone(ai_service.get_vertex_thinking_budget("gemini-4-neon", override=-1))
+            self.assertEqual(ai_service.get_vertex_thinking_level("gemini-4-hydrogen"), "LOW")
+            self.assertEqual(ai_service.get_vertex_thinking_level("gemini-4-neon"), "MEDIUM")
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-4-hydrogen"),
+                {"thinkingLevel": "LOW"},
+            )
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-4-neon"),
+                {"thinkingLevel": "MEDIUM"},
+            )
+            # Legacy numeric budget override on Gemini 4 safely maps to valid thinkingLevel (never MINIMAL)
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-4-hydrogen", thinking_budget=0),
+                {"thinkingLevel": "LOW"},
+            )
+            self.assertIsNone(
+                ai_service.resolve_vertex_thinking_config("gemini-4-neon", thinking_level="auto")
+            )
+            self.assertIsNone(
+                ai_service.resolve_vertex_thinking_config("gemini-4-neon", thinking_budget=-1)
+            )
+            # Legacy Gemini 2.5 models still use thinkingBudget when no THINKING_LEVEL env is set
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-2.5-pro"),
+                {"thinkingBudget": 512},
+            )
 
         with patch.dict(
             "os.environ",
             {
                 "AI_MODEL_MID": "gemini-4-hydrogen",
                 "AI_MODEL_HIGH": "gemini-4-neon",
-                "VERTEX_MID_THINKING_BUDGET": "256",
-                "VERTEX_HIGH_THINKING_BUDGET": "auto",
+                "VERTEX_MID_THINKING_LEVEL": "HIGH",
+                "VERTEX_HIGH_THINKING_LEVEL": "auto",
             },
             clear=True,
         ):
-            self.assertEqual(ai_service.get_vertex_thinking_budget("gemini-4-hydrogen"), 256)
-            self.assertIsNone(ai_service.get_vertex_thinking_budget("gemini-4-neon"))
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-4-hydrogen"),
+                {"thinkingLevel": "HIGH"},
+            )
+            self.assertIsNone(ai_service.resolve_vertex_thinking_config("gemini-4-neon"))
 
     def test_usage_details_extracts_thought_and_total_tokens(self) -> None:
         usage = Mock(

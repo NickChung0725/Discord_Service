@@ -5039,7 +5039,7 @@ async def run_morning_battle_ai_review(
     if direct_parsed.get("positions"):
         parsed = direct_parsed
     else:
-        # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` with thinking_budget=0)
+        # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` with thinking_level="LOW")
         extract_prompt = TAISHIN_MORNING_EXTRACT_PROMPT.format(
             expected_positions_list="\n".join(expected_positions_lines),
             strategy_markdown=strategy_markdown,
@@ -5085,7 +5085,7 @@ async def run_morning_battle_ai_review(
                     custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
                     response_schema=extract_schema,
                     temperature=0.0,
-                    thinking_budget=0,
+                    thinking_level="LOW",
                     blocking_bq_log=True,
                 )
                 stage2_model_ver = stage2_resp.model_version

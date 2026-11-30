@@ -130,23 +130,63 @@ class VertexBatchEngineTests(unittest.TestCase):
             },
         )
 
-    def test_batch_thinking_budget_respects_high_model_and_unlimited_override(self) -> None:
+    def test_batch_thinking_level_for_gemini4_and_status_error_logging(self) -> None:
         self.get.return_value = _job("JOB_STATE_SUCCEEDED")
         with patch.dict(
             os.environ,
-            {"AI_MODEL_HIGH": "m", "VERTEX_HIGH_THINKING_BUDGET": "1536"},
+            {
+                "AI_MODEL_MID": "gemini-4-hydrogen",
+                "AI_MODEL_HIGH": "gemini-4-neon",
+                "VERTEX_MID_THINKING_LEVEL": "LOW",
+                "VERTEX_HIGH_THINKING_LEVEL": "MEDIUM",
+            },
             clear=False,
         ):
-            self._run()
-        rows_high = self.bq.load_table_from_json.call_args_list[0].args[0]
-        req_high = json.loads(rows_high[0]["request"])
-        self.assertEqual(req_high["generationConfig"], {"thinkingConfig": {"thinkingBudget": 1536}})
+            asyncio.run(
+                ai_service.run_vertex_batch_requests(
+                    {"2330": "prompt A"},
+                    model="gemini-4-hydrogen",
+                    poll_interval_seconds=0.0,
+                )
+            )
+            rows_mid = self.bq.load_table_from_json.call_args_list[0].args[0]
+            req_mid = json.loads(rows_mid[0]["request"])
+            self.assertEqual(req_mid["generationConfig"], {"thinkingConfig": {"thinkingLevel": "LOW"}})
+
+            self.bq.load_table_from_json.reset_mock()
+            asyncio.run(
+                ai_service.run_vertex_batch_requests(
+                    {"2330": "prompt A"},
+                    model="gemini-4-neon",
+                    poll_interval_seconds=0.0,
+                )
+            )
+            rows_high = self.bq.load_table_from_json.call_args_list[0].args[0]
+            req_high = json.loads(rows_high[0]["request"])
+            self.assertEqual(req_high["generationConfig"], {"thinkingConfig": {"thinkingLevel": "MEDIUM"}})
 
         self.bq.load_table_from_json.reset_mock()
-        self._run(thinking_budget=-1)
+        self._run(thinking_level="auto")
         rows_unlim = self.bq.load_table_from_json.call_args_list[0].args[0]
         req_unlim = json.loads(rows_unlim[0]["request"])
         self.assertNotIn("generationConfig", req_unlim)
+
+    def test_batch_status_error_preserved_in_perm_log(self) -> None:
+        self.get.return_value = _job("JOB_STATE_SUCCEEDED")
+        err_row = SimpleNamespace(
+            custom_id="2330",
+            stock_id="2330",
+            task_type="STAGE2_DIAGNOSIS",
+            request=json.dumps({"contents": [{"role": "user", "parts": [{"text": "p"}]}]}),
+            response="{}",
+            status='{"code":3,"message":"Thinking budget is not supported; RPC to BAG failed"}',
+        )
+        self.bq.query.return_value.result.return_value = [err_row]
+        results = self._run()
+        self.assertEqual(results, {})
+        perm_records = self.bq.load_table_from_json.call_args_list[1].args[0]
+        self.assertIn("Thinking budget is not supported", perm_records[0]["response_raw"])
+        self.assertNotIn("RPC to BAG", perm_records[0]["response_raw"])
 
     def test_only_batch_load_is_used_and_permanent_log_appended(self) -> None:
         self.get.return_value = _job("JOB_STATE_SUCCEEDED")
