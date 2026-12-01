@@ -4,6 +4,14 @@
 
 ---
 
+## [v6.4.0] - 2026-12-01
+### ✨ 新增功能 — 公開戰情總部依優化模板改版
+* **[`web/index.html`](/web/index.html)**：改為淺色單欄版面：首屏結論、大盤環境儀表、近 30 日績效、今日名單、方法與資料透明度、免責聲明。Watchlist／Avoid 改為跨策略獨立分頁；價位計畫新增距現價與風險報酬比；桌機／手機尺規合併為直式 `price-ruler`。保留搜尋、戰情室抽屜、長期統計與 T+0／T+1 雙模式。
+* **[`services/portal_publisher.py`](/services/portal_publisher.py)**：`market_overview` 新增 `metrics`（漲跌幅、均線、融資、倉位基準）；`rolling_30d_summary` 新增 `equity_curve`、`max_drawdown_pct`、`payoff_ratio`（資金均分 N 筆、不複利）。既有欄位不變。
+* **[`tests/test_v62_step3_portal_publisher.py`](/tests/test_v62_step3_portal_publisher.py)**：補齊新欄位與版面測試。
+
+---
+
 ## [v6.3.6] - 2026-11-30
 ### 🔧 錯誤修正 — Gemini 4 Vertex AI 改採 `thinkingLevel` 並補齊 Batch 逐筆錯誤觀測
 * **修復 `gemini-4-*` 不支援 `thinkingBudget` 導致 Vertex Online／Batch 全數 `INVALID_ARGUMENT`（[`services/ai_service.py`](/services/ai_service.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`.env.example`](/.env.example)）**：

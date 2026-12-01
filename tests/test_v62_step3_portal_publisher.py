@@ -24,6 +24,8 @@ from github_uploader import (
     sync_portal_batch,
 )
 from portal_publisher import (
+    _build_market_metrics,
+    _build_performance_detail,
     build_portal_bundle,
     publish_portal_data,
     record_manual_stock_ai_query,
@@ -32,6 +34,8 @@ from signal_audit_service import (
     CATEGORY_AVOID,
     CATEGORY_TOP_PICK,
     CATEGORY_WATCHLIST,
+    FILL_T1,
+    OUTCOME_TIME_EXIT,
     STRATEGY_ALIGNMENT_2130,
     SignalAuditStore,
 )
@@ -393,6 +397,51 @@ class TestPortalPublisher(unittest.TestCase):
             self.assertIn("error", err_res)
 
 
+class TestPortalDashboardFields(unittest.TestCase):
+    def test_market_metrics_change_and_missing_values(self) -> None:
+        regime = {
+            "benchmark": "TAIEX",
+            "close": 38195.43,
+            "MA17": 40814.56,
+            "MA189": None,
+            "margin_info": {"date": "2026-11-25", "total_margin_yi": 5620.2},
+        }
+        m = _build_market_metrics(regime, ("2026-11-24", {"benchmark": "TAIEX", "close": 40122.35}))
+        self.assertEqual((m["change_pct"], m["change_base_date"]), (-4.8, "2026-11-24"))
+        self.assertIsNone(m["ma189"])
+        self.assertEqual(m["margin_total_yi"], 5620.2)
+        # 基準不同（例如 0050）不可互比；無資料回傳 None
+        other = _build_market_metrics(regime, ("2026-11-24", {"benchmark": "0050", "close": 190.0}))
+        self.assertIsNone(other["change_pct"])
+        self.assertIsNone(_build_market_metrics({}, None))
+
+    def test_performance_detail_equal_capital_curve(self) -> None:
+        def row(dt: str, ret: float, **kw) -> dict:
+            return {
+                "signal_date": dt,
+                "pick_category": CATEGORY_TOP_PICK,
+                "entry_fill_status": FILL_T1,
+                "outcome_status_10d": OUTCOME_TIME_EXIT,
+                "net_return_10d_pct": ret,
+                **kw,
+            }
+
+        perf = _build_performance_detail(
+            [
+                row("2026-11-03", -4.0),
+                row("2026-11-02", 6.0),
+                row("2026-11-03", 50.0, pick_category=CATEGORY_AVOID),
+            ],
+            {"2026-11-02": 100.0, "2026-11-03": 90.0},
+        )
+        self.assertEqual([p["cum_return_pct"] for p in perf["equity_curve"]], [3.0, 1.0])
+        self.assertEqual([p["benchmark_pct"] for p in perf["equity_curve"]], [0.0, -10.0])
+        self.assertEqual(perf["max_drawdown_pct"], 2.0)
+        self.assertEqual(perf["payoff_ratio"], 1.5)
+        empty = _build_performance_detail([], {})
+        self.assertEqual(empty, {"max_drawdown_pct": None, "payoff_ratio": None, "equity_curve": []})
+
+
 class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):
     def test_web_index_html_has_rwd_cache_bust_dual_mode_and_only_wantgoo(self) -> None:
         index_path = _ROOT / "web" / "index.html"
@@ -407,8 +456,12 @@ class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):
         self.assertIn("min-width: 768px", content)
         self.assertIn("明日掛單作戰模式", content)
         self.assertIn("今日大盤防禦空手觀望", content)
-        self.assertIn("ruler-desktop", content)
-        self.assertIn("ruler-mobile", content)
+        self.assertIn("price-ruler", content)
+        for section in ("今日結論", "大盤環境儀表", "近 30 日已結算績效", "今日名單", "方法與資料透明度", "免責聲明"):
+            self.assertIn(section, content)
+        # 原型的佔位文字不得進入正式頁
+        for placeholder in ("示意", "待標示", "優化原型"):
+            self.assertNotIn(placeholder, content)
         # 純唯讀工具：不使用 localStorage
         self.assertNotIn("localStorage", content)
 

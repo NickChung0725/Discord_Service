@@ -88,7 +88,7 @@ Discord_Service/
 │   ├── stock_ai_command.py      # /stock_ai 指令註冊（單股診斷、專題問答、多股比較與戰情室互動按鈕）
 │   └── bot.py                   # /stock 技術面 K 線指令註冊與獨立啟動入口
 ├── web/                         # [量化戰情總部與 MY_STOCK 私人戰情中心靜態前端]
-│   ├── index.html               # 公開純唯讀暗黑看盤戰情總部（30 日日曆、動態策略分頁、T+0/T+1 雙模式、RWD 抽屜/新分頁與玩股網直達）
+│   ├── index.html               # 公開純唯讀淺色戰情總部（首屏結論、大盤儀表、績效曲線、策略／Watchlist／Avoid 分頁、價位尺規、T+0/T+1 雙模式、資料透明度與免責聲明）
 │   └── private/                 # MY_STOCK 私人加密戰情指揮中心（零個資唯讀殼檔 + PWA）
 │       ├── index.html           # 模式 B IndexedDB 非可匯出金鑰解鎖、試撮/跳空模擬、三階子彈與法人VWAP尺規、掛單票匣、0050雷達與復盤帳本
 │       └── manifest.webmanifest # PWA 主畫面安裝設定（零個資）

@@ -6,975 +6,195 @@
   <title>台股 AI 量化戰情總部</title>
   <style>
     :root {
-      --bg: #0b0f14;
-      --surface: #111827;
-      --surface-2: #161f30;
-      --surface-3: #0d131f;
-      --border: #243042;
-      --border-strong: #334155;
-      --text: #e6edf3;
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
-      --blue: #3b82f6;
-      --blue-soft: rgba(59, 130, 246, 0.14);
-      --blue-text: #93c5fd;
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.15);
-      --green-text: #34d399;
-      --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.15);
-      --amber-text: #fbbf24;
-      --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.16);
-      --red-text: #f87171;
-      --purple-soft: rgba(168, 85, 247, 0.16);
-      --purple-text: #d8b4fe;
-      --radius: 12px;
-      --radius-sm: 8px;
+      --bg: #f4f6fa; --card: #ffffff; --line: #e3e8ef; --tx: #1f2937; --mut: #5f6b7a;
+      --red: #dc2626; --grn: #15803d; --yel: #b45309; --blu: #2563eb; --soft: #f1f4f9;
+      --text-muted: var(--mut); --blue-text: var(--blu); --amber-text: var(--yel); --red-text: var(--red);
     }
-
     * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-      line-height: 1.55;
-      -webkit-text-size-adjust: 100%;
-    }
-    a { color: inherit; }
-    button { font-family: inherit; cursor: pointer; }
-    .num { font-variant-numeric: tabular-nums; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--tx); font: 15px/1.6 -apple-system, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; -webkit-text-size-adjust: 100%; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 20px; margin: 0; }
+    h2 { font-size: 15px; margin: 0 0 10px; color: var(--mut); font-weight: 600; letter-spacing: .04em; }
+    button, select, input { font: inherit; }
+    .num, table, strong { font-variant-numeric: tabular-nums; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(20,30,50,.06); }
+    .note { color: var(--mut); font-size: 12.5px; }
+    .red { color: var(--red); } .grn { color: var(--grn); } .yel { color: var(--yel); }
+    .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
+    .scroll { overflow-x: auto; }
+    .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; }
 
-    /* Top Sticky Header */
-    .topbar {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      background: rgba(11, 15, 20, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-    }
-    .topbar-inner {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 12px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .topbar-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .brand {
-      display: flex;
-      align-items: baseline;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .brand h1 {
-      margin: 0;
-      font-size: 19px;
-      font-weight: 700;
-      letter-spacing: 0.2px;
-      color: #f8fafc;
-    }
-    .brand-meta {
-      font-size: 12px;
-      color: var(--text-muted);
-    }
+    /* 頁首 */
+    .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .upd { color: var(--mut); font-size: 12px; }
+    .date { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .ctrl-btn, .ctrl-select, .btn-link, .tabs button, .search-input { background: #fff; color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; text-decoration: none; display: inline-block; cursor: pointer; }
+    .ctrl-select { font-weight: 700; padding: 6px 8px; }
+    .ctrl-btn:hover:not(:disabled), .btn-link:hover, .tabs button:hover { border-color: var(--blu); }
+    .ctrl-btn:disabled { opacity: .45; cursor: not-allowed; }
+    :focus-visible { outline: 2px solid var(--blu); outline-offset: 1px; }
 
-    /* Controls */
-    .date-controls {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-    .ctrl-select, .ctrl-btn, .search-input {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      font-size: 13px;
-      height: 36px;
-      padding: 0 10px;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .ctrl-select:focus, .search-input:focus {
-      outline: none;
-      border-color: var(--blue);
-    }
-    .ctrl-btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-      white-space: nowrap;
-      padding: 0 11px;
-    }
-    .ctrl-btn:hover:not(:disabled) {
-      background: #1e293b;
-      border-color: var(--blue);
-    }
-    .ctrl-btn:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    .search-wrap {
-      position: relative;
-      flex: 1 1 280px;
-      min-width: 220px;
-    }
-    .search-input {
-      width: 100%;
-      padding: 0 34px 0 12px;
-    }
-    .search-clear {
-      position: absolute;
-      right: 6px;
-      top: 50%;
-      transform: translateY(-50%);
-      background: transparent;
-      border: none;
-      color: var(--text-muted);
-      font-size: 14px;
-      padding: 4px 6px;
-      display: none;
-    }
+    /* 搜尋 */
+    .search-wrap { position: relative; margin-bottom: 14px; }
+    .search-input { width: 100%; padding: 8px 36px 8px 12px; cursor: text; }
+    .search-input::-webkit-search-cancel-button { display: none; }
+    .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--mut); padding: 4px 8px; cursor: pointer; display: none; }
     .search-clear.visible { display: block; }
-    .search-results {
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 0;
-      right: 0;
-      max-height: 70vh;
-      overflow-y: auto;
-      background: var(--surface);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
-      z-index: 60;
-      display: none;
-    }
+    .search-results { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 70vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20,30,50,.18); z-index: 60; display: none; }
     .search-results.open { display: block; }
-    .search-item {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-    }
-    .search-item:last-child { border-bottom: none; }
-    .search-item-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px;
-    }
-    .search-item-title {
-      font-weight: 700;
-      font-size: 14px;
-    }
-    .search-item-sector {
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-left: 6px;
-      font-weight: 400;
-    }
-    .search-appearances {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-    }
-    .app-chip {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 12px;
-      color: var(--text);
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .app-chip:hover {
-      border-color: var(--blue);
-      background: var(--blue-soft);
-    }
+    .search-item { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    .search-item:last-child { border-bottom: 0; }
+    .search-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .search-item-title { font-weight: 700; }
+    .search-item-sector { font-size: 12px; color: var(--mut); margin-left: 6px; }
+    .search-appearances { display: flex; flex-wrap: wrap; gap: 6px; }
+    .app-chip { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 3px 8px; font-size: 12px; color: var(--tx); cursor: pointer; }
+    .app-chip:disabled { cursor: default; }
 
-    /* Main Layout */
-    .container {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 14px 16px 48px;
-    }
+    /* 首屏結論 */
+    .hero { --accent: var(--mut); --tint: #f8fafc; border-left: 6px solid var(--accent); background: linear-gradient(90deg, var(--tint), #fff 40%); display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+    .hero.r { --accent: var(--red); --tint: #fff5f5; }
+    .hero.y { --accent: #d97706; --tint: #fffaf0; }
+    .hero.g { --accent: #16a34a; --tint: #f2fbf5; }
+    .verdict { grid-column: 1/-1; font-size: 16px; font-weight: 600; }
+    .hero > .note { grid-column: 1/-1; }
+    .kpi { display: flex; align-items: center; } .kpi > div { min-width: 0; }
+    .kpi small { display: block; color: var(--mut); font-size: 12px; }
+    .kpi small.red { color: var(--red); } .kpi small.grn { color: var(--grn); }
+    .kpi strong { font-size: 24px; line-height: 1.3; }
+    .kpi strong.txt { font-size: 16px; display: block; }
+    .ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; font-size: 18px; background: var(--soft); margin-right: 10px; vertical-align: middle; }
 
-    /* Overview & Stats Strips */
-    .overview-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 10px;
-      margin-bottom: 14px;
-    }
-    .strip-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 14px;
-    }
-    .market-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px 12px;
-      margin-bottom: 6px;
-    }
-    .regime-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      font-weight: 700;
-      font-size: 14px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface-2);
-    }
-    .regime-green { background: var(--green-soft); border-color: var(--green); color: var(--green-text); }
-    .regime-yellow { background: var(--amber-soft); border-color: var(--amber); color: var(--amber-text); }
-    .regime-red { background: var(--red-soft); border-color: var(--red); color: var(--red-text); }
-    .exposure-tag {
-      font-size: 13px;
-      color: var(--blue-text);
-      background: var(--blue-soft);
-      border: 1px solid rgba(59, 130, 246, 0.35);
-      border-radius: 999px;
-      padding: 2px 10px;
-      font-weight: 600;
-    }
-    .market-summary {
-      font-size: 13px;
-      color: #cbd5e1;
-      margin: 0;
-    }
-    .us-market-line {
-      margin-top: 6px;
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
-
-    .stats-strip {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .stats-metrics {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px 18px;
-      font-size: 13px;
-    }
-    .stat-item {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 5px;
-      color: var(--text-muted);
-    }
-    .stat-item strong {
-      color: #f8fafc;
-      font-size: 14px;
-    }
-    .audit-summary-panel {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-      display: none;
-    }
-    .audit-summary-panel.open { display: block; }
+    /* 表格 */
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); font-size: 14px; }
+    th { color: var(--mut); font-weight: 500; font-size: 12px; white-space: nowrap; }
+    .plan td:nth-child(n+2), .plan th:nth-child(n+2) { text-align: right; white-space: nowrap; }
+    .mini-table th, .mini-table td { font-size: 12.5px; white-space: nowrap; }
     .mini-table-wrap { overflow-x: auto; }
-    .mini-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
-      margin-top: 6px;
-    }
-    .mini-table th, .mini-table td {
-      text-align: left;
-      padding: 6px 8px;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    .mini-table th { color: var(--text-muted); font-weight: 600; }
+    .audit-summary-panel { display: none; margin-top: 10px; }
+    .audit-summary-panel.open { display: block; }
+    .tag, .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; border: 1px solid; }
+    .tag.r, .badge-red { color: var(--red); border-color: var(--red); }
+    .tag.g, .badge-green { color: var(--grn); border-color: var(--grn); }
+    .tag.y, .badge-amber { color: var(--yel); border-color: var(--yel); }
+    .badge-blue { color: var(--blu); border-color: var(--blu); }
+    .badge-purple { color: #7e22ce; border-color: #7e22ce; }
+    .badge-neutral { color: var(--mut); border-color: var(--line); background: var(--soft); }
 
-    /* Strategy Tabs */
-    .tabs-bar {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding-bottom: 4px;
-      margin-bottom: 14px;
-      scrollbar-width: thin;
-    }
-    .tab-btn {
-      flex: 0 0 auto;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--surface);
-      color: var(--text-muted);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 9px 14px;
-      font-size: 14px;
-      font-weight: 600;
-      transition: all 0.15s;
-    }
-    .tab-btn:hover { border-color: var(--border-strong); color: var(--text); }
-    .tab-btn.active {
-      background: var(--blue-soft);
-      border-color: var(--blue);
-      color: #f8fafc;
-    }
-    .tab-count {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.15);
-      color: #cbd5e1;
-    }
-    .tab-btn.active .tab-count {
-      background: rgba(59, 130, 246, 0.3);
-      color: #dbeafe;
-    }
+    /* 名單分頁與個股 */
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+    .tabs button.on { background: var(--blu); border-color: var(--blu); color: #fff; }
+    .pick + .pick { border-top: 2px solid var(--line); margin-top: 22px; padding-top: 20px; }
+    .pick-h { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+    .pick-h h3 { margin: 0; font-size: 19px; }
+    .pick-h h3 .note { font-weight: 400; }
+    .score { display: flex; gap: 8px; flex-wrap: wrap; }
+    .chip { background: var(--soft); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+    .state { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: #fff7e6; color: #92400e; font-size: 14px; }
+    .state.bad { background: #fef2f2; color: #b91c1c; }
+    .state.good { background: #effaf3; color: #166534; }
+    .reason { margin: 10px 0; padding: 10px 12px; background: var(--soft); border-radius: 8px; font-size: 14px; }
+    .price-ruler { display: block; width: 100%; max-width: 400px; }
+    svg text { fill: var(--tx); font-size: 12px; }
+    details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
+    summary { cursor: pointer; color: var(--blu); }
+    details p { margin: 8px 0; font-size: 14px; }
+    .action-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .search-item-head .action-links, .simple-row .action-links { margin-top: 0; }
+    .simple-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .simple-row:last-child { border-bottom: 0; }
+    .simple-row.fn-miss { background: #fef2f2; padding: 12px; border-radius: 8px; border-bottom: 0; margin: 8px 0; }
+    .simple-row-main { flex: 1 1 320px; min-width: 0; }
+    .simple-row-title { font-weight: 700; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .simple-row-reason { font-size: 13px; color: var(--mut); }
+    .state-box { padding: 24px 12px; text-align: center; color: var(--mut); }
 
-    /* Strategy Comment / Banners */
-    .callout {
-      border-radius: var(--radius);
-      padding: 12px 14px;
-      margin-bottom: 14px;
-      font-size: 13.5px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-    }
-    .callout-info { border-left: 4px solid var(--blue); }
-    .callout-pending {
-      background: rgba(245, 158, 11, 0.09);
-      border-color: rgba(245, 158, 11, 0.45);
-      border-left: 4px solid var(--amber);
-    }
-    .callout-defense {
-      background: rgba(239, 68, 68, 0.09);
-      border-color: rgba(239, 68, 68, 0.45);
-      border-left: 4px solid var(--red);
-    }
-    .callout-title {
-      font-weight: 700;
-      font-size: 14.5px;
-      margin-bottom: 4px;
-    }
-    .strategy-meta-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-top: 6px;
-    }
-
-    /* Section Headings & Collapsibles */
-    .section-title {
-      font-size: 15px;
-      font-weight: 700;
-      color: #f8fafc;
-      margin: 16px 0 10px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    details.funnel-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      margin-top: 12px;
-      overflow: hidden;
-    }
-    details.funnel-box.has-alert {
-      border-color: rgba(239, 68, 68, 0.65);
-    }
-    details.funnel-box > summary {
-      list-style: none;
-      padding: 12px 14px;
-      font-weight: 700;
-      font-size: 14px;
-      cursor: pointer;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      user-select: none;
-    }
-    details.funnel-box > summary::-webkit-details-marker { display: none; }
-    details.funnel-box > summary::before {
-      content: "▸";
-      display: inline-block;
-      margin-right: 6px;
-      transition: transform 0.15s;
-      color: var(--text-muted);
-    }
-    details.funnel-box[open] > summary::before { transform: rotate(90deg); }
-    .funnel-body {
-      padding: 0 14px 14px;
-      border-top: 1px solid var(--border);
-    }
-
-    /* Badges & Buttons */
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 3px 8px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-    }
-    .badge-green { background: var(--green-soft); color: var(--green-text); border-color: rgba(16, 185, 129, 0.35); }
-    .badge-red { background: var(--red-soft); color: var(--red-text); border-color: rgba(239, 68, 68, 0.4); }
-    .badge-amber { background: var(--amber-soft); color: var(--amber-text); border-color: rgba(245, 158, 11, 0.4); }
-    .badge-blue { background: var(--blue-soft); color: var(--blue-text); border-color: rgba(59, 130, 246, 0.4); }
-    .badge-purple { background: var(--purple-soft); color: var(--purple-text); border-color: rgba(168, 85, 247, 0.4); }
-    .badge-neutral { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.25); }
-
-    .action-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .btn-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 12.5px;
-      font-weight: 600;
-      padding: 6px 11px;
-      border-radius: 7px;
-      text-decoration: none;
-      border: 1px solid var(--border-strong);
-      transition: all 0.15s;
-      white-space: nowrap;
-    }
-    .btn-wantgoo {
-      background: #065f46;
-      border-color: #10b981;
-      color: #ecfdf5;
-    }
-    .btn-wantgoo:hover {
-      background: #10b981;
-      color: #052e16;
-    }
-    .btn-warroom {
-      background: #1e3a5f;
-      border-color: #3b82f6;
-      color: #dbeafe;
-    }
-    .btn-warroom:hover {
-      background: #3b82f6;
-      color: #ffffff;
-    }
-
-    /* Stock Pick Card */
-    .pick-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      margin-bottom: 14px;
-      overflow: hidden;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
-    }
-    .pick-head {
-      padding: 13px 16px;
-      background: var(--surface-2);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .pick-title-group {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .pick-title {
-      font-size: 16.5px;
-      font-weight: 700;
-      color: #f8fafc;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-    }
-    .pick-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 12px;
-      font-size: 12.5px;
-      color: var(--text-muted);
-    }
-
-    .pick-body {
-      padding: 14px 16px;
-    }
-
-    /* Mode A: T+0 Order Action View */
-    .t0-price-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .price-box {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 9px 11px;
-    }
-    .price-box-label {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      margin-bottom: 2px;
-    }
-    .price-box-val {
-      font-size: 17px;
-      font-weight: 700;
-      color: #f8fafc;
-    }
-    .price-box.tp { border-color: rgba(16, 185, 129, 0.45); }
-    .price-box.tp .price-box-val { color: var(--green-text); }
-    .price-box.sl { border-color: rgba(239, 68, 68, 0.45); }
-    .price-box.sl .price-box-val { color: var(--red-text); }
-    .price-box.chase { border-color: rgba(245, 158, 11, 0.4); }
-    .price-box.chase .price-box-val { color: var(--amber-text); }
-
-    .tiers-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    .tier-card {
-      background: rgba(59, 130, 246, 0.08);
-      border: 1px solid rgba(59, 130, 246, 0.32);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-    }
-    .tier-card-top {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 6px;
-      margin-bottom: 4px;
-    }
-    .tier-label { font-size: 12px; font-weight: 700; color: var(--blue-text); }
-    .tier-price { font-size: 18px; font-weight: 800; color: #f8fafc; }
-    .tier-desc { font-size: 12px; color: #cbd5e1; }
-
-    /* Mode B: T+1+ Historical Verification View */
-    .verify-banners {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 12px;
-    }
-    .compare-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .compare-col {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 11px 13px;
-    }
-    .compare-col h4 {
-      margin: 0 0 8px 0;
-      font-size: 13px;
-      color: var(--blue-text);
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 6px;
-    }
-    .compare-col.actual h4 { color: var(--amber-text); }
-    .kv-list {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      font-size: 13px;
-    }
-    .kv-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 10px;
-    }
-    .kv-k { color: var(--text-muted); font-size: 12.5px; }
-    .kv-v { font-weight: 600; text-align: right; }
-
-    /* Desktop Full 7-Point Price Ruler */
-    .ruler-desktop {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 12px 14px 14px;
-      margin-bottom: 12px;
-    }
-    .ruler-caption {
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 6px;
-      font-size: 12px;
-      color: var(--text-muted);
-      margin-bottom: 10px;
-    }
-    .ruler-stage {
-      position: relative;
-      height: 76px;
-      margin: 0 22px;
-    }
-    .ruler-track {
-      position: absolute;
-      left: 0;
-      right: 0;
-      top: 36px;
-      height: 4px;
-      background: #243042;
-      border-radius: 999px;
-    }
-    .ruler-actual-bar {
-      position: absolute;
-      top: 32px;
-      height: 12px;
-      background: linear-gradient(90deg, rgba(245, 158, 11, 0.75), rgba(251, 191, 36, 0.95));
-      border: 1px solid #fde68a;
-      border-radius: 999px;
-      z-index: 2;
-    }
-    .ruler-latest-dot {
-      position: absolute;
-      top: 31px;
-      width: 14px;
-      height: 14px;
-      margin-left: -7px;
-      border-radius: 50%;
-      background: #ffffff;
-      border: 3px solid var(--amber);
-      z-index: 4;
-    }
-    .ruler-tick {
-      position: absolute;
-      top: 0;
-      transform: translateX(-50%);
-      z-index: 3;
-      text-align: center;
-      white-space: nowrap;
-    }
-    .ruler-tick-line {
-      position: absolute;
-      left: 50%;
-      top: 29px;
-      width: 2px;
-      height: 18px;
-      margin-left: -1px;
-      background: #64748b;
-    }
-    .ruler-tick.top .ruler-tick-label {
-      position: absolute;
-      left: 50%;
-      top: 2px;
-      transform: translateX(-50%);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: rgba(17, 24, 39, 0.92);
-    }
-    .ruler-tick.bottom .ruler-tick-label {
-      position: absolute;
-      left: 50%;
-      top: 52px;
-      transform: translateX(-50%);
-      font-size: 11px;
-      font-weight: 700;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: rgba(17, 24, 39, 0.92);
-    }
-
-    /* Mobile Simplified 3-Anchor Progress Bar */
-    .ruler-mobile {
-      display: none;
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      margin-bottom: 12px;
-    }
-    .mob-bar-endpoints {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-    .mob-bar-track {
-      position: relative;
-      height: 10px;
-      background: #243042;
-      border-radius: 999px;
-      margin-bottom: 6px;
-    }
-    .mob-bar-actual {
-      position: absolute;
-      top: 0;
-      height: 10px;
-      background: linear-gradient(90deg, #f59e0b, #fbbf24);
-      border-radius: 999px;
-    }
-    .mob-bar-latest {
-      position: absolute;
-      top: -2px;
-      width: 14px;
-      height: 14px;
-      margin-left: -7px;
-      border-radius: 50%;
-      background: #fff;
-      border: 2.5px solid var(--amber);
-    }
-    .mob-bar-summary {
-      font-size: 12px;
-      color: var(--text-muted);
-      display: flex;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-
-    /* AI Details */
-    .ai-details-box {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      font-size: 13px;
-    }
-    .ai-details-box p { margin: 4px 0; }
-    details.ai-collapse > summary {
-      cursor: pointer;
-      color: var(--blue-text);
-      font-size: 13px;
-      font-weight: 600;
-      user-select: none;
-    }
-    details.ai-collapse > .ai-collapse-content {
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border);
-    }
-
-    /* Watchlist / Avoid / Pending rows */
-    .simple-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 10px;
-    }
-    .simple-row {
-      background: var(--surface-3);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 10px 12px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px 12px;
-    }
-    .simple-row.fn-miss {
-      border-color: rgba(239, 68, 68, 0.7);
-      background: rgba(239, 68, 68, 0.08);
-    }
-    .simple-row-main {
-      flex: 1 1 280px;
-      min-width: 0;
-    }
-    .simple-row-title {
-      font-weight: 700;
-      font-size: 14px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 4px;
-    }
-    .simple-row-reason {
-      font-size: 12.5px;
-      color: #cbd5e1;
-    }
-
-    /* Desktop Slide-Over War Room Drawer */
-    .drawer-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.65);
-      backdrop-filter: blur(2px);
-      z-index: 90;
-      display: none;
-    }
+    /* 戰情室抽屜 (>= 768px) */
+    .drawer-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 90; display: none; }
     .drawer-backdrop.open { display: block; }
-    .drawer {
-      position: fixed;
-      top: 0;
-      right: 0;
-      bottom: 0;
-      width: min(84vw, 1180px);
-      background: var(--bg);
-      border-left: 1px solid var(--border-strong);
-      z-index: 100;
-      display: flex;
-      flex-direction: column;
-      transform: translateX(100%);
-      transition: transform 0.2s ease-out;
-      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.6);
-    }
-    .drawer.open { transform: translateX(0); }
-    .drawer-head {
-      padding: 10px 16px;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .drawer-title {
-      font-weight: 700;
-      font-size: 15px;
-      color: #f8fafc;
-    }
-    .drawer-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .drawer-iframe {
-      flex: 1;
-      width: 100%;
-      border: none;
-      background: var(--bg);
-    }
+    .drawer { position: fixed; inset: 0 0 0 auto; width: min(84vw, 1180px); background: #fff; z-index: 100; display: flex; flex-direction: column; transform: translateX(100%); visibility: hidden; transition: transform .2s ease-out; box-shadow: -12px 0 36px rgba(20,30,50,.25); }
+    .drawer.open { transform: none; visibility: visible; }
+    .drawer-head { padding: 10px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .drawer-title { font-weight: 700; }
+    .drawer-actions { display: flex; gap: 8px; align-items: center; }
+    .drawer-iframe { flex: 1; width: 100%; border: 0; }
 
-    /* Loading / Error */
-    .state-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 32px 18px;
-      text-align: center;
-      color: var(--text-muted);
-    }
-
-    /* Mobile RWD (< 768px) */
+    footer { color: var(--mut); font-size: 12px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 20px; }
+    footer p { margin: 6px 0; }
     @media (max-width: 767px) {
-      .topbar-inner { padding: 10px 12px; gap: 8px; }
-      .brand h1 { font-size: 16.5px; }
-      .container { padding: 10px 10px 36px; }
-      .date-controls { width: 100%; }
-      .ctrl-select { flex: 1 1 auto; min-width: 140px; }
-      .pick-head, .pick-body { padding: 11px 12px; }
-      .pick-title { font-size: 15.5px; }
-      .tiers-grid { grid-template-columns: 1fr; }
-      .compare-grid { grid-template-columns: 1fr; gap: 8px; }
-      .ruler-desktop { display: none; }
-      .ruler-mobile { display: block; }
+      .grid2 { grid-template-columns: minmax(0,1fr); gap: 0; }
+      .grid2.stats-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
+      .tabs button { width: 100%; text-align: left; }
+      .pick .grid2 { gap: 14px; }
       .action-links { width: 100%; }
-      .btn-link { flex: 1 1 auto; justify-content: center; }
+      .btn-link { flex: 1 1 auto; text-align: center; }
     }
+    @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="topbar-row">
-        <div class="brand">
-          <h1>🌐 台股 AI 量化戰情總部</h1>
-          <span class="brand-meta" id="updatedAtLabel">載入中...</span>
-        </div>
-        <div class="date-controls">
-          <select id="dateSelect" class="ctrl-select num" aria-label="選擇交易日期"></select>
-          <button id="prevDateBtn" class="ctrl-btn" type="button" title="切換到前一個交易日">◀ 前日</button>
-          <button id="nextDateBtn" class="ctrl-btn" type="button" title="切換到後一個交易日">後日 ▶</button>
-          <button id="latestDateBtn" class="ctrl-btn" type="button" title="回到最新交易日">今日</button>
-          <button id="refreshBtn" class="ctrl-btn" type="button" title="重新抓取最新資料（跳過快取）">🔄</button>
-        </div>
+  <div class="wrap">
+    <header class="top">
+      <h1>🌐 台股 AI 量化戰情總部</h1>
+      <div class="date">
+        <button id="prevDateBtn" class="ctrl-btn" type="button">◀ 前一交易日</button>
+        <select id="dateSelect" class="ctrl-select num" aria-label="選擇交易日期"></select>
+        <button id="nextDateBtn" class="ctrl-btn" type="button">後一交易日 ▶</button>
+        <button id="latestDateBtn" class="ctrl-btn" type="button" title="回到最新交易日">今日</button>
+        <button id="refreshBtn" class="ctrl-btn" type="button" title="重新整理（跳過快取）" aria-label="重新整理">🔄</button>
       </div>
-      <div class="topbar-row">
-        <div class="search-wrap">
-          <input
-            id="stockSearchInput"
-            class="search-input"
-            type="search"
-            autocomplete="off"
-            placeholder="🔍 搜尋近 30 天上榜與 /stock_ai 查詢股：輸入代號或股名（例如 2379、瑞昱）..."
-          />
-          <button id="searchClearBtn" class="search-clear" type="button" aria-label="清除搜尋">✕</button>
-          <div id="searchResults" class="search-results"></div>
-        </div>
-      </div>
+      <div class="upd"><span id="updatedAtLabel">載入中...</span><span id="modelLabel"></span></div>
+    </header>
+
+    <div class="search-wrap">
+      <input id="stockSearchInput" class="search-input" type="search" autocomplete="off" aria-label="搜尋個股" placeholder="🔍 搜尋近 30 天上榜與 /stock_ai 查詢股：代號或股名" />
+      <button id="searchClearBtn" class="search-clear" type="button" aria-label="清除搜尋">✕</button>
+      <div id="searchResults" class="search-results"></div>
     </div>
-  </header>
 
-  <main class="container">
-    <section class="overview-grid">
-      <div class="strip-card" id="marketCard">
-        <div class="market-head">
-          <span class="regime-pill" id="marketLightPill">🚦 讀取大盤環境...</span>
-          <span class="exposure-tag num" id="exposureTag" style="display:none"></span>
-        </div>
-        <p class="market-summary" id="marketSummary"></p>
-        <div class="us-market-line" id="usMarketLine" style="display:none"></div>
+    <main>
+      <section class="card hero" id="heroCard" aria-label="今日結論"></section>
+
+      <div class="grid2">
+        <section class="card">
+          <h2>🚦 大盤環境儀表</h2>
+          <div id="marketDashboard"></div>
+        </section>
+        <section class="card">
+          <h2>📈 近 30 日已結算績效</h2>
+          <div id="rollingStats"></div>
+          <button id="toggleAuditBtn" class="ctrl-btn" type="button">📊 週/月長期統計</button>
+          <div id="auditSummaryPanel" class="audit-summary-panel"></div>
+        </section>
       </div>
 
-      <div class="strip-card" id="statsCard">
-        <div class="stats-strip">
-          <div class="stats-metrics num" id="rollingStatsMetrics">
-            <span class="stat-item">📈 載入近 30 日累計實戰統計...</span>
-          </div>
-          <button id="toggleAuditBtn" class="ctrl-btn" type="button" style="height:30px;font-size:12px;">
-            📊 週/月長期統計
-          </button>
-        </div>
-        <div id="auditSummaryPanel" class="audit-summary-panel"></div>
-      </div>
-    </section>
+      <section class="card">
+        <h2>🎯 今日名單</h2>
+        <div class="tabs" id="strategyTabs" role="group" aria-label="名單分頁"></div>
+        <div id="mainContent"><div class="state-box">⏳ 正在讀取戰情資料...</div></div>
+      </section>
 
-    <nav class="tabs-bar" id="strategyTabs" aria-label="選股策略分頁"></nav>
-    <div id="mainContent">
-      <div class="state-box">⏳ 正在讀取戰情資料...</div>
-    </div>
-  </main>
+      <section class="card">
+        <h2>🔎 方法與資料透明度</h2>
+        <div id="transparency"></div>
+        <details>
+          <summary>🧪 查看方法論</summary>
+          <p>結算規則：推薦後最多追蹤 10 個交易日，三批掛單（30%／40%／30%）5 日內未到價視為未成交；同日同時觸及停損與停利時，以停損認定。</p>
+          <p>成本：進場價計入 0.5% 摩擦成本（手續費、證交稅、滑價）。</p>
+          <p>累計損益：假設資金均分給所有已結算標的、不複利，依推薦日排序；最大回撤以此曲線計算。未套用建議權重與總倉位，不等於實際帳戶績效。</p>
+          <p>淘汰區錯殺率：被列為避開的標的中，追蹤期內未觸停損，且達停利目標或最高漲幅 ≥ 8% 的比例。</p>
+          <p>限制：名單由 AI 模型依規則產生，樣本數少時統計意義有限。</p>
+        </details>
+      </section>
+    </main>
+
+    <footer>
+      <p>⚠️ <b>免責聲明：</b>本頁內容由 AI 模型依規則自動產生，僅供研究與資訊參考，不構成任何投資建議或買賣邀約。過去績效不代表未來表現，投資有風險，請自行評估並承擔損益。</p>
+      <p>© 台股 AI 量化戰情總部</p>
+    </footer>
+  </div>
 
   <!-- Desktop Slide-Over War Room Drawer (>= 768px) -->
   <div id="drawerBackdrop" class="drawer-backdrop"></div>
@@ -1026,11 +246,11 @@
         searchInput: document.getElementById("stockSearchInput"),
         searchClearBtn: document.getElementById("searchClearBtn"),
         searchResults: document.getElementById("searchResults"),
-        marketLightPill: document.getElementById("marketLightPill"),
-        exposureTag: document.getElementById("exposureTag"),
-        marketSummary: document.getElementById("marketSummary"),
-        usMarketLine: document.getElementById("usMarketLine"),
-        rollingStatsMetrics: document.getElementById("rollingStatsMetrics"),
+        modelLabel: document.getElementById("modelLabel"),
+        heroCard: document.getElementById("heroCard"),
+        marketDashboard: document.getElementById("marketDashboard"),
+        transparency: document.getElementById("transparency"),
+        rollingStats: document.getElementById("rollingStats"),
         toggleAuditBtn: document.getElementById("toggleAuditBtn"),
         auditSummaryPanel: document.getElementById("auditSummaryPanel"),
         strategyTabs: document.getElementById("strategyTabs"),
@@ -1129,25 +349,57 @@
         }
       });
 
-      function renderRollingStats() {
-        const summary = (state.manifest && state.manifest.rolling_30d_summary) || {};
-        const settled = summary.settled_trades ?? 0;
-        const wr = summary.win_rate_pct !== null && summary.win_rate_pct !== undefined
-          ? fmtPct(summary.win_rate_pct, 1)
-          : "N/A";
-        const pf = summary.profit_factor !== null && summary.profit_factor !== undefined
-          ? Number(summary.profit_factor).toFixed(2)
-          : "N/A";
-        const fn = summary.false_negative_rate_pct !== null && summary.false_negative_rate_pct !== undefined
-          ? fmtPct(summary.false_negative_rate_pct, 1)
-          : "N/A";
+      const hasNum = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+      const fmtInt = (v) => (hasNum(v) ? Math.round(Number(v)).toLocaleString("en-US") : "資料不足");
+      const fmtSigned = (v, d = 1) => (hasNum(v) ? `${Number(v) > 0 ? "+" : ""}${Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}` : "--");
+      // 沿用模板語意色：紅＝風險／虧損、綠＝有利（非台股漲紅跌綠）
+      const toneCls = (v) => (!hasNum(v) || Number(v) === 0 ? "" : Number(v) > 0 ? "grn" : "red");
+      const firstSentence = (text) => {
+        const s = String(text || "").trim();
+        const i = s.indexOf("。");
+        return i >= 0 ? s.slice(0, i + 1) : s;
+      };
+      const kpi = (icon, label, value, sub = "", cls = "") => `
+        <div class="kpi"><span class="ic">${icon}</span><div><small>${escapeHtml(label)}</small><strong class="${cls}">${escapeHtml(value)}</strong>${sub}</div></div>`;
 
-        el.rollingStatsMetrics.innerHTML = `
-          <span class="stat-item">📈 近30日已結算 <strong>${escapeHtml(settled)} 筆</strong></span>
-          <span class="stat-item">勝率 <strong>${escapeHtml(wr)}</strong></span>
-          <span class="stat-item">獲利因子 <strong>${escapeHtml(pf)}</strong></span>
-          <span class="stat-item">淘汰區錯殺率 <strong>${escapeHtml(fn)}</strong></span>
+      function renderRollingStats() {
+        const s = (state.manifest && state.manifest.rolling_30d_summary) || {};
+        const settled = s.settled_trades ?? 0;
+        const ratio = (v) => (hasNum(v) ? Number(v).toFixed(2) : "N/A");
+        el.rollingStats.innerHTML = `
+          <div class="grid2 stats-grid" style="gap:8px;margin-bottom:10px">
+            ${kpi("🧮", "已結算筆數", settled)}
+            ${kpi("🏆", "勝率", fmtPct(s.win_rate_pct, 1), "", hasNum(s.win_rate_pct) ? (s.win_rate_pct >= 50 ? "grn" : "red") : "")}
+            ${kpi("📐", "獲利因子", ratio(s.profit_factor), "", hasNum(s.profit_factor) ? (s.profit_factor >= 1 ? "grn" : "red") : "")}
+            ${kpi("🔍", "淘汰區錯殺率", fmtPct(s.false_negative_rate_pct, 1))}
+            ${kpi("🌊", "最大回撤", hasNum(s.max_drawdown_pct) ? `${Number(s.max_drawdown_pct) > 0 ? "−" : ""}${Number(s.max_drawdown_pct).toFixed(1)}%` : "N/A")}
+            ${kpi("⚖️", "平均盈虧比", ratio(s.payoff_ratio))}
+          </div>
+          ${renderEquityCurve(s.equity_curve || [])}
+          ${settled < 30 ? `<p class="note yel">⚠️ 樣本僅 ${escapeHtml(settled)} 筆，統計意義有限。</p>` : ""}
         `;
+      }
+
+      function renderEquityCurve(points) {
+        if (points.length < 2) return `<p class="note">累計損益曲線：已結算資料不足。</p>`;
+        const bench = points.filter((p) => hasNum(p.benchmark_pct));
+        const vals = [0, ...points.map((p) => p.cum_return_pct), ...bench.map((p) => p.benchmark_pct)];
+        const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(hi - lo, 0.01);
+        const x = (i) => 8 + (i / (points.length - 1)) * 304;
+        const y = (v) => 22 + ((hi - v) / span) * 66;
+        const line = (key) => points.map((p, i) => (hasNum(p[key]) ? `${x(i).toFixed(1)},${y(p[key]).toFixed(1)}` : "")).filter(Boolean).join(" ");
+        const last = points[points.length - 1];
+        return `
+          <svg viewBox="0 0 320 112" width="100%" role="img" aria-label="累計損益 ${fmtPct(last.cum_return_pct, 1, true)}">
+            <line x1="8" x2="312" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#dbe2ec"/>
+            ${bench.length > 1 ? `<polyline fill="none" stroke="#8b96a5" stroke-width="1.5" stroke-dasharray="4 3" points="${line("benchmark_pct")}"/>` : ""}
+            <polyline fill="none" stroke="#2563eb" stroke-width="2" points="${line("cum_return_pct")}"/>
+            <text x="8" y="12">累計損益 vs 大盤（%）</text>
+            <text x="8" y="108">${escapeHtml(points[0].date.slice(5))}</text>
+            <text x="312" y="108" text-anchor="end">${escapeHtml(last.date.slice(5))}</text>
+          </svg>
+          <div class="legend"><span>━ 策略 ${fmtPct(last.cum_return_pct, 1, true)}</span>${bench.length > 1 ? `<span>┅ 加權指數 ${fmtPct(bench[bench.length - 1].benchmark_pct, 1, true)}</span>` : ""}</div>
+          <p class="note">資金均分 ${escapeHtml(String((state.manifest.rolling_30d_summary || {}).settled_trades ?? ""))} 筆、不複利，依推薦日排序。</p>`;
       }
 
       function renderAuditSummaryPanel() {
@@ -1210,7 +462,8 @@
       function populateDateSelect() {
         const dates = (state.manifest && state.manifest.available_dates) || [];
         el.dateSelect.innerHTML = dates.map((d, idx) => {
-          const suffix = idx === 0 ? "（最新）" : `（${idx} 個交易日前）`;
+          const weekday = "日一二三四五六"[new Date(`${d}T00:00:00Z`).getUTCDay()];
+          const suffix = `（${weekday}）${idx === 0 ? "最新" : ""}`;
           return `<option value="${escapeHtml(d)}">${escapeHtml(d)} ${suffix}</option>`;
         }).join("");
       }
@@ -1226,28 +479,72 @@
 
       function renderMarketOverview(daily) {
         const mo = (daily && daily.market_overview) || {};
+        const m = mo.metrics || {};
         const light = mo.light || "⚪ 尚無大盤資料";
-        let pillCls = "regime-pill";
-        if (light.includes("🟢")) pillCls += " regime-green";
-        else if (light.includes("🔴")) pillCls += " regime-red";
-        else if (light.includes("🟡")) pillCls += " regime-yellow";
+        const tone = light.includes("🔴") ? "r" : light.includes("🟡") ? "y" : light.includes("🟢") ? "g" : "";
+        const strategies = (daily && daily.strategies) || [];
+        const ready = strategies.filter((s) => s.status !== "PENDING_AI");
+        const pickCnt = ready.reduce((n, s) => n + (s.top_picks || []).length, 0);
+        const candCnt = strategies.reduce((n, s) => n + (s.total_candidates || 0), 0);
+        const watchCnt = ready.reduce((n, s) => n + (s.watchlist || []).length, 0);
+        const fnCnt = ready.reduce((n, s) => n + (s.avoid || []).filter((a) => (a.actual_verification || {}).is_false_negative_miss).length, 0);
+        const below = [["17MA", m.ma17], ["45MA", m.ma45], ["117MA", m.ma117], ["189MA", m.ma189]]
+          .filter(([, v]) => hasNum(v) && hasNum(m.close) && m.close < v).map(([k]) => k);
 
-        el.marketLightPill.className = pillCls;
-        el.marketLightPill.textContent = `🚦 當日大盤：${light}`;
+        // 最需注意：融資警示 > 跌破均線 > 錯殺，皆無則明示
+        let alert = mo.metrics ? "無重大警示" : "尚無資料";
+        if (String(m.margin_regime || "").includes("🚨")) alert = m.margin_regime;
+        else if (below.length) alert = `大盤跌破 ${below.join("／")}`;
+        else if (fnCnt) alert = `${fnCnt} 檔錯殺飆股待檢討`;
 
-        if (mo.recommended_exposure_pct !== null && mo.recommended_exposure_pct !== undefined && mo.recommended_exposure_pct !== "") {
-          el.exposureTag.style.display = "inline-flex";
-          el.exposureTag.textContent = `建議總持倉水位 ${mo.recommended_exposure_pct}%`;
+        const lightHead = light.split("(")[0].trim();
+        const lightTail = (light.match(/\(([^)]*)\)/) || [])[1] || "";
+        const exp = hasNum(mo.recommended_exposure_pct) ? `${mo.recommended_exposure_pct}%` : "未提供";
+        const comment = (ready.find((s) => s.strategy_comment) || {}).strategy_comment || "";
+        const models = [...new Set(ready.map((s) => s.ai_model).filter(Boolean))];
+        el.modelLabel.textContent = models.length ? `｜模型：${models.join("、")}` : "";
+        el.heroCard.className = `card hero ${tone}`;
+        el.heroCard.innerHTML = `
+          <div class="verdict"><span class="tag ${tone}">${escapeHtml(lightHead)}</span>　${escapeHtml(lightTail ? `${lightTail} — ` : "")}總倉位上限 <span class="${tone === "r" ? "red" : ""}">${escapeHtml(exp)}</span></div>
+          ${kpi(Number(m.change_pct) < 0 ? "📉" : "📈", `${m.benchmark || "大盤"} 收盤`, fmtInt(m.close),
+            hasNum(m.change_pct) ? `<small class="${toneCls(m.change_pct)}">${fmtPct(m.change_pct, 2, true)}（較 ${escapeHtml(String(m.change_base_date).slice(5))}）</small>` : "", toneCls(m.change_pct))}
+          ${kpi("🛡️", "總持倉上限", exp, m.base_exposure ? `<small>大盤規則基準 ${escapeHtml(m.base_exposure)}</small>` : "")}
+          ${kpi("🎯", "今日嚴選進場", ready.length ? `${pickCnt} 檔` : "待審計", `<small>候選 ${candCnt} ・ 觀察 ${watchCnt}</small>`)}
+          ${kpi("⚡", "最需注意", alert, "", "txt yel")}
+          ${comment ? `<div class="note">📝 一句話：${escapeHtml(firstSentence(comment))}</div>` : ""}
+          ${mo.us_market ? `<div class="note">🌎 美股總經：${escapeHtml(mo.us_market)}</div>` : ""}
+        `;
+
+        if (!mo.metrics) {
+          el.marketDashboard.innerHTML = `<p class="note">${escapeHtml(mo.summary || "尚無大盤資料。")}</p>`;
         } else {
-          el.exposureTag.style.display = "none";
+          const maRow = (name, v) => {
+            const ok = hasNum(v) && hasNum(m.close);
+            const tag = !ok ? `<span class="tag y">—</span>` : m.close < v ? `<span class="tag r">▼ 跌破</span>` : `<span class="tag g">▲ 站上</span>`;
+            return `<tr><td>${!ok ? "⏳" : m.close < v ? "📉" : "📈"} 收盤 vs ${name}</td><td>${ok ? `${fmtInt(m.close)} / ${fmtInt(v)}` : "資料不足"}</td><td>${tag}</td></tr>`;
+          };
+          const mr = String(m.margin_regime || "");
+          const mTone = mr.includes("🚨") ? "r" : mr.includes("🟢") ? "g" : "y";
+          const note = (mr.match(/（([^）]*)）/) || [])[1];
+          el.marketDashboard.innerHTML = `
+            <div class="scroll"><table>
+              <tr><th>指標</th><th>數值</th><th>狀態</th></tr>
+              ${maRow("17MA", m.ma17)}${maRow("45MA", m.ma45)}${maRow("117MA", m.ma117)}${maRow("189MA", m.ma189)}
+              <tr><td>💳 大盤融資</td><td>${hasNum(m.margin_total_yi) ? `${fmtSigned(m.margin_total_yi).replace("+", "")} 億` : "資料不足"}</td><td>${mr ? `<span class="tag ${mTone}">${escapeHtml(mr.replace(/（[^）]*）/g, ""))}</span>` : "—"}</td></tr>
+              <tr><td>🔻 融資 單日 / 5日</td><td>${fmtSigned(m.margin_chg_1d_yi)} / ${fmtSigned(m.margin_chg_5d_yi)} 億</td><td>${note ? `<span class="tag ${mTone}">${escapeHtml(note)}</span>` : "—"}</td></tr>
+            </table></div>
+            <p class="note">📌 倉位：大盤規則基準 ${escapeHtml(m.base_exposure || "未提供")}，本日上限 ${escapeHtml(exp)}。VIX 與匯率請見各策略總評。</p>`;
         }
-        el.marketSummary.textContent = mo.summary || "";
-        if (mo.us_market) {
-          el.usMarketLine.style.display = "block";
-          el.usMarketLine.textContent = `🌎 美股總經：${mo.us_market}`;
-        } else {
-          el.usMarketLine.style.display = "none";
-        }
+
+        el.transparency.innerHTML = `
+          <div class="scroll"><table>
+            <tr><th>資料</th><th>來源</th><th>資料日期</th></tr>
+            <tr><td>📊 加權指數、均線</td><td>FinMind</td><td>${escapeHtml(daily.date)} 收盤</td></tr>
+            <tr><td>💳 融資餘額</td><td>證交所 TWSE、櫃買中心 TPEx</td><td>${escapeHtml(m.margin_date || "—")}</td></tr>
+            <tr><td>🌎 VIX、費半、台積電 ADR、匯率</td><td>Yahoo Finance（供 AI 總評參考）</td><td>見策略總評</td></tr>
+            <tr><td>🧮 對答案與績效</td><td>本系統盤後審計</td><td>${escapeHtml(daily.last_verified_date || "—")}</td></tr>
+            <tr><td>📈 技術線圖</td><td>玩股網</td><td>—</td></tr>
+          </table></div>`;
       }
 
       function badgeClassForText(text, kind = "neutral") {
@@ -1258,90 +555,39 @@
         return `badge-${kind}`;
       }
 
-      function renderPriceRulers(plan, verify) {
-        const pLow = Number(verify.period_low);
-        const pHigh = Number(verify.period_high);
-        const latest = Number(verify.latest_close);
-
-        const rawPoints = [
-          { key: "sl", label: "🛑", val: Number(plan.stop_loss), color: "#f87171" },
-          { key: "t3", label: "💎", val: Number(plan.tier3 && plan.tier3.price), color: "#93c5fd" },
-          { key: "t2", label: "🛡️", val: Number(plan.tier2 && plan.tier2.price), color: "#93c5fd" },
-          { key: "t1", label: "🎯", val: Number(plan.tier1 && plan.tier1.price), color: "#60a5fa" },
-          { key: "close", label: "📌", val: Number(plan.close_at_pick), color: "#e2e8f0" },
-          { key: "tp1", label: "🏁", val: Number(plan.tp1), color: "#34d399" },
-          { key: "tp2", label: "🚀", val: Number(plan.tp2), color: "#6ee7b7" },
-        ].filter((pt) => Number.isFinite(pt.val) && pt.val > 0);
-
-        const allVals = [...rawPoints.map((p) => p.val)];
-        if (Number.isFinite(pLow) && pLow > 0) allVals.push(pLow);
-        if (Number.isFinite(pHigh) && pHigh > 0) allVals.push(pHigh);
-        if (Number.isFinite(latest) && latest > 0) allVals.push(latest);
-        if (allVals.length < 2) return "";
-
-        const minV = Math.min(...allVals);
-        const maxV = Math.max(...allVals);
-        const span = Math.max(maxV - minV, 0.01);
-        const pctOf = (v) => Math.max(0, Math.min(100, ((v - minV) / span) * 100));
-
-        // 依價位排序後上下交錯放置，避免相鄰點位文字重疊
-        const sortedPts = [...rawPoints].sort((a, b) => a.val - b.val);
-        const ticksHtml = sortedPts.map((pt, i) => {
-          const pos = pctOf(pt.val);
-          const side = i % 2 === 0 ? "bottom" : "top";
-          return `
-            <div class="ruler-tick ${side}" style="left:${pos.toFixed(2)}%">
-              <div class="ruler-tick-line" style="background:${pt.color}"></div>
-              <div class="ruler-tick-label num" style="color:${pt.color}">${pt.label}${fmtNum(pt.val, 1)}</div>
-            </div>
-          `;
-        }).join("");
-
-        const hasRange = Number.isFinite(pLow) && Number.isFinite(pHigh) && pHigh >= pLow && pLow > 0;
-        const barLeft = hasRange ? pctOf(pLow) : 0;
-        const barWidth = hasRange ? Math.max(1.5, pctOf(pHigh) - barLeft) : 0;
-        const latestPos = Number.isFinite(latest) && latest > 0 ? pctOf(latest) : null;
-
-        // 手機簡化版 3 錨點進度條：SL ── 實際高低區間 ── TP1
-        const slVal = Number(plan.stop_loss);
-        const tp1Val = Number(plan.tp1);
-        const mobMin = Math.min(...[slVal, pLow, latest].filter((v) => Number.isFinite(v) && v > 0));
-        const mobMax = Math.max(...[tp1Val, pHigh, latest].filter((v) => Number.isFinite(v) && v > 0));
-        const mobSpan = Math.max(mobMax - mobMin, 0.01);
-        const mobPct = (v) => Math.max(0, Math.min(100, ((v - mobMin) / mobSpan) * 100));
-        const mobLeft = hasRange ? mobPct(pLow) : 0;
-        const mobWidth = hasRange ? Math.max(3, mobPct(pHigh) - mobLeft) : 0;
-        const mobLatest = Number.isFinite(latest) && latest > 0 ? mobPct(latest) : null;
-
+      function renderPriceRuler(plan, verify, current) {
+        const low = Number(verify.period_low), high = Number(verify.period_high);
+        const hasRange = hasNum(verify.period_low) && hasNum(verify.period_high) && low > 0 && high >= low;
+        const pts = [
+          ["TP2", plan.tp2, "#22c55e"], ["TP1", plan.tp1, "#22c55e"],
+          ["推薦日收盤", plan.close_at_pick, "#8b96a5"],
+          ["第1批", (plan.tier1 || {}).price, "#4f8cff"], ["第2批", (plan.tier2 || {}).price, "#4f8cff"], ["第3批", (plan.tier3 || {}).price, "#4f8cff"],
+          ["SL", plan.stop_loss, "#ef4444"],
+        ];
+        if (hasNum(verify.latest_close)) pts.push(["現價", current, "#f59e0b"]);
+        const list = pts.filter(([, v]) => hasNum(v) && Number(v) > 0)
+          .map(([label, v, color]) => ({ label, v: Number(v), color })).sort((a, b) => b.v - a.v);
+        if (list.length < 2) return "";
+        const all = list.map((p) => p.v).concat(hasRange ? [low, high] : []);
+        const max = Math.max(...all), min = Math.min(...all), span = Math.max(max - min, 0.01);
+        const y = (v) => 20 + ((max - v) / span) * 220;
+        // 文字標籤至少相隔 18px，避免相近價位重疊
+        let prev = -Infinity;
+        list.forEach((p) => { p.ly = Math.max(y(p.v), prev + 18); prev = p.ly; });
+        let next = 246 + 18;
+        for (let i = list.length - 1; i >= 0; i--) { list[i].ly = Math.min(list[i].ly, next - 18); next = list[i].ly; }
+        const mid = hasRange ? Math.min(Math.max((y(low) + y(high)) / 2, 20), 236) : 0;
         return `
-          <div class="ruler-desktop">
-            <div class="ruler-caption">
-              <span>📏 預估點位 vs. 實際高低價區間尺規（金色實條為 T+1 後實際走過區間）</span>
-              <span class="num">${hasRange ? `實際區間：${fmtNum(pLow, 1)} ～ ${fmtNum(pHigh, 1)}｜最新收盤：${fmtNum(latest, 1)}` : ""}</span>
-            </div>
-            <div class="ruler-stage">
-              <div class="ruler-track"></div>
-              ${hasRange ? `<div class="ruler-actual-bar" style="left:${barLeft.toFixed(2)}%;width:${barWidth.toFixed(2)}%"></div>` : ""}
-              ${latestPos !== null ? `<div class="ruler-latest-dot" style="left:${latestPos.toFixed(2)}%" title="最新收盤 ${fmtNum(latest, 1)}"></div>` : ""}
-              ${ticksHtml}
-            </div>
-          </div>
-
-          <div class="ruler-mobile">
-            <div class="mob-bar-endpoints num">
-              <span style="color:var(--red-text)">🛑 停損 ${fmtNum(plan.stop_loss, 1)}</span>
-              <span style="color:var(--green-text)">🏁 TP1 ${fmtNum(plan.tp1, 1)}</span>
-            </div>
-            <div class="mob-bar-track">
-              ${hasRange ? `<div class="mob-bar-actual" style="left:${mobLeft.toFixed(2)}%;width:${mobWidth.toFixed(2)}%"></div>` : ""}
-              ${mobLatest !== null ? `<div class="mob-bar-latest" style="left:${mobLatest.toFixed(2)}%"></div>` : ""}
-            </div>
-            <div class="mob-bar-summary num">
-              <span>實際低～高：${fmtNum(pLow, 1)} ～ ${fmtNum(pHigh, 1)}</span>
-              <span>最新收盤：<strong>${fmtNum(latest, 1)}</strong></span>
-            </div>
-          </div>
-        `;
+          <svg class="price-ruler" viewBox="0 0 300 260" role="img" aria-label="價位尺規">
+            <line x1="90" y1="14" x2="90" y2="246" stroke="#dbe2ec" stroke-width="3"/>
+            ${hasRange ? `<rect x="84" y="${y(high).toFixed(1)}" width="12" height="${Math.max(y(low) - y(high), 3).toFixed(1)}" rx="3" fill="#f59e0b" opacity=".6"/>
+              <text x="0" y="${mid.toFixed(1)}" style="fill:#b45309;font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:#b45309;font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
+            ${list.map((p) => `
+              <line x1="94" y1="${y(p.v).toFixed(1)}" x2="108" y2="${p.ly.toFixed(1)}" stroke="${p.color}" opacity=".6"/>
+              <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label === "現價" ? 5 : 4}" fill="${p.color}"/>
+              <text x="112" y="${(p.ly + 4).toFixed(1)}" ${p.label === "現價" ? 'style="font-weight:700"' : ""}>${p.label} ${fmtNum(p.v, 1)}</text>`).join("")}
+          </svg>
+          ${hasRange ? `<div class="legend"><span>🟨 T+1 後實際走過區間</span></div>` : ""}`;
       }
 
       function renderTopPickCard(pick, dailyDate, lastVerifiedDate) {
@@ -1349,162 +595,92 @@
         const verify = pick.actual_verification || { is_pending: true, trading_days_elapsed: 0 };
         const details = pick.details || {};
         const isT0 = verify.is_pending === true || !verify.trading_days_elapsed;
-        const rankEmoji = RANK_EMOJI[pick.rank] || "🏅";
+        const tiers = [plan.tier1 || {}, plan.tier2 || {}, plan.tier3 || {}];
+        const t1 = tiers[0].price;
+        const current = hasNum(verify.latest_close) ? Number(verify.latest_close) : plan.close_at_pick;
 
-        const weightTxt = pick.allocation_weight_pct != null ? `建議權重 ${pick.allocation_weight_pct}%` : "";
-        const scoreTxt = pick.score ? `推薦分 ${pick.score}` : "";
-        const modeBadge = isT0
-          ? `<span class="badge badge-blue">🎯 明日掛單作戰模式</span>`
-          : `<span class="badge badge-amber">🔍 T+1 對答案（第 ${escapeHtml(verify.trading_days_elapsed)} 日）</span>`;
-
-        const headHtml = `
-          <div class="pick-head">
-            <div class="pick-title-group">
-              <div class="pick-title">
-                <span>${rankEmoji} #${escapeHtml(pick.rank)} ${escapeHtml(pick.stock_id)} ${escapeHtml(pick.stock_name)}</span>
-                ${pick.sector ? `<span class="badge badge-neutral">${escapeHtml(pick.sector)}</span>` : ""}
-                ${modeBadge}
-              </div>
-              <div class="pick-meta num">
-                ${scoreTxt ? `<span>${escapeHtml(scoreTxt)}</span>` : ""}
-                ${pick.outlook_verdict ? `<span>展望：${escapeHtml(pick.outlook_verdict)}</span>` : ""}
-                ${weightTxt ? `<span>${escapeHtml(weightTxt)}</span>` : ""}
-                ${pick.tactical_type ? `<span>${escapeHtml(pick.tactical_type)}</span>` : ""}
-              </div>
-            </div>
-            ${renderActionButtons(pick.stock_id, pick.stock_name, pick.links)}
-          </div>
-        `;
-
+        let stateHtml;
         if (isT0) {
-          // 模式 A：T+0 明日掛單作戰視圖（無空白右欄，聚焦掛單價與核心理由）
-          const t1 = plan.tier1 || {};
-          const t2 = plan.tier2 || {};
-          const t3 = plan.tier3 || {};
-          return `
-            <article class="pick-card">
-              ${headHtml}
-              <div class="pick-body">
-                <div class="t0-price-strip num">
-                  <div class="price-box">
-                    <div class="price-box-label">📌 今日收盤</div>
-                    <div class="price-box-val">${fmtNum(plan.close_at_pick, 1)}</div>
-                  </div>
-                  <div class="price-box chase">
-                    <div class="price-box-label">🚧 嚴禁追高上限</div>
-                    <div class="price-box-val">${fmtNum(plan.chase_limit, 1)}</div>
-                  </div>
-                  <div class="price-box">
-                    <div class="price-box-label">⚖️ 預估加權均價</div>
-                    <div class="price-box-val">${fmtNum(plan.weighted_avg_entry, 1)}</div>
-                  </div>
-                  <div class="price-box tp">
-                    <div class="price-box-label">🏁 第一目標價 TP1</div>
-                    <div class="price-box-val">${fmtNum(plan.tp1, 1)}</div>
-                  </div>
-                  ${plan.tp2 ? `
-                    <div class="price-box tp">
-                      <div class="price-box-label">🚀 第二目標價 TP2</div>
-                      <div class="price-box-val">${fmtNum(plan.tp2, 1)}</div>
-                    </div>
-                  ` : ""}
-                  <div class="price-box sl">
-                    <div class="price-box-label">🛑 嚴格硬停損 SL</div>
-                    <div class="price-box-val">${fmtNum(plan.stop_loss, 1)}</div>
-                  </div>
-                </div>
-
-                <div class="tiers-grid">
-                  <div class="tier-card">
-                    <div class="tier-card-top">
-                      <span class="tier-label">🎯 第 1 批（30% 試單）</span>
-                      <span class="tier-price num">${fmtNum(t1.price, 1)}</span>
-                    </div>
-                    <div class="tier-desc">${escapeHtml(t1.text || "回測短線支撐分批試單")}</div>
-                  </div>
-                  <div class="tier-card">
-                    <div class="tier-card-top">
-                      <span class="tier-label">🛡️ 第 2 批（40% 核心）</span>
-                      <span class="tier-price num">${fmtNum(t2.price, 1)}</span>
-                    </div>
-                    <div class="tier-desc">${escapeHtml(t2.text || "回踩波段均線核心加碼")}</div>
-                  </div>
-                  <div class="tier-card">
-                    <div class="tier-card-top">
-                      <span class="tier-label">💎 第 3 批（30% 黃金坑）</span>
-                      <span class="tier-price num">${fmtNum(t3.price, 1)}</span>
-                    </div>
-                    <div class="tier-desc">${escapeHtml(t3.text || "深回測大量支撐低接")}</div>
-                  </div>
-                </div>
-
-                ${(details.bull_thesis || details.invalidation_rule) ? `
-                  <div class="ai-details-box">
-                    ${details.bull_thesis ? `<p><strong>💡 選拔理由與籌碼底氣：</strong>${escapeHtml(details.bull_thesis)}</p>` : ""}
-                    ${details.invalidation_rule ? `<p style="color:#fca5a5"><strong>🚨 失效退場條件：</strong>${escapeHtml(details.invalidation_rule)}</p>` : ""}
-                  </div>
-                ` : ""}
-              </div>
-            </article>
-          `;
+          const gap = hasNum(current) && hasNum(t1) ? `　｜　第 1 批掛單 ${fmtNum(t1, 1)}（距收盤 <b>${fmtPct((t1 / current - 1) * 100, 1, true)}</b>）` : "";
+          stateHtml = `<div class="state">🎯 明日掛單作戰模式　｜　推薦日收盤 ${fmtNum(plan.close_at_pick, 1)}${gap}</div>`;
+        } else {
+          const unfilledPending = verify.entry_fill_status === "PENDING";
+          // 尚未成交時不顯示「持有觀察中」，避免誤認為已有部位
+          const badges = [verify.entry_result_badge, unfilledPending ? "" : verify.outcome_badge, verify.pain_badge].filter(Boolean).map(escapeHtml).join("　｜　");
+          const gap = unfilledPending && hasNum(t1) && hasNum(verify.period_low) && verify.period_low > t1
+            ? `（期間最低距第 1 批掛單 ${fmtNum(t1, 1)} 還差 <b>${fmtNum((verify.period_low / t1 - 1) * 100, 1)}%</b>）` : "";
+          const outcome = unfilledPending ? "" : String(verify.outcome_badge || "");
+          const cls = outcome.includes("🛑") ? "bad" : /🏆|🚀/u.test(outcome) ? "good" : "";
+          stateHtml = `<div class="state ${cls}">${badges}<br>現價 ${fmtNum(verify.latest_close, 1)}　｜　期間低 ${fmtNum(verify.period_low, 1)} / 高 ${fmtNum(verify.period_high, 1)}${gap}</div>`;
         }
 
-        // 模式 B：T+1+ 歷史預估 vs 事後實際對答案模式
-        const badges = [
-          verify.entry_result_badge ? `<span class="badge ${badgeClassForText(verify.entry_result_badge, "blue")}">${escapeHtml(verify.entry_result_badge)}</span>` : "",
-          verify.outcome_badge ? `<span class="badge ${badgeClassForText(verify.outcome_badge, "neutral")}">${escapeHtml(verify.outcome_badge)}</span>` : "",
-          verify.pain_badge ? `<span class="badge ${badgeClassForText(verify.pain_badge, "neutral")}">${escapeHtml(verify.pain_badge)}</span>` : "",
-        ].filter(Boolean).join("");
+        const row = (label, price, share = "—", cls = "") => hasNum(price)
+          ? `<tr><td class="${cls}">${label}</td><td>${fmtNum(price, 1)}</td><td class="${cls}">${hasNum(current) ? fmtPct((price / current - 1) * 100, 1, true) : "--"}</td><td>${share}</td></tr>` : "";
+        const risk = hasNum(t1) && hasNum(plan.stop_loss) ? t1 - plan.stop_loss : 0;
+        const rrText = risk > 0
+          ? [["TP1", plan.tp1], ["TP2", plan.tp2]].filter(([, v]) => hasNum(v)).map(([k, v]) => `${k} 風險報酬比 ≈ ${((v - t1) / risk).toFixed(1)}`).join("、")
+          : "";
+
+        const bullShort = firstSentence(details.bull_thesis);
+        const invalid = String(details.invalidation_rule || "");
+        const invalidShort = invalid.includes("失效退場：") ? invalid.split("失效退場：").pop() : firstSentence(invalid);
+        const tierTexts = tiers.map((t) => t.text).filter(Boolean);
+        const verifyRow = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
 
         return `
-          <article class="pick-card">
-            ${headHtml}
-            <div class="pick-body">
-              <div class="verify-banners">${badges}</div>
-              ${renderPriceRulers(plan, verify)}
-
-              <div class="compare-grid num">
-                <div class="compare-col">
-                  <h4>📌 【${escapeHtml(dailyDate)} 推薦當下預估點位】</h4>
-                  <div class="kv-list">
-                    <div class="kv-row"><span class="kv-k">推薦日收盤價</span><span class="kv-v">${fmtNum(plan.close_at_pick, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">嚴禁追高上限</span><span class="kv-v" style="color:var(--amber-text)">${fmtNum(plan.chase_limit, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">🎯 第 1 批 (30%)</span><span class="kv-v">${fmtNum(plan.tier1 && plan.tier1.price, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">🛡️ 第 2 批 (40%)</span><span class="kv-v">${fmtNum(plan.tier2 && plan.tier2.price, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">💎 第 3 批 (30%)</span><span class="kv-v">${fmtNum(plan.tier3 && plan.tier3.price, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">🏁 第一目標價 TP1</span><span class="kv-v" style="color:var(--green-text)">${fmtNum(plan.tp1, 1)} 元</span></div>
-                    ${plan.tp2 ? `<div class="kv-row"><span class="kv-k">🚀 第二目標價 TP2</span><span class="kv-v" style="color:var(--green-text)">${fmtNum(plan.tp2, 1)} 元</span></div>` : ""}
-                    <div class="kv-row"><span class="kv-k">🛑 嚴格硬停損 SL</span><span class="kv-v" style="color:var(--red-text)">${fmtNum(plan.stop_loss, 1)} 元</span></div>
-                  </div>
-                </div>
-
-                <div class="compare-col actual">
-                  <h4>🔍 【T+1 ～ ${escapeHtml(lastVerifiedDate || "最新")} 實際走勢對答案】</h4>
-                  <div class="kv-list">
-                    <div class="kv-row"><span class="kv-k">已過交易日</span><span class="kv-v">第 ${escapeHtml(verify.trading_days_elapsed)} 日</span></div>
-                    <div class="kv-row"><span class="kv-k">最新收盤價</span><span class="kv-v">${fmtNum(verify.latest_close, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">期間最低價</span><span class="kv-v">${fmtNum(verify.period_low, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">期間最高價</span><span class="kv-v">${fmtNum(verify.period_high, 1)} 元</span></div>
-                    <div class="kv-row"><span class="kv-k">實質成交均價（含0.5%）</span><span class="kv-v">${verify.effective_entry_price != null ? `${fmtNum(verify.effective_entry_price, 1)} 元` : "未成交"}</span></div>
-                    <div class="kv-row"><span class="kv-k">成交批次</span><span class="kv-v">${escapeHtml(verify.filled_tiers_text || verify.entry_fill_status || "--")}</span></div>
-                    <div class="kv-row"><span class="kv-k">期間最高浮盈 (MFE)</span><span class="kv-v" style="color:var(--green-text)">${fmtPct(verify.mfe_pct, 2, true)}</span></div>
-                    <div class="kv-row"><span class="kv-k">期間最大套牢 (MAE)</span><span class="kv-v" style="color:var(--red-text)">${fmtPct(verify.mae_pct, 2, true)}</span></div>
-                  </div>
-                </div>
+          <article class="pick">
+            <div class="pick-h">
+              <div>
+                <h3>${RANK_EMOJI[pick.rank] || "🏅"} ${escapeHtml(pick.stock_id)} ${escapeHtml(pick.stock_name)} <span class="note">${escapeHtml(pick.sector || "")}</span></h3>
+                ${pick.tactical_type ? `<div class="note">策略：${escapeHtml(pick.tactical_type)}</div>` : ""}
               </div>
-
-              ${(details.bull_thesis || details.invalidation_rule) ? `
-                <details class="ai-details-box ai-collapse">
-                  <summary>💡 點擊展開當日 AI 選拔理由、籌碼底氣與失效退場條件</summary>
-                  <div class="ai-collapse-content">
-                    ${details.bull_thesis ? `<p><strong>選拔理由：</strong>${escapeHtml(details.bull_thesis)}</p>` : ""}
-                    ${details.invalidation_rule ? `<p style="color:#fca5a5"><strong>失效條件：</strong>${escapeHtml(details.invalidation_rule)}</p>` : ""}
-                  </div>
-                </details>
-              ` : ""}
+              <div class="score">
+                ${pick.score ? `<span class="chip">⭐ 推薦分 <b>${escapeHtml(pick.score)}</b></span>` : ""}
+                ${hasNum(pick.allocation_weight_pct) ? `<span class="chip">⚖️ 建議權重 <b>${escapeHtml(pick.allocation_weight_pct)}%</b></span>` : ""}
+                ${pick.outlook_verdict && pick.outlook_verdict !== "無資料" ? `<span class="chip">🔭 展望 ${escapeHtml(pick.outlook_verdict)}</span>` : ""}
+                <span class="chip">🗓️ T+${isT0 ? 0 : escapeHtml(verify.trading_days_elapsed)}</span>
+              </div>
             </div>
-          </article>
-        `;
+            ${stateHtml}
+            ${bullShort || invalidShort ? `<div class="reason">
+              ${bullShort ? `<div>💡 <b class="grn">進場理由：</b>${escapeHtml(bullShort)}</div>` : ""}
+              ${invalidShort ? `<div>🚪 <b class="red">失效條件：</b>${escapeHtml(invalidShort)}</div>` : ""}
+            </div>` : ""}
+            <div class="grid2">
+              <div>
+                <h2>💰 價位計畫</h2>
+                <div class="scroll"><table class="plan">
+                  <tr><th>項目</th><th>價位</th><th>${isT0 ? "距收盤" : "距現價"}</th><th>佔比</th></tr>
+                  ${row("🚫 嚴禁追高上限", plan.chase_limit)}
+                  ${row("1️⃣ 第 1 批", tiers[0].price, "30%")}
+                  ${row("2️⃣ 第 2 批", tiers[1].price, "40%")}
+                  ${row("3️⃣ 第 3 批", tiers[2].price, "30%")}
+                  ${row("⚖️ 預估加權均價", plan.weighted_avg_entry)}
+                  ${row("🏁 TP1", plan.tp1, "—", "grn")}
+                  ${row("🚀 TP2", plan.tp2, "—", "grn")}
+                  ${row("🛑 停損 SL", plan.stop_loss, "—", "red")}
+                </table></div>
+                ${rrText ? `<p class="note">以第 1 批成本 ${fmtNum(t1, 1)} 計：${rrText}（SL ${fmtPct((plan.stop_loss / t1 - 1) * 100, 1, true)}）。</p>` : ""}
+              </div>
+              <div>
+                <h2>📏 ${isT0 ? "預估點位" : "預估點位 vs 實際區間"}</h2>
+                ${renderPriceRuler(plan, verify, current)}
+              </div>
+            </div>
+            ${!isT0 ? `<details><summary>T+1 ～ ${escapeHtml(lastVerifiedDate || "最新")} 對答案明細（推薦日 ${escapeHtml(dailyDate)}）</summary>
+              <table>
+                ${verifyRow("實質成交均價（含 0.5%）", hasNum(verify.effective_entry_price) ? fmtNum(verify.effective_entry_price, 1) : "未成交")}
+                ${verifyRow("成交批次", escapeHtml(verify.filled_tiers_text || "--"))}
+                ${verifyRow("期間最高浮盈 (MFE)", fmtPct(verify.mfe_pct, 2, true))}
+                ${verifyRow("期間最大套牢 (MAE)", fmtPct(verify.mae_pct, 2, true))}
+              </table></details>` : ""}
+            ${tierTexts.length ? `<details ${isT0 ? "open" : ""}><summary>三批掛單條件</summary>${tierTexts.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</details>` : ""}
+            ${details.bull_thesis || invalid ? `<details><summary>完整 AI 選拔理由、籌碼與失效條件</summary>
+              ${String(details.bull_thesis || "").split("｜").filter(Boolean).map((t) => `<p>${escapeHtml(t)}</p>`).join("")}
+              ${invalid.split("｜").filter(Boolean).map((t) => `<p class="red">${escapeHtml(t)}</p>`).join("")}
+            </details>` : ""}
+            ${renderActionButtons(pick.stock_id, pick.stock_name, pick.links)}
+          </article>`;
       }
 
       function renderSimpleRows(items, mode) {
@@ -1526,6 +702,7 @@
                 <div class="simple-row-title">
                   <span>${escapeHtml(it.stock_id)} ${escapeHtml(it.stock_name || "")}</span>
                   ${it.sector ? `<span class="badge badge-neutral">${escapeHtml(it.sector)}</span>` : ""}
+                  ${it.strategy_label ? `<span class="badge badge-neutral">${escapeHtml(it.strategy_label)}</span>` : ""}
                   ${priceNote}
                   ${verifyBadge}
                 </div>
@@ -1555,11 +732,11 @@
         `).join("");
 
         return `
-          <div class="callout callout-pending">
-            <div class="callout-title">${escapeHtml(strat.status_badge || "⏳ 等待 AI 審計")}</div>
+          <div class="state">
+            <div style="font-weight:700">${escapeHtml(strat.status_badge || "⏳ 等待 AI 審計")}</div>
             <div>${escapeHtml(strat.strategy_comment || "以下為盤後量化初選清單，AI 深度審計完成後將自動更新。")}</div>
           </div>
-          <div class="section-title">📋 盤後量化初選清單（共 ${list.length} 檔）</div>
+          <h2>📋 盤後量化初選清單（共 ${list.length} 檔）</h2>
           <div class="simple-list">${rowsHtml || `<div class="state-box">今日初選名單為空。</div>`}</div>
         `;
       }
@@ -1571,87 +748,43 @@
           el.mainContent.innerHTML = `<div class="state-box">📭 ${escapeHtml(daily ? daily.date : "")} 尚無策略選股資料。</div>`;
           return;
         }
+        // Watchlist / Avoid 為獨立分頁，彙整各策略並標示出處
+        const merge = (key) => strategies.flatMap((s) => (s[key] || []).map((it) => ({ ...it, strategy_label: STRATEGY_LABEL_FALLBACK[s.id] || s.tab_name || s.id })));
+        const watchlist = merge("watchlist");
+        const avoid = merge("avoid");
+        const tabs = strategies.map((s) => ({
+          id: s.id,
+          label: `${s.tab_name || s.id}（${s.status === "PENDING_AI" ? `⏳ 初選 ${s.total_candidates ?? 0}` : `嚴選 ${(s.top_picks || []).length}／候選 ${s.total_candidates ?? 0}`}）`,
+        }));
+        tabs.push({ id: "watchlist", label: `👀 Watchlist（${watchlist.length}）` }, { id: "avoid", label: `⚠️ Avoid（${avoid.length}）` });
+        if (!tabs.some((t) => t.id === state.currentStrategyId)) state.currentStrategyId = tabs[0].id;
 
-        if (!strategies.some((s) => s.id === state.currentStrategyId)) {
-          state.currentStrategyId = strategies[0].id;
-        }
-
-        el.strategyTabs.innerHTML = strategies.map((s) => {
-          const active = s.id === state.currentStrategyId ? "active" : "";
-          let countLabel = "";
-          if (s.status === "PENDING_AI") {
-            countLabel = `⏳ 初選 ${s.total_candidates ?? 0}`;
-          } else {
-            const tpLen = (s.top_picks || []).length;
-            countLabel = tpLen > 0
-              ? `嚴選 ${tpLen} / 候選 ${s.total_candidates ?? 0}`
-              : `🛡️ 空手 0 / 候選 ${s.total_candidates ?? 0}`;
-          }
-          return `
-            <button type="button" class="tab-btn ${active}" data-strategy-id="${escapeHtml(s.id)}">
-              <span>${escapeHtml(s.tab_name || s.id)}</span>
-              <span class="tab-count num">${escapeHtml(countLabel)}</span>
-            </button>
-          `;
+        el.strategyTabs.innerHTML = tabs.map((t) => {
+          const on = t.id === state.currentStrategyId;
+          return `<button type="button" class="tab-btn ${on ? "on" : ""}" aria-pressed="${on}" data-strategy-id="${escapeHtml(t.id)}">${escapeHtml(t.label)}</button>`;
         }).join("");
 
-        const strat = strategies.find((s) => s.id === state.currentStrategyId) || strategies[0];
+        if (state.currentStrategyId === "watchlist") {
+          el.mainContent.innerHTML = watchlist.length ? renderSimpleRows(watchlist, "watchlist") : `<p class="note">今日無次佳觀察名單。</p>`;
+          return;
+        }
+        if (state.currentStrategyId === "avoid") {
+          const fn = avoid.filter((a) => (a.actual_verification || {}).is_false_negative_miss).length;
+          el.mainContent.innerHTML = (fn ? `<div class="state bad">🚨 ${fn} 檔錯殺飆股，請檢討排除理由。</div>` : "")
+            + (avoid.length ? renderSimpleRows(avoid, "avoid") : `<p class="note">今日無避開名單。</p>`);
+          return;
+        }
+
+        const strat = strategies.find((s) => s.id === state.currentStrategyId);
         if (strat.status === "PENDING_AI") {
           el.mainContent.innerHTML = renderPendingCandidates(strat);
           return;
         }
-
-        const topPicks = strat.top_picks || [];
-        const watchlist = strat.watchlist || [];
-        const avoid = strat.avoid || [];
-        const fnCount = avoid.filter((a) => a.actual_verification && a.actual_verification.is_false_negative_miss).length;
-
-        const commentBox = strat.strategy_comment ? `
-          <div class="callout ${topPicks.length === 0 ? "callout-defense" : "callout-info"}">
-            ${topPicks.length === 0 ? `<div class="callout-title">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>` : ""}
-            <div>${escapeHtml(strat.strategy_comment)}</div>
-            <div class="strategy-meta-row num">
-              <span>候選 ${escapeHtml(strat.total_candidates ?? 0)} 檔</span>
-              <span>深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔</span>
-              ${strat.ai_model ? `<span>決策模型：${escapeHtml(strat.ai_model)}</span>` : ""}
-            </div>
-          </div>
-        ` : (topPicks.length === 0 ? `
-          <div class="callout callout-defense">
-            <div class="callout-title">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>
-            <div>今日無符合風控與品質標準之進場標的，系統依紀律維持空手觀望；下方仍可展開觀察與淘汰名單檢視。</div>
-          </div>
-        ` : "");
-
-        const picksHtml = topPicks.length > 0
-          ? `<div class="section-title">🏆 Top Picks 嚴選進場名單（共 ${topPicks.length} 檔）</div>`
-            + topPicks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date)).join("")
-          : "";
-
-        const watchHtml = `
-          <details class="funnel-box">
-            <summary>
-              <span>👀 Watchlist 次佳觀察名單（${watchlist.length} 檔）</span>
-              <span style="font-size:12px;color:var(--text-muted);font-weight:400;">點擊展開查看等待理由與事後表現</span>
-            </summary>
-            <div class="funnel-body">${renderSimpleRows(watchlist, "watchlist")}</div>
-          </details>
-        `;
-
-        const avoidAlert = fnCount > 0
-          ? `<span class="badge badge-red">🚨 發現 ${fnCount} 檔錯殺飆股，點擊檢討</span>`
-          : `<span style="font-size:12px;color:var(--text-muted);font-weight:400;">點擊展開檢視排除理由與事後驗證</span>`;
-        const avoidHtml = `
-          <details class="funnel-box ${fnCount > 0 ? "has-alert" : ""}">
-            <summary>
-              <span>⚠️ Avoid 建議避開與硬性排雷（${avoid.length} 檔）</span>
-              ${avoidAlert}
-            </summary>
-            <div class="funnel-body">${renderSimpleRows(avoid, "avoid")}</div>
-          </details>
-        `;
-
-        el.mainContent.innerHTML = commentBox + picksHtml + watchHtml + avoidHtml;
+        const picks = strat.top_picks || [];
+        const empty = picks.length ? "" : `<div class="state">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>`;
+        const comment = strat.strategy_comment
+          ? `<div class="reason">📝 ${escapeHtml(strat.strategy_comment)}<div class="note">深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔${strat.ai_model ? `｜決策模型 ${escapeHtml(strat.ai_model)}` : ""}</div></div>` : "";
+        el.mainContent.innerHTML = empty + comment + picks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date)).join("");
       }
 
       el.strategyTabs.addEventListener("click", (evt) => {
@@ -1803,7 +936,7 @@
           ]);
           state.manifest = manifest;
           state.auditSummary = auditSummary;
-          el.updatedAtLabel.textContent = manifest.updated_at ? `最後更新：${manifest.updated_at}` : "";
+          el.updatedAtLabel.textContent = manifest.updated_at ? `資料更新：${manifest.updated_at}` : "";
           populateDateSelect();
           renderRollingStats();
           if (el.auditSummaryPanel.classList.contains("open")) {

@@ -431,6 +431,7 @@ def _extract_market_overview(
     *,
     recommended_exposure_pct: int | float | None = None,
     us_market_text: str = "",
+    prev_regime: tuple[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     regime = market_regime or {}
     light = str(regime.get("light") or "⚪ 尚無大盤資料")
@@ -457,6 +458,44 @@ def _extract_market_overview(
         "recommended_exposure_pct": exp_val,
         "summary": str(regime.get("summary") or status or ""),
         "us_market": us_market_text or str(regime.get("us_market") or ""),
+        "metrics": _build_market_metrics(regime, prev_regime),
+    }
+
+
+def _build_market_metrics(
+    regime: Mapping[str, Any],
+    prev_regime: tuple[str, Mapping[str, Any]] | None,
+) -> dict[str, Any] | None:
+    """大盤環境儀表的結構化數值；缺值一律為 None，前端顯示「資料不足」。"""
+    if not regime:
+        return None
+    close = _safe_float(regime.get("close"))
+    margin = regime.get("margin_info")
+    margin = margin if isinstance(margin, Mapping) else {}
+
+    prev_date: str | None = None
+    change_pct: float | None = None
+    if prev_regime is not None and prev_regime[1].get("benchmark") == regime.get("benchmark"):
+        prev_close = _safe_float(prev_regime[1].get("close"))
+        if close is not None and prev_close:
+            prev_date = prev_regime[0]
+            change_pct = round((close / prev_close - 1.0) * 100.0, 2)
+
+    return {
+        "benchmark": str(regime.get("benchmark") or ""),
+        "close": close,
+        "change_pct": change_pct,
+        "change_base_date": prev_date,
+        "ma17": _safe_float(regime.get("MA17")),
+        "ma45": _safe_float(regime.get("MA45")),
+        "ma117": _safe_float(regime.get("MA117")),
+        "ma189": _safe_float(regime.get("MA189")),
+        "margin_date": str(margin.get("date") or ""),
+        "margin_total_yi": _safe_float(margin.get("total_margin_yi")),
+        "margin_chg_1d_yi": _safe_float(margin.get("margin_chg_1d_yi")),
+        "margin_chg_5d_yi": _safe_float(margin.get("margin_chg_5d_yi")),
+        "margin_regime": str(regime.get("margin_regime") or ""),
+        "base_exposure": str(regime.get("recommended_max_exposure_pct") or ""),
     }
 
 
@@ -843,14 +882,16 @@ def _build_strategy_from_audit_only(
     }
 
 
-def _compute_stats_for_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+def _settled_trade_rows(rows: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """已成交且已結算的嚴選標的（排除 Avoid / Watchlist）。"""
+
     def _is_avoid(r: Mapping[str, Any]) -> bool:
         return r.get("ai_verdict_grade") == GRADE_REJECT_TRAP or str(r.get("pick_category") or "").upper() == CATEGORY_AVOID
 
     def _is_watchlist(r: Mapping[str, Any]) -> bool:
         return str(r.get("pick_category") or "").upper() == CATEGORY_WATCHLIST
 
-    settled = [
+    return [
         r
         for r in rows
         if not _is_avoid(r)
@@ -859,6 +900,49 @@ def _compute_stats_for_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]
         and r.get("outcome_status_10d") in (OUTCOME_TP1, OUTCOME_TP2, OUTCOME_STOP, OUTCOME_TIME_EXIT)
         and _safe_float(r.get("net_return_10d_pct")) is not None
     ]
+
+
+def _build_performance_detail(
+    rows: Sequence[Mapping[str, Any]],
+    benchmark_closes: Mapping[str, float],
+) -> dict[str, Any]:
+    """近 30 日累計損益曲線（資金均分 N 筆、不複利，依推薦日排序）、最大回撤與平均盈虧比。"""
+    by_date: dict[str, list[float]] = defaultdict(list)
+    for r in _settled_trade_rows(rows):
+        by_date[str(r.get("signal_date") or "")[:10]].append(float(r["net_return_10d_pct"]))
+    returns = [v for vals in by_date.values() for v in vals]
+    gains = [v for v in returns if v > 0]
+    losses = [-v for v in returns if v < 0]
+
+    base_close = next((benchmark_closes[d] for d in sorted(by_date) if d in benchmark_closes), None)
+    curve: list[dict[str, Any]] = []
+    cum = peak = max_dd = 0.0
+    for dt_s in sorted(by_date):
+        cum += sum(by_date[dt_s]) / len(returns)
+        peak = max(peak, cum)
+        max_dd = max(max_dd, peak - cum)
+        bench = benchmark_closes.get(dt_s)
+        curve.append(
+            {
+                "date": dt_s,
+                "cum_return_pct": round(cum, 2),
+                "benchmark_pct": round((bench / base_close - 1.0) * 100.0, 2) if bench and base_close else None,
+            }
+        )
+    return {
+        "max_drawdown_pct": round(max_dd, 2) if returns else None,
+        "payoff_ratio": (
+            round((sum(gains) / len(gains)) / (sum(losses) / len(losses)), 2) if gains and losses else None
+        ),
+        "equity_curve": curve,
+    }
+
+
+def _compute_stats_for_rows(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    def _is_avoid(r: Mapping[str, Any]) -> bool:
+        return r.get("ai_verdict_grade") == GRADE_REJECT_TRAP or str(r.get("pick_category") or "").upper() == CATEGORY_AVOID
+
+    settled = _settled_trade_rows(rows)
     returns = [float(r["net_return_10d_pct"]) for r in settled]
     wins = sum(1 for v in returns if v > 0)
     win_rate_pct = round(wins / len(returns) * 100.0, 1) if returns else None
@@ -1007,6 +1091,7 @@ def build_portal_bundle(
     files_to_publish: dict[str, bytes] = {}
     daily_payloads: dict[str, dict[str, Any]] = {}
     stock_search_index: dict[str, dict[str, Any]] = {}
+    benchmark_closes: dict[str, float] = {}
     discovered_strategy_ids: list[str] = [item["id"] for item in DEFAULT_STRATEGIES_CATALOG]
 
     def _add_search_appearance(
@@ -1161,6 +1246,18 @@ def build_portal_bundle(
                     category="PENDING_SCAN",
                 )
 
+        # 與前一個收錄交易日比較收盤（keep_dates 由新到舊；最舊一天無前值）
+        prev_idx = keep_dates.index(dt_s) + 1
+        prev_regime: tuple[str, Mapping[str, Any]] | None = None
+        if prev_idx < len(keep_dates):
+            prev_data = _read_json_file(daily_dir / f"{keep_dates[prev_idx]}_market_regime.json")
+            if prev_data is not None:
+                prev_regime = (keep_dates[prev_idx], prev_data)
+        if regime_data is not None and regime_data.get("benchmark") == "TAIEX":
+            bench_close = _safe_float(regime_data.get("close"))
+            if bench_close:
+                benchmark_closes[dt_s] = bench_close
+
         day_payload = {
             "date": dt_s,
             "last_verified_date": verified_date_str,
@@ -1168,6 +1265,7 @@ def build_portal_bundle(
                 regime_data,
                 recommended_exposure_pct=rec_exposure_override,
                 us_market_text=us_market_summary if dt_s == keep_dates[0] else "",
+                prev_regime=prev_regime,
             ),
             "strategies": strategies_for_day,
         }
@@ -1214,6 +1312,7 @@ def build_portal_bundle(
             "win_rate_pct": rolling_stats["win_rate_pct"],
             "profit_factor": rolling_stats["profit_factor"],
             "false_negative_rate_pct": rolling_stats["false_negative_rate_pct"],
+            **_build_performance_detail(rolling_rows, benchmark_closes),
         },
         "stock_search_index": dict(sorted(stock_search_index.items())),
     }
