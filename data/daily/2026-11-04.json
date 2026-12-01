@@ -6,7 +6,23 @@
     "regime_state": "",
     "recommended_exposure_pct": null,
     "summary": "🔴紅燈｜TAIEX 收盤 42,948.91（17MA 46,564.50／45MA 46,987.32／117MA 45,458.21／189MA 41,506.70）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）",
-    "us_market": ""
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 42948.91,
+      "change_pct": -0.83,
+      "change_base_date": "2026-11-03",
+      "ma17": 46564.5,
+      "ma45": 46987.32,
+      "ma117": 45458.21,
+      "ma189": 41506.7,
+      "margin_date": "",
+      "margin_total_yi": null,
+      "margin_chg_1d_yi": null,
+      "margin_chg_5d_yi": null,
+      "margin_regime": "",
+      "base_exposure": ""
+    }
   },
   "strategies": [
     {

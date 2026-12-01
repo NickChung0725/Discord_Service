@@ -6,7 +6,23 @@
     "regime_state": "",
     "recommended_exposure_pct": null,
     "summary": "🟡黃燈｜TAIEX 收盤 44,920.14（17MA 47,351.11／45MA 47,092.78／117MA 45,431.46）— 震盪盤整環境（跌破或測試 17MA 但守住長均線，提高型態 A 反彈權重）",
-    "us_market": ""
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 44920.14,
+      "change_pct": null,
+      "change_base_date": null,
+      "ma17": 47351.11,
+      "ma45": 47092.78,
+      "ma117": 45431.46,
+      "ma189": null,
+      "margin_date": "",
+      "margin_total_yi": null,
+      "margin_chg_1d_yi": null,
+      "margin_chg_5d_yi": null,
+      "margin_regime": "",
+      "base_exposure": ""
+    }
   },
   "strategies": [
     {

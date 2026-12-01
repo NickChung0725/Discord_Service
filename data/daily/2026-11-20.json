@@ -6,7 +6,23 @@
     "regime_state": "RED_DEFENSIVE",
     "recommended_exposure_pct": 40,
     "summary": "🔴紅燈｜TAIEX 收盤 36,033.29（17MA 42,071.66／45MA 45,515.39／117MA 45,299.50／189MA 42,077.35）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 6,317.8 億（單日 -334.7 億 / 5日 -768.4 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
-    "us_market": ""
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 36033.29,
+      "change_pct": -6.23,
+      "change_base_date": "2026-11-19",
+      "ma17": 42071.66,
+      "ma45": 45515.39,
+      "ma117": 45299.5,
+      "ma189": 42077.35,
+      "margin_date": "2026-11-20",
+      "margin_total_yi": 6317.81,
+      "margin_chg_1d_yi": -334.69,
+      "margin_chg_5d_yi": -768.38,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
   },
   "strategies": [
     {
