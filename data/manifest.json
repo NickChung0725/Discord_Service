@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-01 21:57:42",
+  "updated_at": "2026-12-01 22:35:47",
   "available_dates": [
     "2026-12-01",
     "2026-11-30",
@@ -106,6 +106,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/1301/technical-chart",
       "war_room_url": "charts/1301_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-04",
           "strategy_id": "rebound_2200",
@@ -374,6 +381,21 @@
           "category": "TOP_PICK",
           "rank": 2,
           "score": 88
+        }
+      ]
+    },
+    "2033": {
+      "stock_name": "佳大",
+      "sector": "鋼鐵線材與預力鋼絞線",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2033/technical-chart",
+      "war_room_url": "charts/2033_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
         }
       ]
     },
@@ -665,6 +687,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2357/technical-chart",
       "war_room_url": "charts/2357_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 3,
+          "score": 80
+        },
         {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
@@ -1191,6 +1220,13 @@
       "war_room_url": "charts/2855_fund.html",
       "appearances": [
         {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "AVOID",
@@ -1285,6 +1321,21 @@
         }
       ]
     },
+    "2884": {
+      "stock_name": "玉山金",
+      "sector": "金控銀行",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2884/technical-chart",
+      "war_room_url": "charts/2884_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
     "2885": {
       "stock_name": "元大金",
       "sector": "綜合證券與金融控股",
@@ -1343,12 +1394,34 @@
         }
       ]
     },
+    "2890": {
+      "stock_name": "永豐金",
+      "sector": "綜合金控與商業銀行",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2890/technical-chart",
+      "war_room_url": "charts/2890_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 84
+        }
+      ]
+    },
     "2891": {
       "stock_name": "中信金",
       "sector": "綜合商業銀行與金控",
       "wantgoo_url": "https://www.wantgoo.com/stock/2891/technical-chart",
       "war_room_url": "charts/2891_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
@@ -1861,6 +1934,21 @@
         }
       ]
     },
+    "3605": {
+      "stock_name": "宏致",
+      "sector": "連接器與線束",
+      "wantgoo_url": "https://www.wantgoo.com/stock/3605/technical-chart",
+      "war_room_url": "charts/3605_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 5,
+          "score": 64
+        }
+      ]
+    },
     "3617": {
       "stock_name": "碩天",
       "sector": "不斷電系統與電源設備",
@@ -2099,6 +2187,13 @@
       "war_room_url": "charts/4770_fund.html",
       "appearances": [
         {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 4,
+          "score": 76
+        },
+        {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "AVOID",
@@ -2188,6 +2283,13 @@
       "war_room_url": "charts/4961_fund.html",
       "appearances": [
         {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 88
+        },
+        {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -2256,6 +2358,21 @@
           "date": "2026-11-19",
           "strategy_id": "alignment_2130",
           "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
+    "6112": {
+      "stock_name": "邁達特",
+      "sector": "企業IT系統整合與雲端服務",
+      "wantgoo_url": "https://www.wantgoo.com/stock/6112/technical-chart",
+      "war_room_url": "charts/6112_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-01",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
           "rank": null,
           "score": null
         }
