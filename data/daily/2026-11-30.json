@@ -1,6 +1,6 @@
 {
   "date": "2026-11-30",
-  "last_verified_date": "2026-11-30",
+  "last_verified_date": "2026-12-01",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -55,8 +55,24 @@
             "stop_loss": 730.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 818.0,
+            "period_low": 792.0,
+            "period_high": 818.0,
+            "effective_entry_price": 799.98,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(30%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(30%) (均價 800.0)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 818.0)",
+            "mfe_pct": 2.25,
+            "mae_pct": -1.0,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -1.0%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "具備極高護城河，2026Q3毛利率97.60%、營益率連兩季擴張至61.65%，年化ROE達76.50%，TTM EPS 45.84元。10月營收年增18.73%、自結稅前EPS達5.39元，合約負債連三季升至3.29億元，高度印證美國授權佔比升至14%及整體授權佔比達73%~76%的成長動能。前瞻PE僅17.5x低於同業中位數，長線勝率極高。｜籌碼底氣：外資近20日買超3,078張（持股37.08%）、投信同步買超787張，融資大減564張且使用率僅1.93%，呈現完美土洋法人鎖碼、散戶退場之強勢籌碼結構。｜技術與支撐定位：11/30帶量長紅收810元站穩五線之上，均線全數上揚；KD金叉向上(65.4/56.5)、MACD翻紅，20日RS+10.09%且Beta僅0.44極具抗震力。籌碼面近20日外資+3,078張、投信+787張土洋齊買，融資大減564張；11/20集保大戶60.9%(週增0.7%)集中度升。庫存曝險OPEN無衝突，惟現價逼近布林上軌811.95，切忌追高。",
@@ -97,8 +113,24 @@
             "stop_loss": 498.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 528.0,
+            "period_low": 522.0,
+            "period_high": 544.0,
+            "effective_entry_price": 538.58,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1+2+3批(100%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1+2+3批(100%) (均價 538.6)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 528.0)",
+            "mfe_pct": 1.01,
+            "mae_pct": -3.08,
+            "pain_badge": "📉 最大套牢 -3.1% / 最高浮盈 +1.0%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "穩居台灣車市龍頭，近8季有7季FCF為正，淨負債比降至68.42%。合約負債維持18.94億元高檔，RAV4在手訂單約3,000台且國瑞右駕回銷日本逾700台，法說展望高度可信。近期啟用日本東京新辦公室與日野板橋據點（歷來最大海外投資），並入股日本豐田3億元深化結盟，PE 13.7x具中長線價值。｜籌碼底氣：外資近20日買超756張、投信同步買超158張，三大法人鎖碼明確；融資餘額僅25張（使用率0.02%）幾乎無散戶籌碼干擾，量比3.13x放量點火。｜技術與支撐定位：11/30受日本拓點利多放量長紅收562元突破布林上軌556，五線多頭排列，短線KD(70.2/56.7)進入高檔嚴禁追價。具全場最強雙正RS(5日+0.70%/20日+13.31%)且Beta僅0.31極抗震。籌碼極度乾淨：近20日外資+756張、投信+158張，融資僅25張；11/20集保大戶高達89.8%(週持平)、散戶僅1.3%。庫存曝險OPEN無衝突。",
@@ -139,8 +171,24 @@
             "stop_loss": 72.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 77.7,
+            "period_low": 76.5,
+            "period_high": 78.5,
+            "effective_entry_price": 76.88,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(30%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(30%) (均價 76.9)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 77.7)",
+            "mfe_pct": 2.11,
+            "mae_pct": -0.49,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -0.5%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "國內食品與零售通路絕對龍頭，2026Q3 ROE升至17.06%創近8季新高，單季FCF高達216.97億元（OCF/NI 416.72%），現金流極度充沛。前10月累計營收5,941.52億元創同期新高，合約負債達209.39億元（年增9.2%），搭配3.87%殖利率與前瞻PE 13.4x（同業0.67x），具備極高下檔保護與長線回漲底氣。｜籌碼底氣：投信近5日大買36,031張、近20日狂買53,443張強力鎖碼，有效承接外資調節賣壓；融資使用率僅0.06%且近5日續減，屬高純度機構主導籌碼。｜技術與支撐定位：11/30量增收長下影77.6元守穩MA17(77.52)與MA45(77.39)，中長均線上揚但短線糾結；KD(51.6/49.6)、RSI(49.1)中性整理。60日Beta僅0.11防禦力極佳，20日RS+4.74%但5日落後反彈。投信近20日狂買5.34萬張力抗外資調節，融資使用率僅0.06%；11/27集保快照大戶90.4%、散戶3.5%。庫存曝險OPEN無衝突。",
@@ -181,8 +229,24 @@
             "stop_loss": 225.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 254.0,
+            "period_low": 250.0,
+            "period_high": 255.5,
+            "effective_entry_price": 252.25,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(30%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(30%) (均價 252.2)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 254.0)",
+            "mfe_pct": 1.29,
+            "mae_pct": -0.89,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -0.9%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3展現強勁三率擴張，毛利率38.47%（QoQ+15.67%）、營益率35.35%（QoQ+16.94%），單季EPS 21.53元且業外佔比僅3.44%，純度極高。單季FCF高達620.1億元、淨負債比-16.22%。10月營收年增96.13%加速成長，Q4首月達成率36.5%確定季增，合約負債148.56億高檔，獲FactSet上修EPS至45.31元。｜籌碼底氣：外資近5日大買58,456張、近20日買超52,391張，持股升至30.17%，強力消化投信調節賣壓；融資使用率僅1.25%且近20日大減1,356張，籌碼穩定度高。｜技術與支撐定位：11/30實體長紅收254.5元重返17MA與45MA之上，惟17MA略下彎待翻揚；KD(64.9/56.4)偏多、MACD收斂將翻正，20日RS+1.17%、Beta 0.55。籌碼呈現劇烈土洋對作，外資近5日狂買5.8萬張對抗投信大賣，融資近20日減1,356張；11/20集保快照大戶77.7%、散戶10.3%。庫存已持同業2609(相關係數0.8155)，須降權並優先換股操作。",
@@ -198,8 +262,24 @@
           "reason": "雖營益率連三季轉正、10月營收年增32.39%且外資5日買超7,975張，但Q3業外佔稅前淨利高達90.79%（FVPL達176億），本業前瞻PE達33.7x溢價且CCC達200天，獲利純度不足，待追蹤本業佔比提升。",
           "close_at_pick": 11.65,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 11.8,
+            "period_low": 11.55,
+            "period_high": 12.55,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 11.6)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 11.8)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2323/technical-chart",
@@ -256,8 +336,24 @@
             "stop_loss": 354.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 433.5,
+            "period_low": 412.5,
+            "period_high": 443.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 412.5)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 433.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "受惠B200/B300/GB300及ASIC伺服器放量，2026Q3毛利率跳升至21.08%、營益率14.80%呈三率連續擴張，單季EPS達19.81元、前三季37.27元、TTM EPS 40.99元，ROE高達46.70%。合約負債達16.87億元，在手訂單能見度明確，目前PE僅10.04x，對比AI伺服器同業嚴重低估。｜籌碼底氣：近期急跌39%回測189MA屬高估值修正與融資清洗，但外資近20日逆勢大買1,017張、融資大減489張呈標準法人鎖碼結構，11/30量穩收高（K線強度0.77）展現長均線承接力道。｜技術與支撐定位：近20日急跌回測189MA(401.98)後11/30出量長紅收411.50，日KD(25.4/18.2)低檔金叉、RSI回升至39.9、MACD綠柱連5日收斂。近5日RS -2.11%、Beta 1.22；外資20日逆勢大買1,017張、投信微買，融資大減489張清洗乾淨；11/27集保400張大戶佔61.8%(單週快照)；庫存曝險OPEN。",
@@ -298,8 +394,24 @@
             "stop_loss": 51.8
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 56.6,
+            "period_low": 55.3,
+            "period_high": 57.0,
+            "effective_entry_price": 55.88,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(30%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(30%) (均價 55.9)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 56.6)",
+            "mfe_pct": 2.0,
+            "mae_pct": -1.04,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -1.0%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3本業毛利率跳升至37.15%（QoQ+19.6%）、營益率32.90%，單季EPS 5.32元且業外佔比降至9.1%純度極高。單季FCF高達228.53億元（OCF/NI 140.9%），合約負債跳升至11.64億元，前瞻PE僅4.2x遠低於同業；董事會拍板打造6艘2.4萬TEU LNG雙燃料大船強化長線競爭力。｜籌碼底氣：近20日外資仍累計買超17,497張，近5日外資短線調節但投信逆勢大買1,535張護盤呈良性土洋對作，融資使用率僅2.44%極低，回測189MA量縮至0.68x籌碼遠勝萬海。｜技術與支撐定位：近20日回踩189MA(54.10)後量縮震盪收55.70，逼近117MA(55.89)，日KD(38.5/37.0)金叉、RSI 41.7、MACD綠柱收斂。近5日RS -9.50%偏弱，但Beta 0.45具防禦性；外資20日買17,497張(近5日調節)、投信近5日護盤買1,535張、融資使用率低；11/20大戶佔67.4%(單週快照)；庫存曝險OPEN。",
@@ -340,8 +452,24 @@
             "stop_loss": 80.5
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 89.9,
+            "period_low": 88.0,
+            "period_high": 90.9,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 88.0)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 89.9)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3三率連續擴張，ROE升至16.99%，近8季FCF全數為正（Q3達35.41億、OCF/NI 110.4%），財務體質極佳。10月營收年增31.25%、Q4首月達成率36.8%確定強勢季增，前10月稅前EPS已達10.11元；節能新船陸續交付契合環保法規，前瞻PE僅7.9x且具近4%殖利率保護。｜籌碼底氣：外資近20日累計買超5,940張，投信近5日由賣轉買374張；融資使用率僅0.77%且近20日減546張，回檔過程量縮至0.67x，呈現籌碼乾淨清洗浮額之格局。｜技術與支撐定位：近20日回測117MA(90.40)下方震盪收88.20，連4日留長上影顯示90元反壓，日KD(41.1/36.7)金叉、MACD綠柱收斂。近5日RS -7.32%偏弱，但Beta 0.55抗震；外資20日大買5,940張(近3日小調節)、投信近5日轉買374張、融資20日減546張；11/20大戶佔84.4%(單週快照)；與庫存2609相關係數0.7114偏高。",
@@ -382,8 +510,24 @@
             "stop_loss": 69.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 96.8,
+            "period_low": 89.6,
+            "period_high": 96.8,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 89.6)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 96.8)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "受惠AI伺服器與高階電源晶片電阻需求暢旺，2026Q3營益率連三季擴張至16.42%（YoY+15.3%），單季EPS 1.16元且業外佔比僅2.85%，ROE躍升至16.70%。8至10月營收YoY連三月破百（10月+179.6%創高），Q4首月達成率37.2%確定強勢季增，具主流AI電源題材共鳴。｜籌碼底氣：外資近20日大舉買超2,768張（近5日續買896張，持股升2.03%），融資近20日大幅清洗1,847張；11/30回測年線後收盤強度1.00實質表態，籌碼結構明顯轉強。｜技術與支撐定位：近20日急跌破117MA回測189MA(81.22)後，11/30爆量漲停+10%收88.00直頂下彎17MA(88.22)與90.20~91.40缺口反壓，日KD(57.2/39.2)走高、MACD翻紅。近5日RS -0.73%、Beta高達1.63波動劇烈；外資20日買2,768張、融資大減1,847張；11/27大戶58.9%(近1週-0.3%)；庫存OPEN。",
@@ -424,8 +568,24 @@
             "stop_loss": 157.5
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 176.0,
+            "period_low": 174.0,
+            "period_high": 182.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 174.0)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 176.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3毛利率29.51%、營益率連三季擴張至12.89%，單季EPS 4.08元；6月至10月營收YoY逐月攀升至+67.39%呈現加速成長。展望2027年電子貨架標籤（ESL）、電子紙與AI SoC動能明確，本業年化前瞻PE僅9.3x（同業折價逾五成），並具4.41%現金殖利率下檔保護。｜籌碼底氣：外資近20日仍買超960張，投信更展現中長線鎖碼底氣（近5日買124張、20日買522張），回檔量能平穩（0.87x）且已率先站回17MA之上。｜技術與支撐定位：近20日回測189MA後已率先反彈收175.00站回17MA(173.41)，逼近下彎45MA(179.17)與60日POC(179.50)重壓區，日KD(42.5/38.6)金叉、MACD將翻紅。近20日RS +4.88%抗跌、Beta 0.51；20日外資買960張、投信買522張但11/30同步微賣且融資增至1,415張；11/20大戶49.7%(近1週-1.0%)；庫存OPEN。",
@@ -441,8 +601,24 @@
           "reason": "基本面極強（毛利47.6%、前瞻PE 3.6x、Q4達成率39.3%），惟11/30爆量2.83x收最低長黑，外資5日大賣1.49萬張且融資暴增5,840張呈散戶接刀，籌碼遠遜於同業陽明，待籌碼洗淨止穩再追蹤。",
           "close_at_pick": 97.0,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 101.0,
+            "period_low": 96.8,
+            "period_high": 102.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 96.8)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 101.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2615/technical-chart",
@@ -456,8 +632,24 @@
           "reason": "合約負債49.33億創高、ROE 17.4%且具5.26%高殖利率與正FCF保護，但鋼鐵業缺主流成長題材、無最新法說展望，且外資近20日連賣5,854張，排序次於前五強，列防禦型觀察名單。",
           "close_at_pick": 81.8,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 85.0,
+            "period_low": 81.1,
+            "period_high": 85.9,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 81.1)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 85.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2006/technical-chart",
@@ -471,8 +663,24 @@
           "reason": "合約負債8.46億創高、10月營收年增112%且法人鎖碼，具AI/ASIC先進製程題材；惟前瞻PE達65.6x溢價過高、毛利率19.3%偏低且Q2業外扭曲獲利，待毛利率實質突破再評估。",
           "close_at_pick": 211.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 219.5,
+            "period_low": 215.5,
+            "period_high": 232.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 215.5)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 219.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/8227/technical-chart",
@@ -486,8 +694,24 @@
           "reason": "前10月獲利創高且外資近5日大買8.8萬張、融資減少，惟近4月營收連月年減逾三成、投信大舉調節8.6萬張且11/30爆量收長上影線，基本面與籌碼分歧，先列觀察。",
           "close_at_pick": 104.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 104.0,
+            "period_low": 101.0,
+            "period_high": 104.5,
+            "effective_entry_price": 101.87,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中低接區間 (均價 101.9)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 104.0)",
+            "mfe_pct": 2.58,
+            "mae_pct": -0.85,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -0.9%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2882/technical-chart",
@@ -503,8 +727,24 @@
           "reason": "10月營收MoM -13.7%、YoY驟降至0.3%呈現高基期失速，單季FCF轉負，疊加泰國子公司遭求償泰銖8.77億及11/30爆量2.17x收黑疑似利多出貨，外資轉賣予以淘汰。",
           "close_at_pick": 64.2,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 65.1,
+            "period_low": 63.2,
+            "period_high": 65.5,
+            "effective_entry_price": 63.62,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 63.6)",
+            "outcome_badge": "➖ 觀察走勢 (+1.4%)",
+            "mfe_pct": 2.96,
+            "mae_pct": -0.66,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -0.7%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
@@ -518,8 +758,24 @@
           "reason": "近3月營收連續年減（10月YoY -27.2%）、ROE緩步下滑至11.6%，PE 16.4x對金控偏貴，且投信5日大賣5.5萬張、融資逆勢增874張呈散戶接刀，缺乏低接誘因。",
           "close_at_pick": 68.8,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 67.7,
+            "period_low": 67.3,
+            "period_high": 68.7,
+            "effective_entry_price": 69.04,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 69.0)",
+            "outcome_badge": "🛡️ 成功避開下跌 (-1.6%)",
+            "mfe_pct": 0.0,
+            "mae_pct": -2.52,
+            "pain_badge": "📉 最大套牢 -2.5% / 最高浮盈 +0.0%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2891/technical-chart",
@@ -533,8 +789,24 @@
           "reason": "雖具低PE與高殖利率表象，但營收連續5個月大幅衰退（10月YoY -56.7%）、單季FCF驟降至-24.7億（OCF/NI -360%）且欠缺法說展望能見度，恐落入價值陷阱。",
           "close_at_pick": 41.8,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 42.1,
+            "period_low": 41.0,
+            "period_high": 42.6,
+            "effective_entry_price": 41.76,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 41.8)",
+            "outcome_badge": "➖ 觀察走勢 (+0.7%)",
+            "mfe_pct": 2.01,
+            "mae_pct": -1.82,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -1.8%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2851/technical-chart",

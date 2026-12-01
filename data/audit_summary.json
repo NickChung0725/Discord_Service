@@ -1,25 +1,25 @@
 {
-  "updated_at": "2026-12-01 07:04:40",
+  "updated_at": "2026-12-01 21:57:42",
   "overall": {
-    "settled_trades": 23,
-    "win_rate_pct": 34.8,
-    "profit_factor": 0.36,
-    "false_negative_rate_pct": 18.3,
+    "settled_trades": 26,
+    "win_rate_pct": 38.5,
+    "profit_factor": 0.48,
+    "false_negative_rate_pct": 19.7,
     "whipsaw_count": 1
   },
   "by_strategy": {
     "alignment_2130": {
-      "settled_trades": 15,
-      "win_rate_pct": 20.0,
-      "profit_factor": 0.16,
+      "settled_trades": 17,
+      "win_rate_pct": 23.5,
+      "profit_factor": 0.28,
       "false_negative_rate_pct": 17.3,
       "whipsaw_count": 1
     },
     "rebound_2200": {
-      "settled_trades": 8,
-      "win_rate_pct": 62.5,
-      "profit_factor": 1.41,
-      "false_negative_rate_pct": 25.0,
+      "settled_trades": 9,
+      "win_rate_pct": 66.7,
+      "profit_factor": 1.59,
+      "false_negative_rate_pct": 33.3,
       "whipsaw_count": 0
     }
   },
@@ -34,17 +34,17 @@
     },
     {
       "period": "2026-W48",
-      "settled_trades": 3,
+      "settled_trades": 4,
       "win_rate_pct": 100.0,
       "profit_factor": 99.0,
-      "false_negative_rate_pct": 50.0,
+      "false_negative_rate_pct": 55.6,
       "whipsaw_count": 0
     },
     {
       "period": "2026-W47",
-      "settled_trades": 15,
-      "win_rate_pct": 33.3,
-      "profit_factor": 0.26,
+      "settled_trades": 17,
+      "win_rate_pct": 35.3,
+      "profit_factor": 0.4,
       "false_negative_rate_pct": 15.2,
       "whipsaw_count": 1
     },
@@ -59,11 +59,19 @@
   ],
   "monthly": [
     {
+      "period": "2026-12",
+      "settled_trades": 0,
+      "win_rate_pct": null,
+      "profit_factor": null,
+      "false_negative_rate_pct": null,
+      "whipsaw_count": 0
+    },
+    {
       "period": "2026-11",
-      "settled_trades": 23,
-      "win_rate_pct": 34.8,
-      "profit_factor": 0.36,
-      "false_negative_rate_pct": 18.3,
+      "settled_trades": 26,
+      "win_rate_pct": 38.5,
+      "profit_factor": 0.48,
+      "false_negative_rate_pct": 19.7,
       "whipsaw_count": 1
     }
   ]
