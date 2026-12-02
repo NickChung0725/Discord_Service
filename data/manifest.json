@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-02 21:53:46",
+  "updated_at": "2026-12-02 22:31:53",
   "available_dates": [
     "2026-12-02",
     "2026-12-01",
@@ -166,6 +166,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/1301/technical-chart",
       "war_room_url": "charts/1301_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
@@ -393,6 +400,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2006/technical-chart",
       "war_room_url": "charts/2006_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 82
+        },
         {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
@@ -671,7 +685,7 @@
     },
     "2305": {
       "stock_name": "全友",
-      "sector": "電子工業",
+      "sector": "影像掃描器與光電產品",
       "wantgoo_url": "https://www.wantgoo.com/stock/2305/technical-chart",
       "war_room_url": "charts/2305_fund.html",
       "appearances": [
@@ -1236,6 +1250,13 @@
       "war_room_url": "charts/2637_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 4,
+          "score": 66
+        },
+        {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -1323,6 +1344,13 @@
       "war_room_url": "charts/2855_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1388,6 +1416,13 @@
       "war_room_url": "charts/2882_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1430,6 +1465,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2884/technical-chart",
       "war_room_url": "charts/2884_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
@@ -1488,6 +1530,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2887/technical-chart",
       "war_room_url": "charts/2887_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-02",
           "strategy_id": "alignment_2130",
@@ -2304,6 +2353,13 @@
       "war_room_url": "charts/4770_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 5,
+          "score": 62
+        },
+        {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -2399,6 +2455,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/4961/technical-chart",
       "war_room_url": "charts/4961_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 85
+        },
         {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
@@ -2671,6 +2734,13 @@
       "war_room_url": "charts/6505_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 3,
+          "score": 74
+        },
+        {
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -2935,6 +3005,13 @@
       "war_room_url": "charts/7711_fund.html",
       "appearances": [
         {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -3007,6 +3084,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/8227/technical-chart",
       "war_room_url": "charts/8227_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-02",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
