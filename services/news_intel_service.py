@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 import html
 import json
@@ -1077,6 +1077,78 @@ def get_macro_intel(
     )
     _write_json_cache(cache_path, card.to_dict())
     return card
+
+
+def has_newer_stock_intel_event(
+    stock_id: str,
+    since_date_iso: str,
+    *,
+    cache_dir: Path | None = None,
+    today_date: date | None = None,
+) -> tuple[bool, str]:
+    """Read-only local cache check (0 network / 0 AI) for material news/outlook newer than ``since_date_iso``.
+
+    Returns ``(triggered, reason)``. Triggers when the locally cached ``stock_{sid}.json``
+    contains:
+    1. A recent/outlook article dated strictly after ``since_date_iso`` whose title hits
+       ``_EARLY_OUTLOOK_INVALIDATION_RE`` (earnings call / guidance / target price / margin / etc.), or
+    2. A ``calendar_events`` entry (e.g. earnings call) occurring in ``(since_date_iso, today]``.
+    """
+    sid = str(stock_id or "").strip()
+    since_str = str(since_date_iso or "").strip()[:10]
+    if not sid or len(since_str) != 10:
+        return False, ""
+    try:
+        since_d = date.fromisoformat(since_str)
+    except ValueError:
+        return False, ""
+
+    ref_today = today_date or datetime.now(TAIPEI_TZ).date()
+    c_dir = cache_dir or _default_cache_dir()
+    cached = _read_json_cache(c_dir / f"stock_{sid}.json")
+    if not cached:
+        return False, ""
+
+    # 1. Calendar events (earnings call / investor conference) that happened after since_d up to today
+    for ev in cached.get("calendar_events") or []:
+        if not isinstance(ev, Mapping):
+            continue
+        ev_date_str = str(ev.get("date") or "").strip()[:10]
+        if len(ev_date_str) == 10:
+            try:
+                ev_d = date.fromisoformat(ev_date_str)
+            except ValueError:
+                continue
+            if since_d < ev_d <= ref_today:
+                ev_title = str(ev.get("event") or "法說/重大事件").strip()
+                return True, f"新事件日曆({ev_date_str}:{ev_title[:30]})"
+
+    # 2. Material articles (guidance/outlook/earnings/target price) published strictly after since_d
+    for list_key in ("raw_recent_articles", "raw_outlook_articles"):
+        for art in cached.get(list_key) or []:
+            if not isinstance(art, Mapping):
+                continue
+            title = str(art.get("title") or "").strip()
+            if not title or not _EARLY_OUTLOOK_INVALIDATION_RE.search(title):
+                continue
+            pub_ts = art.get("pub_ts")
+            art_date: date | None = None
+            if pub_ts is not None:
+                try:
+                    art_date = datetime.fromtimestamp(float(pub_ts), tz=TAIPEI_TZ).date()
+                except Exception:
+                    art_date = None
+            if art_date is None:
+                pub_str = str(art.get("pub_date") or "").strip()[:10]
+                if len(pub_str) == 10:
+                    try:
+                        art_date = date.fromisoformat(pub_str)
+                    except ValueError:
+                        art_date = None
+            if art_date is not None and art_date > since_d:
+                return True, f"新重大新聞({art_date.isoformat()}:{title[:30]})"
+
+    return False, ""
 
 
 def get_stock_intel(

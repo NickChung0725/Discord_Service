@@ -10,6 +10,8 @@ from fundamental_analyzer import (
     FundamentalAnalyzer,
     _analyze_revenue_momentum,
     _compute_forward_valuation,
+    _compute_stage1_cache_period,
+    _df_to_compact_markdown,
     _evaluate_margin_trends,
     _infer_safe_weighted_shares,
     build_ai_fundamental_prompt_block,
@@ -28,8 +30,8 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
                 "last_rev_ym": "2026-09",
                 "max_div_raw_date": "2026-08-01",
                 "max_chip_raw_date": "2026-10-14",
-                "ai_cache_day": "2026-10-16",
-                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-10-14",
+                "ai_cache_day": "2026-10-14",
+                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-W42",
                 "ai_summary_json": json.dumps({"verdict": "v", "score": 80, "trend_tags": {}, "trade_plan": {}}),
                 "ai_model_version": "gemini-cached",
                 "war_room_url": "https://example.invalid/2330_fund.html",
@@ -37,7 +39,15 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
         ]
 
         analyzer = FundamentalAnalyzer(cache)
-        with patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock) as mock_ask:
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={"close": 1000.0, "latest_price_date": "2026-10-14", "chip_quadrant_tag": ""},
+            ),
+            patch("news_intel_service.has_newer_stock_intel_event", return_value=(False, "")),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock) as mock_ask,
+        ):
             report = await analyzer.run_full_diagnosis("2330", force_ai=False)
 
         mock_ask.assert_not_awaited()
@@ -56,7 +66,7 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
                 "last_rev_ym": "2026-09",
                 "max_div_raw_date": "2026-08-01",
                 "max_chip_raw_date": "2026-10-14",
-                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-10-14",
+                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-W42",
                 "ai_summary_json": json.dumps({"verdict": "v", "score": 70}),
             }
         ]
@@ -84,7 +94,7 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
                 "last_rev_ym": "2026-09",
                 "max_div_raw_date": "2026-08-01",
                 "max_chip_raw_date": "2026-10-14",
-                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-10-14",
+                "ai_cached_period": "2026Q2_2026-09_2026-08-01_2026-W42",
                 "ai_summary_json": "",
             }
         ]
@@ -103,7 +113,7 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(report.summary_json)["score"], 70)
         self.assertEqual(json.loads(report.summary_json)["model_version"], "gemini-test")
         updates = cache._update_watchlist_master.call_args.args[2]  # noqa: SLF001
-        self.assertEqual(updates["ai_cached_period"], "2026Q2_2026-09_2026-08-01_2026-10-14")
+        self.assertEqual(updates["ai_cached_period"], "2026Q2_2026-09_2026-08-01_2026-W42")
         self.assertEqual(updates["ai_model_version"], "gemini-test")
 
     async def test_full_diagnosis_persists_ai_summary_even_if_war_room_upload_fails(self) -> None:
@@ -338,6 +348,209 @@ class FundamentalAnalyzerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cleaned[0]["title"], "台積電先進製程產能滿載")
         self.assertEqual(cleaned[0]["source"], "Yahoo股市/MoneyDJ")
         self.assertEqual(cleaned[1]["title"], "台積電資本支出維持高檔")
+
+    async def test_stage1_cache_hits_across_same_iso_week_daily_chip_update(self) -> None:
+        """2026-11-26 -> 2026-11-27 belong to the same ISO week (2026-W48): must cache-hit when guards pass."""
+        cache = Mock()
+        cache._get_worksheet.return_value = Mock()  # noqa: SLF001
+        cache._get_records_cached.return_value = [  # noqa: SLF001
+            {
+                "stock_id": "2881",
+                "last_fin_qtr": "2026Q2",
+                "last_rev_ym": "2026-10",
+                "max_div_raw_date": "2026-07-01",
+                "max_chip_raw_date": "2026-11-27",
+                "ai_cache_day": "2026-11-26",
+                "ai_cached_period": _compute_stage1_cache_period(
+                    {
+                        "last_fin_qtr": "2026Q2",
+                        "last_rev_ym": "2026-10",
+                        "max_div_raw_date": "2026-07-01",
+                        "max_chip_raw_date": "2026-11-26",
+                    }
+                ),
+                "ai_summary_json": json.dumps(
+                    {
+                        "verdict": "v",
+                        "score": 82,
+                        "trend_tags": {},
+                        "trade_plan": {},
+                        "diag_close": 140.0,
+                        "diag_chip_quadrant": "🟢法人鎖碼(法人買+融資減)",
+                    }
+                ),
+                "ai_model_version": "gemini-4-hydrogen",
+                "war_room_url": "https://example.invalid/2881_fund.html",
+            }
+        ]
+        analyzer = FundamentalAnalyzer(cache)
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={
+                    "close": 142.5,  # +1.8% < 8%
+                    "latest_price_date": "2026-11-27",
+                    "chip_quadrant_tag": "🟢法人鎖碼(法人買+融資減)",
+                },
+            ),
+            patch("news_intel_service.has_newer_stock_intel_event", return_value=(False, "")),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock) as mock_ask,
+        ):
+            report = await analyzer.run_full_diagnosis("2881", force_ai=False)
+
+        mock_ask.assert_not_awaited()
+        self.assertTrue(report.cached)
+        self.assertEqual(report.cache_period, "2026Q2_2026-10_2026-07-01_2026-W48")
+
+    async def test_stage1_cache_invalidates_on_price_move_quadrant_flip_next_week_or_news(self) -> None:
+        base_row = {
+            "stock_id": "2881",
+            "last_fin_qtr": "2026Q2",
+            "last_rev_ym": "2026-10",
+            "max_div_raw_date": "2026-07-01",
+            "max_chip_raw_date": "2026-11-27",
+            "ai_cache_day": "2026-11-26",
+            "ai_cached_period": "2026Q2_2026-10_2026-07-01_2026-W48",
+            "ai_summary_json": json.dumps(
+                {
+                    "verdict": "v",
+                    "score": 82,
+                    "trend_tags": {},
+                    "trade_plan": {},
+                    "diag_close": 100.0,
+                    "diag_chip_quadrant": "🟢法人鎖碼(法人買+融資減)",
+                }
+            ),
+            "ai_model_version": "gemini-4-hydrogen",
+        }
+        raw = 'note\n===SUMMARY_JSON===\n{"verdict":"new","score":75,"trend_tags":{},"trade_plan":{}}'
+        meta = Mock(text=raw, model_version="gemini-4-hydrogen")
+
+        # 1) Price move >= 8% invalidates cache and saves new diag_close & diag_chip_quadrant
+        cache = Mock()
+        cache._get_worksheet.return_value = Mock()  # noqa: SLF001
+        cache._get_records_cached.return_value = [dict(base_row)]  # noqa: SLF001
+        analyzer = FundamentalAnalyzer(cache)
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={
+                    "close": 108.5,
+                    "latest_price_date": "2026-11-27",
+                    "chip_quadrant_tag": "🟢法人鎖碼(法人買+融資減)",
+                },
+            ),
+            patch("news_intel_service.has_newer_stock_intel_event", return_value=(False, "")),
+            patch.object(analyzer, "build_markdown_context", return_value="ctx"),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock, return_value=meta),
+        ):
+            report = await analyzer.run_full_diagnosis("2881", publish_war_room=False)
+        self.assertFalse(report.cached)
+        saved = json.loads(report.summary_json)
+        self.assertAlmostEqual(saved["diag_close"], 108.5)
+        self.assertEqual(saved["diag_chip_quadrant"], "🟢法人鎖碼(法人買+融資減)")
+
+        # 2) Chip quadrant flip invalidates cache
+        cache._get_records_cached.return_value = [dict(base_row)]  # noqa: SLF001
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={
+                    "close": 101.0,
+                    "latest_price_date": "2026-11-27",
+                    "chip_quadrant_tag": "🔴法人倒貨散戶融資接刀",
+                },
+            ),
+            patch("news_intel_service.has_newer_stock_intel_event", return_value=(False, "")),
+            patch.object(analyzer, "build_markdown_context", return_value="ctx"),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock, return_value=meta),
+        ):
+            report_q = await analyzer.run_full_diagnosis("2881", publish_war_room=False)
+        self.assertFalse(report_q.cached)
+
+        # 3) Newer earnings call / material news invalidates cache
+        cache._get_records_cached.return_value = [dict(base_row)]  # noqa: SLF001
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={
+                    "close": 101.0,
+                    "latest_price_date": "2026-11-27",
+                    "chip_quadrant_tag": "🟢法人鎖碼(法人買+融資減)",
+                },
+            ),
+            patch(
+                "news_intel_service.has_newer_stock_intel_event",
+                return_value=(True, "新事件日曆(2026-11-27:法說會)"),
+            ),
+            patch.object(analyzer, "build_markdown_context", return_value="ctx"),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock, return_value=meta),
+        ):
+            report_n = await analyzer.run_full_diagnosis("2881", publish_war_room=False)
+        self.assertFalse(report_n.cached)
+
+        # 4) Next ISO week (2026-11-30 -> 2026-W49) automatically invalidates cache
+        next_week_row = dict(base_row, max_chip_raw_date="2026-11-30")
+        cache._get_records_cached.return_value = [next_week_row]  # noqa: SLF001
+        with (
+            patch.object(
+                analyzer,
+                "get_hard_screen_metrics",
+                return_value={"close": 101.0, "latest_price_date": "2026-11-30", "chip_quadrant_tag": "🟢法人鎖碼(法人買+融資減)"},
+            ),
+            patch.object(analyzer, "build_markdown_context", return_value="ctx"),
+            patch("fundamental_analyzer.ask_gemini_diagnosis_with_meta", new_callable=AsyncMock, return_value=meta),
+        ):
+            report_w = await analyzer.run_full_diagnosis("2881", publish_war_room=False)
+        self.assertFalse(report_w.cached)
+        self.assertEqual(report_w.cache_period, "2026Q2_2026-10_2026-07-01_2026-W49")
+
+    def test_df_to_compact_markdown_drops_empty_cols_keeps_zero_and_removes_padding(self) -> None:
+        import pandas as pd
+
+        df = pd.DataFrame(
+            [
+                {"year_qtr": "2026Q1", "rev": 100.5, "zero_debt": 0.0, "empty_col": float("nan"), "blank_str": ""},
+                {"year_qtr": "2026Q2", "rev": 120.0, "zero_debt": 0.0, "empty_col": None, "blank_str": "nan"},
+            ]
+        )
+        md = _df_to_compact_markdown(df, floatfmt=".2f")
+        lines = md.splitlines()
+        self.assertEqual(lines[0], "|year_qtr|rev|zero_debt|")
+        self.assertEqual(lines[1], "|---|---|---|")
+        self.assertEqual(lines[2], "|2026Q1|100.50|0.00|")
+        self.assertEqual(lines[3], "|2026Q2|120.00|0.00|")
+        self.assertNotIn("empty_col", md)
+        self.assertNotIn("blank_str", md)
+
+    def test_has_newer_stock_intel_event_local_cache_detection(self) -> None:
+        from pathlib import Path
+        import tempfile
+        from news_intel_service import has_newer_stock_intel_event
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cdir = Path(tmp)
+            payload = {
+                "calendar_events": [{"date": "2026-11-27", "event": "受邀參加凱基證券線上法說會"}],
+                "raw_recent_articles": [{"title": "一般盤中漲跌快訊", "pub_date": "2026-11-27"}],
+                "raw_outlook_articles": [],
+            }
+            (cdir / "stock_2881.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+            hit, reason = has_newer_stock_intel_event(
+                "2881", "2026-11-26", cache_dir=cdir, today_date=date(2026, 11, 27)
+            )
+            self.assertTrue(hit)
+            self.assertIn("2026-11-27", reason)
+
+            miss, _ = has_newer_stock_intel_event(
+                "2881", "2026-11-27", cache_dir=cdir, today_date=date(2026, 11, 27)
+            )
+            self.assertFalse(miss)
 
 
 if __name__ == "__main__":

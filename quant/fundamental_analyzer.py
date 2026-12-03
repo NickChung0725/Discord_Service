@@ -57,6 +57,115 @@ TAIPEI_TIMEZONE = timezone(timedelta(hours=8))
 _OUTPUT_DIR = Path(__file__).resolve().parent.parent / "generated_charts"
 _DEFAULT_REPORTS_DIR = Path(__file__).resolve().parent.parent / "finmind_reports"
 
+# SASD v6.4.1 Stage 1 單股財報診斷快取防過期四重護欄參數
+STAGE1_CACHE_PRICE_MOVE_PCT = 0.08       # 同週內股價異動達 ±8% 強制重算
+STAGE1_CACHE_MAX_CALENDAR_DAYS = 7       # 兩次診斷間隔超過 7 個日曆天強制重算
+_COMPACT_MD_EMPTY_MARKERS = frozenset({"", "nan", "none", "n/a", "<na>", "nat"})
+
+
+def _iso_week_token(raw_date: Any) -> str:
+    """Convert a YYYY-MM-DD string (or existing YYYY-Www token) to ISO week 'YYYY-Www'."""
+    s = str(raw_date or "").strip()
+    if not s:
+        return ""
+    if re.fullmatch(r"\d{4}-W\d{2}", s):
+        return s
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})", s)
+    if not m:
+        return s
+    try:
+        d = date.fromisoformat(m.group(1))
+        iso = d.isocalendar()
+        return f"{iso.year}-W{iso.week:02d}"
+    except ValueError:
+        return s
+
+
+def _compute_stage1_cache_period(row: Mapping[str, Any] | None) -> str | None:
+    """Compute Stage 1 cache watermark using fundamental periods + ISO chip week.
+
+    Using ISO week (YYYY-Www) instead of raw daily ``max_chip_raw_date`` prevents
+    the Stage 1 fundamental cache from being invalidated on every single trading day,
+    while naturally refreshing every Monday (max 5 trading days) and whenever a new
+    quarterly report, monthly revenue, or dividend record arrives.
+    """
+    if not row:
+        return None
+    last_fin = str(row.get("last_fin_qtr", "")).strip()
+    last_rev = str(row.get("last_rev_ym", "")).strip()
+    max_div = str(row.get("max_div_raw_date", "")).strip()
+    chip_week = _iso_week_token(row.get("max_chip_raw_date", ""))
+    if last_fin and last_rev:
+        return f"{last_fin}_{last_rev}_{max_div}_{chip_week}"
+    return None
+
+
+def _df_to_compact_markdown(
+    df: pd.DataFrame,
+    *,
+    floatfmt: str = ".2f",
+    keep_cols: tuple[str, ...] = ("year_qtr", "rev_ym", "div_year", "trade_week", "date"),
+) -> str:
+    """Render a DataFrame as compact pipe Markdown (zero alignment padding, drops all-empty columns).
+
+    Preserves 100% of numeric values including 0.00 (e.g. zero debt or zero stock dividend);
+    only drops columns where every row is NaN/None/empty string.
+    """
+    if df is None or df.empty:
+        return ""
+
+    def _is_empty_cell(val: Any) -> bool:
+        if val is None:
+            return True
+        try:
+            if pd.isna(val):
+                return True
+        except Exception:
+            pass
+        return str(val).strip().lower() in _COMPACT_MD_EMPTY_MARKERS
+
+    def _fmt_cell(val: Any) -> str:
+        if _is_empty_cell(val):
+            return ""
+        if isinstance(val, bool):
+            return str(val)
+        if isinstance(val, int):
+            return str(val)
+        if isinstance(val, float):
+            return format(val, floatfmt)
+        # pandas / numpy numeric scalars
+        if hasattr(val, "item"):
+            try:
+                py_val = val.item()
+                if isinstance(py_val, int) and not isinstance(py_val, bool):
+                    return str(py_val)
+                if isinstance(py_val, float):
+                    return format(py_val, floatfmt)
+            except Exception:
+                pass
+        return str(val).strip().replace("|", "/").replace("\n", " ")
+
+    keep_set = set(keep_cols)
+    selected_cols: list[str] = []
+    for col in df.columns:
+        col_str = str(col)
+        if col_str in keep_set:
+            selected_cols.append(col)
+            continue
+        if any(not _is_empty_cell(v) for v in df[col].tolist()):
+            selected_cols.append(col)
+    if not selected_cols:
+        selected_cols = list(df.columns)
+
+    headers = [str(c) for c in selected_cols]
+    lines = [
+        "|" + "|".join(headers) + "|",
+        "|" + "|".join("---" for _ in headers) + "|",
+    ]
+    for row_vals in df[selected_cols].itertuples(index=False, name=None):
+        lines.append("|" + "|".join(_fmt_cell(v) for v in row_vals) + "|")
+    return "\n".join(lines)
+
 # --------------------------------------------------------------------------- #
 # SASD v4.0 Stage 0：Google News RSS 雜訊清洗（純 Python、0 Token）
 # --------------------------------------------------------------------------- #
@@ -1710,7 +1819,7 @@ class FundamentalAnalyzer:
             show = df_wide[[c for c in cols_wide if c in df_wide.columns]].copy() if not df_wide.empty else pd.DataFrame()
             parts.append("\n■ 表 1：損益結構、營業費用率與本業/業外歸因 (近 8 季｜營收單位：億元，比率：%)\n")
             if not show.empty:
-                parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+                parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 2: CCC + contract liabilities + financial assets (統一將原始元轉為億元)
         if not df_wide.empty or not df_bs.empty:
@@ -1750,7 +1859,7 @@ class FundamentalAnalyzer:
             show = self._scale_cols_to_yi(show, money_cols_t2)
             parts.append("\n■ 表 2：營運週轉效率 (CCC)、合約負債與金融資產配置 (近 8 季｜金額單位：億元，週轉：天)\n")
             if not show.empty:
-                parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+                parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 3: cash flow breakdown (統一將原始元轉為億元)
         if not df_cf.empty:
@@ -1772,7 +1881,7 @@ class FundamentalAnalyzer:
             show = df_cf[[c for c in cols if c in df_cf.columns]].copy()
             show = self._scale_cols_to_yi(show, cols[1:])
             parts.append("\n■ 表 3：單季現金流量拆解、營運資金變動與含金量 (近 8 季｜金額單位：億元)\n")
-            parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+            parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 4: leverage and solvency (統一將資產負債表原始元轉為億元，與 total_debt_亿元 / ebitda_亿元 一致)
         if not df_wide.empty or not df_bs.empty:
@@ -1810,7 +1919,7 @@ class FundamentalAnalyzer:
             show = self._scale_cols_to_yi(show, cols_bs[1:])
             parts.append("\n■ 表 4：財務槓桿、有息負債結構與償債能力 (近 8 季｜金額單位：億元，比率：%)\n")
             if not show.empty:
-                parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+                parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 5: monthly revenue momentum (統一將原始元轉為億元 + Stale Data Guard + Bug A 100x 修正)
         if not df_rev.empty:
@@ -1826,7 +1935,7 @@ class FundamentalAnalyzer:
                     f"- {stale_msg}｜請於 Step 1 標註月營收資料過期，並改以【表 1】最新季報 qtr_rev_yoy_pct 作為營收動能主依據。"
                 )
             parts.append("")
-            parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+            parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 6: dividend + chip summary (含 v5.5.0 融資融券與維持率欄位)
         parts.append("\n■ 表 6：歷年股利政策與近期外資/投信/自營商法人及信用交易籌碼動向")
@@ -1844,7 +1953,7 @@ class FundamentalAnalyzer:
             ]
             show = df_div[[c for c in cols if c in df_div.columns]].copy()
             parts.append("\n【股利政策 (近 5 年)】\n")
-            parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+            parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
         if not df_chip.empty:
             cols = [
                 "trade_week",
@@ -1874,7 +1983,7 @@ class FundamentalAnalyzer:
             ]
             show = df_chip[[c for c in cols if c in df_chip.columns]].copy()
             parts.append("\n- 【法人與信用籌碼 (近 8 週，含融資使用率/增減與估算維持率)】\n")
-            parts.append(show.to_markdown(index=False, floatfmt=".2f"))
+            parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
 
         # Table 7: Optional latest prices.csv moving averages (if available locally)
         ma_context = self.build_latest_ma_context(stock_id)
@@ -2043,7 +2152,7 @@ class FundamentalAnalyzer:
             if vol_line:
                 lines.append(vol_line)
             lines.append("")
-            lines.append(recent_5d[display_cols].to_markdown(index=False, floatfmt=".2f"))
+            lines.append(_df_to_compact_markdown(recent_5d[display_cols], floatfmt=".2f"))
             return "\n".join(lines)
         except Exception:
             return ""
@@ -2052,6 +2161,7 @@ class FundamentalAnalyzer:
         """Stage 0：取最新收盤/日量（本地 prices.csv）與最近一季營益率、合約負債（億）。缺資料者為 None。"""
         metrics: dict = {
             "close": None,
+            "latest_price_date": "",
             "vol_lots": None,
             "op_margin_pct": None,
             "contract_liab": None,
@@ -2061,6 +2171,7 @@ class FundamentalAnalyzer:
             "margin_utilization_pct": None,
             "est_margin_maint_pct": None,
             "tdcc_1000_lots_pct": None,
+            "chip_quadrant_tag": "",
         }
         try:
             prices = self._find_latest_prices_csv_for_stock(stock_id)
@@ -2076,6 +2187,7 @@ class FundamentalAnalyzer:
                 )
                 if not prices.empty:
                     metrics["close"] = float(prices.iloc[-1]["close"])
+                    metrics["latest_price_date"] = prices.iloc[-1]["date"].strftime("%Y-%m-%d")
                     metrics["vol_lots"] = _to_float(_extract_latest_volume_metrics(prices).get("vol_lots"))
         except Exception:  # noqa: BLE001
             logger.debug("hard-screen price metrics unavailable for %s", stock_id, exc_info=True)
@@ -2101,6 +2213,7 @@ class FundamentalAnalyzer:
                 metrics["margin_utilization_pct"] = _to_float(latest_chip.get("margin_utilization_pct"))
                 metrics["est_margin_maint_pct"] = _to_float(latest_chip.get("est_margin_maint_pct"))
                 metrics["tdcc_1000_lots_pct"] = _to_float(latest_chip.get("tdcc_1000_lots_pct"))
+                metrics["chip_quadrant_tag"] = str(latest_chip.get("chip_quadrant_tag") or "").strip()
         except Exception:  # noqa: BLE001
             logger.debug("hard-screen chip metrics unavailable for %s", stock_id, exc_info=True)
         return metrics
@@ -2161,15 +2274,8 @@ class FundamentalAnalyzer:
             None,
         )
 
-        # cache_period 僅由資料水位組成：財報/月營收/股利/籌碼都沒更新時才算同一期。
-        cache_period = None
-        if row:
-            last_fin = str(row.get("last_fin_qtr", "")).strip()
-            last_rev = str(row.get("last_rev_ym", "")).strip()
-            max_div = str(row.get("max_div_raw_date", "")).strip()
-            max_chip = str(row.get("max_chip_raw_date", "")).strip()
-            if last_fin and last_rev:
-                cache_period = f"{last_fin}_{last_rev}_{max_div}_{max_chip}"
+        # SASD v6.4.1 Stage 1 快取水位：財報/月營收/股利 + ISO 籌碼週（不再綁死每日 max_chip_raw_date）
+        cache_period = _compute_stage1_cache_period(row)
 
         tax_badge = await asyncio.to_thread(
             self._taxonomy_badge_sync,
@@ -2181,6 +2287,7 @@ class FundamentalAnalyzer:
 
         cached_summary = str(row.get("ai_summary_json", "")).strip() if row else ""
         cached_period = str(row.get("ai_cached_period", "")).strip() if row else ""
+        ai_cache_day = str(row.get("ai_cache_day", "")).strip()[:10] if row else ""
 
         # Schema check: 舊快取（缺 trade_plan / trend_tags）視為 cache miss，自動重新呼叫 Stage 1 更新。
         cached_data = self._parse_summary(cached_summary) if cached_summary else None
@@ -2190,6 +2297,8 @@ class FundamentalAnalyzer:
             and isinstance(cached_data.get("trend_tags"), dict)
         )
 
+        hard_metrics: dict[str, Any] | None = None
+        cache_invalid_reason = ""
         if (
             row
             and not force_ai
@@ -2198,41 +2307,94 @@ class FundamentalAnalyzer:
             and cached_period == cache_period
             and schema_ok
         ):
-            war_room_url = str(row.get("war_room_url", "")).strip() or None
-            if publish_war_room and not war_room_url:
-                try:
-                    war_room_url = await self.render_and_publish_war_room_html(
-                        stock_id, self._render_summary_text(cached_summary)
-                    )
-                    self.cache._update_watchlist_master(  # noqa: SLF001
-                        watchlist,
-                        stock_id,
-                        {"war_room_url": war_room_url or ""},
-                    )
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("Failed to render war room on cache hit for %s: %s", stock_id, exc)
-            cached_text = self._render_summary_text(cached_summary)
-            if row and str(row.get("ai_model_version", "")).strip():
-                cached_text = f"分析模型：{str(row.get('ai_model_version')).strip()}\n" + cached_text
+            hard_metrics = self.get_hard_screen_metrics(stock_id)
 
-            cached_text = self._inject_taxonomy_badge(cached_text, tax_badge)
-
-            report = DiagnosisReport(
-                stock_id=stock_id,
-                ai_text=cached_text,
-                war_room_url=war_room_url,
-                cached=True,
-                cache_period=cache_period,
-                summary_json=cached_summary,
-                model_version=str(row.get("ai_model_version", "")).strip() if row else "",
+            # 護欄 A：資料基準日距上次診斷日超過 STAGE1_CACHE_MAX_CALENDAR_DAYS 天
+            ref_date_str = (
+                str(hard_metrics.get("latest_price_date") or "").strip()[:10]
+                or str(row.get("max_chip_raw_date", "")).strip()[:10]
             )
-            return {"cached": True, "report": report, "stock_id": stock_id}
+            if ai_cache_day and ref_date_str:
+                try:
+                    if (date.fromisoformat(ref_date_str) - date.fromisoformat(ai_cache_day)).days > STAGE1_CACHE_MAX_CALENDAR_DAYS:
+                        cache_invalid_reason = f"快取超期({ai_cache_day}->{ref_date_str})"
+                except ValueError:
+                    pass
+
+            # 護欄 B：同週內股價劇烈異動 (>= ±8%)
+            if not cache_invalid_reason and isinstance(cached_data, dict):
+                cached_close = _to_float(cached_data.get("diag_close"))
+                latest_close = _to_float(hard_metrics.get("close"))
+                if cached_close and cached_close > 0 and latest_close and latest_close > 0:
+                    move_pct = abs(latest_close - cached_close) / cached_close
+                    if move_pct >= STAGE1_CACHE_PRICE_MOVE_PCT:
+                        cache_invalid_reason = f"股價異動({cached_close:.2f}->{latest_close:.2f}, {move_pct * 100:.1f}%)"
+
+            # 護欄 C：籌碼象限發生實質翻轉
+            if not cache_invalid_reason and isinstance(cached_data, dict):
+                cached_quad = str(cached_data.get("diag_chip_quadrant") or "").strip()
+                latest_quad = str(hard_metrics.get("chip_quadrant_tag") or "").strip()
+                if cached_quad and latest_quad and cached_quad != latest_quad:
+                    cache_invalid_reason = f"籌碼象限翻轉({cached_quad}->{latest_quad})"
+
+            # 護欄 D：本地新聞情報快取偵測到比上次診斷更新之法說會或重大新聞
+            if not cache_invalid_reason and ai_cache_day:
+                try:
+                    from news_intel_service import has_newer_stock_intel_event
+
+                    ref_d = None
+                    if ref_date_str:
+                        try:
+                            ref_d = date.fromisoformat(ref_date_str)
+                        except ValueError:
+                            ref_d = None
+                    has_new, ev_reason = has_newer_stock_intel_event(
+                        stock_id, ai_cache_day, today_date=ref_d
+                    )
+                    if has_new:
+                        cache_invalid_reason = ev_reason or "新法說/重大新聞"
+                except Exception:  # noqa: BLE001
+                    pass
+
+            if not cache_invalid_reason:
+                war_room_url = str(row.get("war_room_url", "")).strip() or None
+                if publish_war_room and not war_room_url:
+                    try:
+                        war_room_url = await self.render_and_publish_war_room_html(
+                            stock_id, self._render_summary_text(cached_summary)
+                        )
+                        self.cache._update_watchlist_master(  # noqa: SLF001
+                            watchlist,
+                            stock_id,
+                            {"war_room_url": war_room_url or ""},
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Failed to render war room on cache hit for %s: %s", stock_id, exc)
+                cached_text = self._render_summary_text(cached_summary)
+                if row and str(row.get("ai_model_version", "")).strip():
+                    cached_text = f"分析模型：{str(row.get('ai_model_version')).strip()}\n" + cached_text
+
+                cached_text = self._inject_taxonomy_badge(cached_text, tax_badge)
+
+                report = DiagnosisReport(
+                    stock_id=stock_id,
+                    ai_text=cached_text,
+                    war_room_url=war_room_url,
+                    cached=True,
+                    cache_period=cache_period,
+                    summary_json=cached_summary,
+                    model_version=str(row.get("ai_model_version", "")).strip() if row else "",
+                )
+                return {"cached": True, "report": report, "stock_id": stock_id}
+            else:
+                logger.info("Stage 1 cache guard invalidated for %s: %s", stock_id, cache_invalid_reason)
 
         context = self.build_markdown_context(
             stock_id, include_outlook=True, taxonomy_task_type=taxonomy_task_type
         )
         # Stage 0 軟性警示：不擋股票，僅注入「系統硬傷警示」交由 AI 診斷。
-        hard_metrics = self.get_hard_screen_metrics(stock_id)
+        if hard_metrics is None:
+            hard_metrics = self.get_hard_screen_metrics(stock_id)
         hard_warnings = build_hard_warnings(hard_metrics)
         if hard_warnings:
             context += "\n\n🚨 系統硬傷警示（Python 預篩，請於 Step 5~7 列入風險並反映於評分與操作定位）：\n" + "\n".join(
@@ -2245,6 +2407,7 @@ class FundamentalAnalyzer:
             "stock_id": stock_id,
             "cache_period": cache_period,
             "latest_close": hard_metrics.get("close"),
+            "chip_quadrant_tag": hard_metrics.get("chip_quadrant_tag") or "",
             "tax_badge": tax_badge,
             "war_room_url": (str(row.get("war_room_url", "")).strip() or None) if row else None,
         }
@@ -2261,6 +2424,7 @@ class FundamentalAnalyzer:
         watchlist = self.cache._get_worksheet("00_Watchlist_Master")  # noqa: SLF001
         cache_period = prep_data.get("cache_period")
         latest_close = prep_data.get("latest_close")
+        chip_quadrant_tag = str(prep_data.get("chip_quadrant_tag") or "").strip()
         tax_badge = str(prep_data.get("tax_badge") or "")
 
         raw_ai_text = ai_meta.text
@@ -2274,7 +2438,12 @@ class FundamentalAnalyzer:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Failed to render/publish war room for %s: %s", stock_id, exc)
 
-        summary = self._summarize_ai(raw_ai_text, model_version=ai_meta.model_version, latest_close=latest_close)
+        summary = self._summarize_ai(
+            raw_ai_text,
+            model_version=ai_meta.model_version,
+            latest_close=latest_close,
+            chip_quadrant_tag=chip_quadrant_tag,
+        )
         self.cache._update_watchlist_master(  # noqa: SLF001
             watchlist,
             stock_id,
@@ -2756,18 +2925,26 @@ class FundamentalAnalyzer:
         return human.strip(), sanitize_stage1_json(parsed, latest_close)
 
     def _summarize_ai(
-        self, ai_text: str, *, model_version: str = "", latest_close: float | None = None
+        self,
+        ai_text: str,
+        *,
+        model_version: str = "",
+        latest_close: float | None = None,
+        chip_quadrant_tag: str = "",
     ) -> str:
         """產生寫入 00_Watchlist_Master.ai_summary_json 的內容：優先為結構化 JSON，否則退回較長的純文字。
 
         SASD v3.5.1: 必須能在快取命中時仍顯示「分析模型」。
-        - 若 AI 回傳了 SUMMARY_JSON，將 model_version 填入 JSON 內的 model_version 欄位。
-        - 若回傳非 JSON 純文字，則直接把 "分析模型：..." 前綴寫入摘要文字。
+        SASD v6.4.1: 同時寫入 diag_close 與 diag_chip_quadrant 供同週快取護欄比對股價異動與籌碼翻轉。
         """
         human, parsed = self._split_ai_output(ai_text, latest_close=latest_close)
         if parsed is not None:
             if model_version:
                 parsed["model_version"] = model_version
+            if latest_close is not None and latest_close > 0:
+                parsed["diag_close"] = round(float(latest_close), 2)
+            if chip_quadrant_tag:
+                parsed["diag_chip_quadrant"] = chip_quadrant_tag
             return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
 
         if model_version:

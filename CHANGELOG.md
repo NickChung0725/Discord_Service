@@ -4,6 +4,18 @@
 
 ---
 
+## [v6.4.1] - 2026-12-03
+### 🔧 優化與修正 — AI 成本第二波無損優化（Stage 1 週維度快取＋四重防過期護欄、緊湊 Markdown 表格瘦身、精煉審計筆記）
+* **修復 Stage 1 單股財報快取每日被 `max_chip_raw_date` 擊穿並實作四重防過期護欄（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`services/news_intel_service.py`](/services/news_intel_service.py)）**：
+  * `_compute_stage1_cache_period()` 將 `ai_cached_period` 由每日必變的 `max_chip_raw_date` 改為 ISO 週維度 `f"{last_fin}_{last_rev}_{max_div}_{iso_week}"`（週一自動刷新，最長不逾 5 個交易日），消除 21:30／22:00 連續多日重複上榜標的每天重跑 Stage 1 的冗餘消耗。
+  * 新增四重防過期強制失效護欄（任一命中立即重算，確保品質零妥協）：(1) 新季報／月營收／股利或跨 ISO 週（並設 7 日曆天 TTL 上限）；(2) 同週股價異動達 `±8%`（`STAGE1_CACHE_PRICE_MOVE_PCT`，於 `ai_summary_json` 寫入 `diag_close` 比對）；(3) 籌碼象限翻轉（寫入 `diag_chip_quadrant` 比對 `07_Chip_Summary.chip_quadrant_tag`）；(4) 本地新聞情報快取偵測到更新之法說會日曆或重大指引新聞（新增零網路／零 AI 之 `news_intel_service.has_newer_stock_intel_event()`）。
+* **Stage 1 輸入表格零損耗緊湊化與輸出精煉審計筆記（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)）**：
+  * 新增 `_df_to_compact_markdown()` 取代 `build_markdown_context()` 與 `build_latest_ma_context()` 內全 8 處 `to_markdown()` 呼叫：移除無意義空白對齊字元與整欄皆空／`NaN` 之欄位（完整保留所有數值與 `0.00` 事實），降低約 20%～25% Input Token。
+  * 微調 `PROMPT_TEMPLATES["full_diagnosis"]`：完整保留 Step 1～Step 7 先審計後打分之 CoT 推論與所有風控鐵則，新增精煉審計筆記紀律（每步限 2～4 點、禁止逐季重抄原始表格歷史數字，合計約 1,500～2,200 字），在不硬截斷 `===SUMMARY_JSON===` 前提下大幅縮減冗餘輸出。
+* **單元測試補齊（[`tests/test_fundamental_analyzer.py`](/tests/test_fundamental_analyzer.py)）**：新增同週跨日快取命中、四重護欄失效（±8% 股價異動／籌碼翻轉／新法說新聞／跨週）、緊湊 Markdown 渲染與本地新聞事件偵測等測試。
+
+---
+
 ## [v6.4.0] - 2026-12-01
 ### ✨ 新增功能 — 公開戰情總部依優化模板改版
 * **[`web/index.html`](/web/index.html)**：改為淺色單欄版面：首屏結論、大盤環境儀表、近 30 日績效、今日名單、方法與資料透明度、免責聲明。Watchlist／Avoid 改為跨策略獨立分頁；價位計畫新增距現價與風險報酬比；桌機／手機尺規合併為直式 `price-ruler`。保留搜尋、戰情室抽屜、長期統計與 T+0／T+1 雙模式。
