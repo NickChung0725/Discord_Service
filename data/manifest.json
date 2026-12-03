@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-03 21:57:02",
+  "updated_at": "2026-12-03 22:26:13",
   "available_dates": [
     "2026-12-03",
     "2026-12-02",
@@ -164,6 +164,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/1301/technical-chart",
       "war_room_url": "charts/1301_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-02",
           "strategy_id": "rebound_2200",
@@ -384,6 +391,13 @@
       "war_room_url": "charts/2006_fund.html",
       "appearances": [
         {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 3,
+          "score": 85
+        },
+        {
           "date": "2026-12-02",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -455,6 +469,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2033/technical-chart",
       "war_room_url": "charts/2033_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
@@ -758,6 +779,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2357/technical-chart",
       "war_room_url": "charts/2357_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 78
+        },
         {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
@@ -1486,6 +1514,13 @@
       "war_room_url": "charts/2891_fund.html",
       "appearances": [
         {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-12-01",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1692,6 +1727,21 @@
           "date": "2026-11-04",
           "strategy_id": "rebound_2200",
           "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
+    "3219": {
+      "stock_name": "倚強科",
+      "sector": "自動化機械與測試設備",
+      "wantgoo_url": "https://www.wantgoo.com/stock/3219/technical-chart",
+      "war_room_url": "charts/3219_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         }
@@ -2270,6 +2320,13 @@
       "war_room_url": "charts/4961_fund.html",
       "appearances": [
         {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 4,
+          "score": 68
+        },
+        {
           "date": "2026-12-02",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -2490,6 +2547,21 @@
         {
           "date": "2026-11-09",
           "strategy_id": "alignment_2130",
+          "category": "AVOID",
+          "rank": null,
+          "score": null
+        }
+      ]
+    },
+    "6456": {
+      "stock_name": "GIS-KY",
+      "sector": "觸控與顯示模組",
+      "wantgoo_url": "https://www.wantgoo.com/stock/6456/technical-chart",
+      "war_room_url": "charts/6456_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -2795,6 +2867,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/7711/technical-chart",
       "war_room_url": "charts/7711_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-03",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 83
+        },
         {
           "date": "2026-12-02",
           "strategy_id": "rebound_2200",
