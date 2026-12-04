@@ -176,187 +176,336 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 22:00 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待 22:00 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 14,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待 22:00 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 12,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "美東12/04費半重挫5.03%、輝達跌7.17%、台積電ADR跌3.32%、VIX升至19.92(+7.91%)，此波衝擊尚未反映於台股，且費半單日跌幅逾5%強制觸發極端股災熔斷。台股12/04收40,963.46(-2.57%)處45MA下紅燈空頭防禦，大盤融資5,706.1億、近5日逆增104.4億顯示散戶凹單未洗清，提防多殺多斷頭。總倉位強制壓低至15%保留85%現金，僅對低Beta防禦股掛深水低接。",
+      "recommended_exposure_pct": 15,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
-          "stock_id": "1709",
-          "stock_name": "和益",
-          "sector": "石化基礎原料與界面活性劑",
-          "close": 40.65,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.35x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/1709/technical-chart",
-            "war_room": "charts/1709_fund.html"
-          }
-        },
-        {
-          "stock_id": "1326",
-          "stock_name": "台化",
-          "sector": "石化塑膠-基礎化學品與塑膠原料",
-          "close": 64.3,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.43x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
-            "war_room": "charts/1326_fund.html"
-          }
-        },
-        {
-          "stock_id": "2637",
-          "stock_name": "慧洋-KY",
-          "sector": "散裝航運",
-          "close": 92.2,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "➡️ 量能平穩 (0.87x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2637/technical-chart",
-            "war_room": "charts/2637_fund.html"
-          }
-        },
-        {
-          "stock_id": "2885",
-          "stock_name": "元大金",
-          "sector": "綜合證券與金融控股",
-          "close": 63.7,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.71x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
-            "war_room": "charts/2885_fund.html"
-          }
-        },
-        {
-          "stock_id": "1301",
-          "stock_name": "台塑",
-          "sector": "石化基礎原料與塑膠製品",
-          "close": 61.4,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.44x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/1301/technical-chart",
-            "war_room": "charts/1301_fund.html"
-          }
-        },
-        {
+          "rank": 1,
           "stock_id": "2006",
           "stock_name": "東和鋼鐵",
           "sector": "電爐煉鋼與型鋼鋼筋",
-          "close": 84.2,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.59x)",
+          "score": 78,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 0.0,
+          "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2006/technical-chart",
             "war_room": "charts/2006_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 84.2,
+            "chase_limit": 83.5,
+            "weighted_avg_entry": 80.85,
+            "tier1": {
+              "price": 83.0,
+              "text": "【第1批 30% 試單】82.00~83.00元｜對齊17MA(82.79)與Support POC#1(82.10~83.60)，須見日K縮量守穩82元且MACD維持紅柱收斂止穩。"
+            },
+            "tier2": {
+              "price": 81.0,
+              "text": "【第2批 40% 核心】80.00~81.00元｜對齊117MA(80.82)、0.786深度回檔(81.40)與Support POC#2(80.50~82.10)，搭配破線長下影且投信續買觸發。"
+            },
+            "tier3": {
+              "price": 78.5,
+              "text": "【第3批 30% 黃金坑】77.50~78.50元｜對齊11/23前波左腳低點(77.40)與189MA(76.42)上緣，具5.11%高殖利率價值保護。"
+            },
+            "tp1": 86.5,
+            "tp2": 91.3,
+            "stop_loss": 76.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3毛利率擴張至18.26%、營益率12.93%、ROE達17.44%，本業獲利純度極高。合約負債創高至49.33億元確保未來數季能見度，10月營收年增20.39%且Q4首月達成率35.0%超前。連8季正FCF（Q3達11.91億元）、淨負債比僅15.77%，前瞻PE 8.8倍搭配5.11%高殖利率，下檔防禦力極強。｜籌碼底氣：籌碼處於清洗浮額階段，外資短線提款但投信近20日累計買超1,036張（近5日加速買超1,231張）積極護盤，融資餘額僅633張（使用率0.35%），大戶籌碼結構極度乾淨。｜技術與支撐定位：收84.20元守17MA(82.79)與117MA(80.82)之上，上方45MA(86.44)下彎反壓。K9(71.4)>D9(65.7)、RSI 49.8、MACD紅柱+0.38。60日Beta 0.46全場最低抗跌性佳，近20日RS -3.30%。外資雖連賣但投信近5日大買1,231張護盤，融資僅633張極乾淨，400張大戶81.3%(週-0.1%)，庫存曝險OPEN無高相關風險。",
+            "invalidation_rule": "短期最大風險為外資近20日賣超6,950張壓抑股價，以及電爐鋼具景氣循環特性。惟外資調節期間融資同步減少278張，且投信近5日逆勢大買1,231張承接，屬良性土洋換手與流動性錯殺，且49.33億元高檔合約負債提供極佳訂單保護。｜失效退場：若12/08線上法說展望不如預期，或帶量實體長黑跌破76.50元(失守左腳77.40與189MA)且投信棄守轉大賣，立即執行停損。"
           }
         },
         {
-          "stock_id": "2033",
-          "stock_name": "佳大",
-          "sector": "鋼鐵線材與預力鋼絞線",
-          "close": 66.5,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.15x)",
+          "rank": 2,
+          "stock_id": "2637",
+          "stock_name": "慧洋-KY",
+          "sector": "散裝航運",
+          "score": 74,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 0.0,
+          "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
           "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2033/technical-chart",
-            "war_room": "charts/2033_fund.html"
+            "wantgoo": "https://www.wantgoo.com/stock/2637/technical-chart",
+            "war_room": "charts/2637_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 92.2,
+            "chase_limit": 91.5,
+            "weighted_avg_entry": 86.8,
+            "tier1": {
+              "price": 91.0,
+              "text": "【第1批 30% 試單】90.00~91.00元｜對齊117MA(90.84)、0.618回檔(90.20)與Support POC#1(89.10~91.10)，須守住117MA且MACD維持紅柱或KD不死叉急墜。"
+            },
+            "tier2": {
+              "price": 86.5,
+              "text": "【第2批 40% 核心】85.50~86.50元｜對齊0.786洗盤區(86.20)與11/24跳空缺口支撐(85.00~88.60)，搭配盤中破線留長下影承接與融資續退觸發。"
+            },
+            "tier3": {
+              "price": 83.0,
+              "text": "【第3批 30% 黃金坑】81.50~83.00元｜對齊189MA(82.85)、Support POC#2下緣與11/23左腳低點(81.10)，屬極限價值防線。"
+            },
+            "tp1": 96.2,
+            "tp2": 101.5,
+            "stop_loss": 80.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3三率連續擴張，ROE攀升至16.99%，單季FCF達35.41億元且淨負債比降至27.11%。11月營收年增30.16%，Q4前兩月營收已達Q3的72.3%確定強勢季增，累計稅前EPS達11.49元。前瞻PE僅8.0倍遠低於同業，散裝運價創2個月新高且購置新船擴充高規格運力，FactSet目標價看104元。｜籌碼底氣：籌碼呈標準法人鎖碼格局：近20日外資大買4,105張、投信近5日轉買425張，同期融資大減501張（使用率僅0.73%、維持率166.5%），籌碼高度安定，前波回檔屬漲多良性洗盤。｜技術與支撐定位：收92.20元站上17MA(90.89)與117MA(90.84)，上方45MA(96.17)下彎反壓。K9(70.5)>D9(59.6)、RSI 48.7、MACD紅柱+0.43。60日Beta 0.58具低波動防禦性，近5日RS +0.56%。外資20日買4,105張(12/04賣595)、投信12/04大買674張，融資連減至1,356張，400張大戶84.5%(週+0.1%)。留意與庫存2609相關係數0.7548屬高共伴曝險。",
+            "invalidation_rule": "最大隱憂為2026Q3業外佔稅前淨利比達24.17%及散裝景氣循環波動。惟其Q3毛利率44.64%、營益率43.36%創高，且11月單月營業利益年增59.48%，證明本業獲利動能極為強勁，搭配OCF/NI達110.35%與連8季正FCF，業外非主要支撐，具高度豁免資格。｜失效退場：若帶量實體長黑灌破80.50元(失守左腳81.10)，或投信反手連3日大賣逾千張且散裝運價反轉急跌，無條件停損退場。"
           }
         },
         {
-          "stock_id": "2357",
-          "stock_name": "華碩",
-          "sector": "PC品牌與消費性電子",
-          "close": 798.0,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.71x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2357/technical-chart",
-            "war_room": "charts/2357_fund.html"
-          }
-        },
-        {
-          "stock_id": "6505",
-          "stock_name": "台塑化",
-          "sector": "石化基礎原料與煉油",
-          "close": 85.9,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.51x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/6505/technical-chart",
-            "war_room": "charts/6505_fund.html"
-          }
-        },
-        {
+          "rank": 3,
           "stock_id": "4961",
           "stock_name": "天鈺",
           "sector": "IC設計-驅動與電源IC",
-          "close": 177.0,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.50x)",
+          "score": 70,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 0.0,
+          "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/4961/technical-chart",
             "war_room": "charts/4961_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 177.0,
+            "chase_limit": 173.0,
+            "weighted_avg_entry": 165.75,
+            "tier1": {
+              "price": 172.5,
+              "text": "【第1批 30% 試單】171.00~172.50元｜對齊117MA(171.51)、0.618回檔(172.50)與Support POC#1(169.5~174.5)，須量縮守穩且KD不急挫。"
+            },
+            "tier2": {
+              "price": 165.0,
+              "text": "【第2批 40% 核心】163.00~165.00元｜對齊189MA(163.51)、0.786深度回檔(163.00)與Support POC#2(160~165)，搭配破線長下影承接觸發。"
+            },
+            "tier3": {
+              "price": 160.0,
+              "text": "【第3批 30% 黃金坑】158.00~160.00元｜對齊11/25前波左腳低點(159.00)防守區，低估值PE 9.4倍搭配4.36%殖利率具鐵底支撐。"
+            },
+            "tp1": 179.0,
+            "tp2": 194.5,
+            "stop_loss": 156.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3毛利率擴張至29.51%、營益率跳升至12.89%，單季EPS達4.08元且業外佔比低。10月營收年增67.39%連續3月加速，Q4首月達成率33.3%穩健。法說展望2027年ESL電子紙與AI SoC成長更強，三合一PMIC切入韓系TV/螢幕品牌廠，展望高度可信。前瞻PE僅9.4倍遠低於IC設計同業，並具4.36%殖利率保護。｜籌碼底氣：籌碼面獲雙法人同步青睞：近20日外資買超1,215張（持股升至28.83%）、投信買超452張，融資維持率171.1%安全無虞，量縮回檔屬健康整理。｜技術與支撐定位：收177.00元守17MA(174.06)與117MA(171.51)之上，上方45MA(178.77)為短壓。K9(55.7)>D9(50.3)、RSI 51.6、MACD紅柱+0.88。20日RS +4.09%全場最強且Beta 0.50偏低。外資20日買1,215張、投信買452張，400張大戶50.5%(近1週+0.7%)鎖碼增溫，融資12/04減46張，庫存曝險OPEN，唯日量594張偏低。",
+            "invalidation_rule": "主要隱憂為2026Q3單季FCF為-4.09億元（OCF/NI -57.2%）、ROE僅7.36%及近期日成交量縮至594張流動性偏低。然公司淨負債比-12.11%零有息負債、速動比376.4%且CCC降至43.1天，負FCF純屬營收暴衝期營運資金短期佔用，高成長與低估值足以覆蓋流動性瑕疵。｜失效退場：若受半導體補跌帶量實體長黑灌破156.00元(失守159左腳)，或雙法人轉連續賣超，立即停損離場。"
           }
         },
         {
-          "stock_id": "2305",
-          "stock_name": "全友",
-          "sector": "影像掃描器與光電產品",
-          "close": 33.8,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "➡️ 量能平穩 (0.92x｜5MA>20MA)",
+          "rank": 4,
+          "stock_id": "6505",
+          "stock_name": "台塑化",
+          "sector": "石化基礎原料與煉油",
+          "score": 58,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 0.0,
+          "tactical_type": "🛡️ 破線防禦／暫緩追價觀望",
           "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2305/technical-chart",
-            "war_room": "charts/2305_fund.html"
+            "wantgoo": "https://www.wantgoo.com/stock/6505/technical-chart",
+            "war_room": "charts/6505_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 85.9,
+            "chase_limit": 82.5,
+            "weighted_avg_entry": 80.5,
+            "tier1": {
+              "price": 82.5,
+              "text": "【第1批 30% 試單】81.50~82.50元｜對齊117MA(81.37)與VAL(81.70)，須待土洋賣壓竭盡、KD低檔金叉且RSI止跌回升再議。"
+            },
+            "tier2": {
+              "price": 80.5,
+              "text": "【第2批 40% 核心】79.50~80.50元｜對齊Support POC#1(77.40~81.70)中段破線洗盤區，須搭配爆量長下影承接與融資斷頭縮減。"
+            },
+            "tier3": {
+              "price": 78.5,
+              "text": "【第3批 30% 黃金坑】77.50~78.50元｜對齊11/25前波左腳低點(77.40)極限防守區，觀察0056被動買盤進場前是否築出雙腳。"
+            },
+            "tp1": 86.7,
+            "tp2": 96.6,
+            "stop_loss": 75.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3毛利率14.42%（YoY +7.11%）、營益率13.17%（YoY +7.49%）展現強勁本業轉機，ROE升至13.97%。單季FCF高達391.03億元（OCF/NI 161.28%），淨負債比-11.70%呈淨現金狀態。10月營收年增76.00%延續高成長，且獲納入0056成分股將於12/18盤後生效，具明確被動買盤催化。｜籌碼底氣：屬典型法人鎖碼格局：近20日外資大買8,743張、投信買超7,393張，同期融資大減2,382張（使用率僅0.20%）。高點回檔33%後量縮整理，籌碼已充分沉澱。｜技術與支撐定位：12/04實體長黑挫4.66%收85.90元，失守17MA(86.66)且45MA(96.58)重壓。K9(63.6)轉折下彎、RSI 45.3、MACD紅柱縮腳。Beta 0.64、近5日RS -4.67%弱勢。12/04外資賣2,087張、投信賣2,125張呈土洋同賣且融資逆增280張，集保400張大戶96.4%(僅有單週快照)。庫存曝險OPEN，雖有0056納入題材惟短線承壓。",
+            "invalidation_rule": "市場疑慮在於10月營收月減10.79%、近一年殖利率僅1.40%且FactSet目標價微調至112.5元。然低殖利率係反映過去低谷配息，今年TTM EPS已跳升至7.62元且業外僅佔2.17%，前瞻PE僅8.1倍，12/04下跌純屬大盤重挫千點引發之外資流動性提款。｜失效退場：若帶量長黑灌破75.50元(破左腳77.40)或投信於0056生效前持續大幅調節且融資續增，維持空手觀望。"
           }
         },
+        {
+          "rank": 5,
+          "stock_id": "2357",
+          "stock_name": "華碩",
+          "sector": "PC品牌與消費性電子",
+          "score": 54,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 0.0,
+          "tactical_type": "🛡️ 破線防禦／暫緩追價觀望",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2357/technical-chart",
+            "war_room": "charts/2357_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 798.0,
+            "chase_limit": 775.0,
+            "weighted_avg_entry": 762.3,
+            "tier1": {
+              "price": 775.0,
+              "text": "【第1批 30% 試單】765.00~775.00元｜對齊Support POC#1(766~789)下緣，須待美股科技恐慌鈍化、投信停賣且KD低檔止穩。"
+            },
+            "tier2": {
+              "price": 762.0,
+              "text": "【第2批 40% 核心】755.00~762.00元｜對齊189MA(760.34)破線洗盤與Support POC#2(742~766)，須見長下影承接與量縮止跌。"
+            },
+            "tier3": {
+              "price": 750.0,
+              "text": "【第3批 30% 黃金坑】742.00~750.00元｜對齊11/25左腳低點(742.00)極限防線，檢視Q3高存貨與負FCF是否於後續月營收持續消化。"
+            },
+            "tp1": 813.0,
+            "tp2": 860.0,
+            "stop_loss": 716.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3營益率連3季擴張至8.42%、ROE達18.96%，TTM EPS 83.32元。10月營收1,076億元（YoY +62.25%，MoM +10.67%），Q4首月達成率高達38.9%確定強勢季增。管理層看好AI Agent PC及智慧醫療布局且展望高度可信，FactSet上修EPS至89.43元、目標價980元，前瞻PE僅7.3倍並具5.26%高殖利率。｜籌碼底氣：呈現良性土洋換手：雖投信近20日調節9,947張，但外資近20日逆勢大買7,740張（近5日加速買超5,175張）強力承接，外資持股升至40.12%，融資使用率僅0.74%浮額輕。｜技術與支撐定位：12/04長黑跌2.44%收798.00元，受制17MA(813.18)下彎反壓且遠低於45MA/117MA，僅靠189MA(760.34)支撐。K9(65.2)回落、RSI 41.6弱勢。Beta 0.78全場最高、20日RS -10.28%明顯弱於大盤。外資雖買但投信20日大賣9,947張，集保大戶74.2%(僅有單週快照)，且與庫存2317相關係數0.7548屬高共伴曝險。",
+            "invalidation_rule": "最大財務風險為2026Q3單季FCF驟降至-619.58億元（OCF/NI -284.5%）、存貨攀升至4,829億元（DIO 165.9天）及速動比降至46.95%，且投信近20日賣超9,947張。惟此係因應AI伺服器與PC強勁需求之策略性備料，10月營收暴增62.25%與合約負債跳增至169.4億元已驗證訂單真實性，外資逆勢大買承接可予豁免。｜失效退場：若帶量長黑跌破716.00元(失守742左腳與189MA)，或外資轉賣疊加投信續倒貨，全面放棄低接。"
+          }
+        }
+      ],
+      "watchlist": [
         {
           "stock_id": "4904",
           "stock_name": "遠傳",
           "sector": "行動通訊與寬頻電信服務",
-          "close": 103.0,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.36x)",
+          "reason": "ROE達17.11%、單季FCF 63.71億元且投信與400張大戶高度鎖碼，防禦體質頂尖；惟三率持平、10月營收YoY僅5.32%成長較溫和，Trailing PE達24.64倍（PB 4.14倍、殖利率3.70%）評價偏貴，待估值回落再行評估。",
+          "close_at_pick": 103.0,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/4904/technical-chart",
             "war_room": "charts/4904_fund.html"
           }
         },
         {
+          "stock_id": "2885",
+          "stock_name": "元大金",
+          "sector": "綜合證券與金融控股",
+          "reason": "2026Q3 ROE達16.38%、TTM EPS 4.74元獲利能力優異，惟10月營收月減13.72%、YoY驟降至0.30%，Q4首月達成率僅24.7%顯現高基期鈍化，且PB 2.16倍、殖利率僅2.83%防禦力不足，後續觀察營收動能是否回溫。",
+          "close_at_pick": 63.7,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
+            "war_room": "charts/2885_fund.html"
+          }
+        },
+        {
+          "stock_id": "2305",
+          "stock_name": "全友",
+          "sector": "影像掃描器與光電產品",
+          "reason": "2026Q3營益率26.28%與正FCF展現本業轉機，惟高點急跌逾54%、10月營收月減11.58%動能轉弱，PE達32.82倍且無股利保護，加上外資短線賣超、融資微增且缺乏投信覆蓋，列觀察待籌碼沉澱與營收重返擴張。",
+          "close_at_pick": 33.8,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2305/technical-chart",
+            "war_room": "charts/2305_fund.html"
+          }
+        }
+      ],
+      "avoid": [
+        {
+          "stock_id": "1326",
+          "stock_name": "台化",
+          "sector": "石化塑膠-基礎化學品與塑膠原料",
+          "reason": "【Stage 0 硬性攔截】最近一季本業虧損（營益率 -1.01%）且合約負債 0.00 億 < 1 億，無訂單保護",
+          "close_at_pick": 64.3,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
+            "war_room": "charts/1326_fund.html"
+          }
+        },
+        {
           "stock_id": "3543",
           "stock_name": "州巧",
           "sector": "光電面板與金屬機構件",
-          "close": 43.9,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.51x)",
+          "reason": "【Stage 0 硬性攔截】最近一季本業虧損（營益率 -9.20%）且合約負債 0.06 億 < 1 億，無訂單保護",
+          "close_at_pick": 43.9,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3543/technical-chart",
             "war_room": "charts/3543_fund.html"
           }
         },
         {
-          "stock_id": "7799",
-          "stock_name": "禾榮科",
-          "sector": "高階醫療設備與癌症治療",
-          "close": 445.5,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.55x)",
+          "stock_id": "1301",
+          "stock_name": "台塑",
+          "sector": "石化基礎原料與塑膠製品",
+          "reason": "2026Q3毛利率-2.19%、營益率-9.50%本業結構性虧損惡化，獲利高度依賴業外灌水（佔稅前淨利179.38%），PE達23.35倍且殖利率僅0.81%，雖獲納入0050仍難掩本業體質崩壞，予以淘汰。",
+          "close_at_pick": 61.4,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/7799/technical-chart",
-            "war_room": "charts/7799_fund.html"
+            "wantgoo": "https://www.wantgoo.com/stock/1301/technical-chart",
+            "war_room": "charts/1301_fund.html"
+          }
+        },
+        {
+          "stock_id": "1709",
+          "stock_name": "和益",
+          "sector": "石化基礎原料與界面活性劑",
+          "reason": "雖單季獲利與營收高成長，但急跌38.7%過程中外資連續倒貨，散戶融資5日暴增2,099張、使用率13.68%且維持率驟降至145.2%逼近斷頭區，屬典型散戶接刀格局，且OCF/NI僅40.5%，同業首選體質籌碼更佳之台塑化。",
+          "close_at_pick": 40.65,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1709/technical-chart",
+            "war_room": "charts/1709_fund.html"
           }
         }
-      ]
+      ],
+      "pending_candidates": []
     }
   ]
 }
