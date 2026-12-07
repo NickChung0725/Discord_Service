@@ -1,6 +1,6 @@
 {
   "date": "2026-11-23",
-  "last_verified_date": "2026-12-04",
+  "last_verified_date": "2026-12-07",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -48,8 +48,8 @@
           "actual_verification": {
             "is_pending": false,
             "is_settled": true,
-            "trading_days_elapsed": 9,
-            "latest_close": 86.5,
+            "trading_days_elapsed": 10,
+            "latest_close": 77.9,
             "period_low": 66.3,
             "period_high": 87.5,
             "effective_entry_price": 75.78,
@@ -179,8 +179,8 @@
           "actual_verification": {
             "is_pending": false,
             "is_settled": true,
-            "trading_days_elapsed": 9,
-            "latest_close": 105.0,
+            "trading_days_elapsed": 10,
+            "latest_close": 98.1,
             "period_low": 78.5,
             "period_high": 111.5,
             "effective_entry_price": null,

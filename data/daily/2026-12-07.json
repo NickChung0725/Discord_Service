@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-07",
+  "last_verified_date": "2026-12-07",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,886.28（17MA 39,932.73／45MA 43,769.38／117MA 44,843.70／189MA 42,437.17）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,601.9 億（單日 -104.2 億 / 5日 -10.0 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38886.28,
+      "change_pct": -5.07,
+      "change_base_date": "2026-12-04",
+      "ma17": 39932.73,
+      "ma45": 43769.38,
+      "ma117": 44843.7,
+      "ma189": 42437.17,
+      "margin_date": "2026-12-07",
+      "margin_total_yi": 5601.89,
+      "margin_chg_1d_yi": -104.25,
+      "margin_chg_5d_yi": -10.01,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 21:30 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待 21:30 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待 21:30 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "3293",
+          "stock_name": "鈊象",
+          "sector": "數位遊戲研發與博弈授權",
+          "close": 802.0,
+          "signal": "剛金叉起漲",
+          "vol_status": "💧 量縮整理 (0.68x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
+            "war_room": "charts/3293_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
