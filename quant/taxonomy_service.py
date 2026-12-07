@@ -103,21 +103,70 @@ def _parse_float_clean(val: object) -> float:
 # --------------------------------------------------------------------------- #
 # Part 1: TWSE / TPEx 全市場當日收盤快照與雙軌流動性預篩器
 # --------------------------------------------------------------------------- #
-def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, float]]:
+DEFAULT_MIN_STOCK_PRICE_TWD = 30.0
+DEFAULT_LIQUIDITY_TIERS: tuple[dict[str, float | int | None], ...] = (
+    {
+        "max_price": 100.0,
+        "min_med_vol_20d_lots": 2000,
+        "min_med_turnover_20d_twd": 120_000_000.0,
+        "min_today_vol_lots": 1000,
+        "min_med_tx_20d": 500,
+    },
+    {
+        "max_price": 500.0,
+        "min_med_vol_20d_lots": 1200,
+        "min_med_turnover_20d_twd": 200_000_000.0,
+        "min_today_vol_lots": 700,
+        "min_med_tx_20d": 600,
+    },
+    {
+        "max_price": None,
+        "min_med_vol_20d_lots": 800,
+        "min_med_turnover_20d_twd": 500_000_000.0,
+        "min_today_vol_lots": 500,
+        "min_med_tx_20d": 800,
+    },
+)
+
+
+def _median_float(values: list[float]) -> float:
+    clean = sorted(float(v) for v in values if v is not None and v == v)
+    n = len(clean)
+    if n == 0:
+        return 0.0
+    mid = n // 2
+    if n % 2 == 1:
+        return clean[mid]
+    return (clean[mid - 1] + clean[mid]) / 2.0
+
+
+def resolve_liquidity_tier(
+    price: float,
+    tiers: list[Mapping[str, Any]] | tuple[Mapping[str, Any], ...] | None = None,
+) -> dict[str, float]:
+    """依股價回傳對應之分級 AND 流動性門檻（SASD v6.5.0）。"""
+    active = list(tiers) if tiers else list(DEFAULT_LIQUIDITY_TIERS)
+    chosen: Mapping[str, Any] = active[-1]
+    for tier in active:
+        max_p = tier.get("max_price")
+        if max_p is None or float(price) < float(max_p):
+            chosen = tier
+            break
+    return {
+        "min_med_vol_20d_lots": float(chosen.get("min_med_vol_20d_lots", 1000)),
+        "min_med_turnover_20d_twd": float(chosen.get("min_med_turnover_20d_twd", 120_000_000.0)),
+        "min_today_vol_lots": float(chosen.get("min_today_vol_lots", 500)),
+        "min_med_tx_20d": float(chosen.get("min_med_tx_20d", 500)),
+    }
+
+
+def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, Any]]:
     """從證交所與櫃買中心 OpenAPI 抓取當日全市場收盤快照（0 FinMind 額度，耗時約 2 秒）。
 
-    回傳格式:
-    {
-        "2330": {
-            "vol_lots": 35200.0,
-            "turnover_twd": 38000000000.0,
-            "close": 1080.0,
-            "market": "上市",
-        },
-        ...
-    }
+    SASD v6.5.0：同步保留完整 OHLCV、成交筆數 (`transactions`)、漲跌 (`spread`) 與 `stock_name`，
+    兼供流動性預篩與本地資料湖 (`quant/market_lake.py`) 共用，零額外網路請求。
     """
-    snapshot: dict[str, dict[str, float]] = {}
+    snapshot: dict[str, dict[str, Any]] = {}
     headers = {"User-Agent": "Mozilla/5.0 (compatible; DiscordStockAssistant/5.0)"}
 
     # 1. 上市 (TWSE) 全市場當日收盤表（多軌備援：MI_INDEX -> STOCK_DAY_ALL -> OpenAPI）
@@ -127,12 +176,25 @@ def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, flo
     }
     twse_loaded = False
 
+    def _signed_spread(dir_val: object, diff_val: object) -> float:
+        mag = _parse_float_clean(diff_val)
+        d_txt = str(dir_val or "")
+        if "-" in d_txt:
+            return -abs(mag)
+        return mag
+
     # 備援軌 A：TWSE 官網全市場盤後收盤總表 (MI_INDEX)
     try:
         url_mi = "https://www.twse.com.tw/rwd/zh/afterTrading/MI_INDEX?response=json&type=ALL"
         resp_mi = requests.get(url_mi, headers=headers_browser, timeout=timeout)
         if resp_mi.status_code == 200:
             data_json = resp_mi.json()
+            raw_dt = str(data_json.get("date") or "").strip()
+            iso_dt = (
+                f"{raw_dt[:4]}-{raw_dt[4:6]}-{raw_dt[6:8]}"
+                if len(raw_dt) == 8 and raw_dt.isdigit()
+                else ""
+            )
             tables = data_json.get("tables", [])
             target_table = next(
                 (t for t in tables if "每日收盤行情" in t.get("title", "")),
@@ -141,22 +203,46 @@ def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, flo
             if target_table:
                 fields = target_table.get("fields", [])
                 code_idx = fields.index("證券代號") if "證券代號" in fields else 0
+                name_idx = fields.index("證券名稱") if "證券名稱" in fields else 1
                 vol_idx = fields.index("成交股數") if "成交股數" in fields else 2
+                tx_idx = fields.index("成交筆數") if "成交筆數" in fields else 3
                 amt_idx = fields.index("成交金額") if "成交金額" in fields else 4
+                open_idx = fields.index("開盤價") if "開盤價" in fields else 5
+                high_idx = fields.index("最高價") if "最高價" in fields else 6
+                low_idx = fields.index("最低價") if "最低價" in fields else 7
                 close_idx = fields.index("收盤價") if "收盤價" in fields else 8
+                dir_idx = next((i for i, f in enumerate(fields) if "漲跌" in f and "價差" not in f), 9)
+                diff_idx = fields.index("漲跌價差") if "漲跌價差" in fields else 10
                 for row_data in target_table.get("data", []):
                     code = str(row_data[code_idx]).strip()
                     if not FOUR_DIGIT_RE.match(code):
                         continue
                     shares = _parse_int_clean(row_data[vol_idx])
+                    tx_cnt = _parse_int_clean(row_data[tx_idx]) if tx_idx < len(row_data) else 0
                     turnover = _parse_float_clean(row_data[amt_idx])
+                    open_p = _parse_float_clean(row_data[open_idx]) if open_idx < len(row_data) else 0.0
+                    high_p = _parse_float_clean(row_data[high_idx]) if high_idx < len(row_data) else 0.0
+                    low_p = _parse_float_clean(row_data[low_idx]) if low_idx < len(row_data) else 0.0
                     close_price = _parse_float_clean(row_data[close_idx])
+                    spread_v = (
+                        _signed_spread(row_data[dir_idx], row_data[diff_idx])
+                        if max(dir_idx, diff_idx) < len(row_data)
+                        else 0.0
+                    )
                     if turnover <= 0 and shares > 0 and close_price > 0:
                         turnover = shares * close_price
                     snapshot[code] = {
+                        "stock_name": str(row_data[name_idx]).strip() if name_idx < len(row_data) else "",
+                        "trade_date": iso_dt,
+                        "volume_shares": shares,
                         "vol_lots": round(shares / 1000.0, 2),
                         "turnover_twd": turnover,
+                        "transactions": tx_cnt,
+                        "open": open_p if open_p > 0 else close_price,
+                        "high": high_p if high_p > 0 else close_price,
+                        "low": low_p if low_p > 0 else close_price,
                         "close": close_price,
+                        "spread": round(spread_v, 4),
                         "market": "上市",
                     }
                 if len(snapshot) >= 800:
@@ -175,14 +261,27 @@ def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, flo
                     if not FOUR_DIGIT_RE.match(code):
                         continue
                     shares = _parse_int_clean(row.get("TradeVolume"))
+                    tx_cnt = _parse_int_clean(row.get("Transaction"))
                     turnover = _parse_float_clean(row.get("TradeValue"))
+                    open_p = _parse_float_clean(row.get("OpeningPrice"))
+                    high_p = _parse_float_clean(row.get("HighestPrice"))
+                    low_p = _parse_float_clean(row.get("LowestPrice"))
                     close_price = _parse_float_clean(row.get("ClosingPrice"))
+                    spread_v = _parse_float_clean(row.get("Change"))
                     if turnover <= 0 and shares > 0 and close_price > 0:
                         turnover = shares * close_price
                     snapshot[code] = {
+                        "stock_name": str(row.get("Name", "")).strip(),
+                        "trade_date": "",
+                        "volume_shares": shares,
                         "vol_lots": round(shares / 1000.0, 2),
                         "turnover_twd": turnover,
+                        "transactions": tx_cnt,
+                        "open": open_p if open_p > 0 else close_price,
+                        "high": high_p if high_p > 0 else close_price,
+                        "low": low_p if low_p > 0 else close_price,
                         "close": close_price,
+                        "spread": round(spread_v, 4),
                         "market": "上市",
                     }
                 if len(snapshot) >= 800:
@@ -201,14 +300,27 @@ def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, flo
                 if not FOUR_DIGIT_RE.match(code):
                     continue
                 shares = _parse_int_clean(row.get("TradeVolume"))
+                tx_cnt = _parse_int_clean(row.get("Transaction"))
                 turnover = _parse_float_clean(row.get("TradeValue"))
+                open_p = _parse_float_clean(row.get("OpeningPrice"))
+                high_p = _parse_float_clean(row.get("HighestPrice"))
+                low_p = _parse_float_clean(row.get("LowestPrice"))
                 close_price = _parse_float_clean(row.get("ClosingPrice"))
+                spread_v = _parse_float_clean(row.get("Change"))
                 if turnover <= 0 and shares > 0 and close_price > 0:
                     turnover = shares * close_price
                 snapshot[code] = {
+                    "stock_name": str(row.get("Name", "")).strip(),
+                    "trade_date": "",
+                    "volume_shares": shares,
                     "vol_lots": round(shares / 1000.0, 2),
                     "turnover_twd": turnover,
+                    "transactions": tx_cnt,
+                    "open": open_p if open_p > 0 else close_price,
+                    "high": high_p if high_p > 0 else close_price,
+                    "low": low_p if low_p > 0 else close_price,
                     "close": close_price,
+                    "spread": round(spread_v, 4),
                     "market": "上市",
                 }
                 twse_loaded = True
@@ -225,14 +337,31 @@ def fetch_twse_tpex_daily_snapshot(timeout: int = 15) -> dict[str, dict[str, flo
             if not FOUR_DIGIT_RE.match(code):
                 continue
             shares = _parse_int_clean(row.get("TradingShares"))
+            tx_cnt = _parse_int_clean(row.get("TransactionNumber"))
             turnover = _parse_float_clean(row.get("TransactionAmount"))
+            open_p = _parse_float_clean(row.get("Open"))
+            high_p = _parse_float_clean(row.get("High"))
+            low_p = _parse_float_clean(row.get("Low"))
             close_price = _parse_float_clean(row.get("Close"))
+            spread_v = _parse_float_clean(row.get("Change"))
+            raw_td = str(row.get("Date", "")).strip()
+            iso_td = ""
+            if len(raw_td) == 7 and raw_td.isdigit():
+                iso_td = f"{int(raw_td[:3]) + 1911:04d}-{raw_td[3:5]}-{raw_td[5:7]}"
             if turnover <= 0 and shares > 0 and close_price > 0:
                 turnover = shares * close_price
             snapshot[code] = {
+                "stock_name": str(row.get("CompanyName", "")).strip(),
+                "trade_date": iso_td,
+                "volume_shares": shares,
                 "vol_lots": round(shares / 1000.0, 2),
                 "turnover_twd": turnover,
+                "transactions": tx_cnt,
+                "open": open_p if open_p > 0 else close_price,
+                "high": high_p if high_p > 0 else close_price,
+                "low": low_p if low_p > 0 else close_price,
                 "close": close_price,
+                "spread": round(spread_v, 4),
                 "market": "上櫃",
             }
     except Exception as exc:  # noqa: BLE001
@@ -293,22 +422,44 @@ def update_registry_with_daily_snapshot(
         entry["industry_category"] = str(row.industry_category).strip()
 
         snap_item = snapshot.get(sid)
-        if snap_item is not None and snap_item.get("close", 0.0) > 0:
-            vol_lots = float(snap_item.get("vol_lots", 0.0))
-            turnover = float(snap_item.get("turnover_twd", 0.0))
+        if snap_item is not None and float(snap_item.get("close", 0.0) or 0.0) > 0:
+            vol_lots = float(snap_item.get("vol_lots", 0.0) or 0.0)
+            turnover = float(snap_item.get("turnover_twd", 0.0) or 0.0)
+            tx_cnt = float(snap_item.get("transactions", 0.0) or 0.0)
+            close_px = float(snap_item.get("close", 0.0) or 0.0)
             entry["status"] = "ACTIVE"
             entry["missing_count"] = 0
+            entry["latest_close"] = close_px
             entry["latest_vol_lots"] = vol_lots
             entry["latest_turnover_twd"] = turnover
+            entry["latest_tx"] = tx_cnt
             entry["last_seen"] = today_iso
             hist: list[float] = list(entry.get("vol_history_20d") or [])
+            t_hist: list[float] = list(entry.get("turnover_history_20d") or [])
+            tx_hist: list[float] = list(entry.get("tx_history_20d") or [])
             if is_new_day or not hist:
                 hist.append(vol_lots)
             else:
                 hist[-1] = vol_lots
+            if is_new_day or not t_hist:
+                t_hist.append(turnover)
+            else:
+                t_hist[-1] = turnover
+            if tx_cnt > 0:
+                if is_new_day or not tx_hist:
+                    tx_hist.append(tx_cnt)
+                else:
+                    tx_hist[-1] = tx_cnt
             hist = hist[-20:]
+            t_hist = t_hist[-20:]
+            tx_hist = tx_hist[-20:]
             entry["vol_history_20d"] = hist
+            entry["turnover_history_20d"] = t_hist
+            entry["tx_history_20d"] = tx_hist
             entry["vol_ma20_lots"] = round(sum(hist) / len(hist), 1) if hist else vol_lots
+            entry["vol_median_20d_lots"] = round(_median_float(hist), 1) if hist else vol_lots
+            entry["turnover_median_20d_twd"] = round(_median_float(t_hist), 0) if t_hist else turnover
+            entry["tx_median_20d"] = round(_median_float(tx_hist), 1) if tx_hist else tx_cnt
         else:
             if is_new_day and entry.get("status") != "DELISTED":
                 entry["missing_count"] = int(entry.get("missing_count", 0)) + 1
@@ -339,14 +490,16 @@ def load_registry_stock_map(
 
 def passes_dual_track_liquidity(
     stock_id: str,
-    snapshot: Mapping[str, Mapping[str, float]],
+    snapshot: Mapping[str, Mapping[str, Any]],
     registry_stocks: Mapping[str, Mapping[str, Any]],
     *,
     min_lots: int = 1000,
     min_turnover_twd: float = 100_000_000.0,
     mode: str = "today_or_ma20_or_turnover",
+    min_price_twd: float | None = None,
+    liquidity_tiers: list[Mapping[str, Any]] | tuple[Mapping[str, Any], ...] | None = None,
 ) -> bool:
-    """雙軌流動性守門員：排除已下市與低量殭屍股，同時保護中高價績優股與回踩量縮股。"""
+    """流動性守門員：排除已下市與低量殭屍股；SASD v6.5.0 新增 `tiered_and` 分級 AND 護欄（保護盤中零股滑價）。"""
     reg_info = registry_stocks.get(stock_id, {})
     if reg_info.get("status") == "DELISTED":
         return False
@@ -354,28 +507,81 @@ def passes_dual_track_liquidity(
     snap_valid = len(snapshot) >= 800
     snap_item = snapshot.get(stock_id)
 
+    today_close = 0.0
+    today_tx = 0.0
     if snap_valid:
-        if snap_item is None or snap_item.get("close", 0.0) <= 0:
+        if snap_item is None or float(snap_item.get("close", 0.0) or 0.0) <= 0:
             # 當日無收盤價（已下市或暫停交易）
             return False
-        today_vol = float(snap_item.get("vol_lots", 0.0))
-        today_turnover = float(snap_item.get("turnover_twd", 0.0))
+        today_close = float(snap_item.get("close", 0.0) or 0.0)
+        today_vol = float(snap_item.get("vol_lots", 0.0) or 0.0)
+        today_turnover = float(snap_item.get("turnover_twd", 0.0) or 0.0)
+        today_tx = float(snap_item.get("transactions", 0.0) or 0.0)
     else:
         # 當日官方快照連線失敗時，Fallback 使用本地 Registry 快取
         if reg_info.get("status") == "DORMANT":
             return False
         if not reg_info:
             return True
-        today_vol = float(reg_info.get("latest_vol_lots", 0.0))
-        today_turnover = float(reg_info.get("latest_turnover_twd", 0.0))
+        today_close = float(reg_info.get("latest_close", 0.0) or 0.0)
+        today_vol = float(reg_info.get("latest_vol_lots", 0.0) or 0.0)
+        today_turnover = float(reg_info.get("latest_turnover_twd", 0.0) or 0.0)
+        today_tx = float(reg_info.get("latest_tx", 0.0) or 0.0)
 
-    ma20_vol = float(reg_info.get("vol_ma20_lots", 0.0))
+    ma20_vol = float(reg_info.get("vol_ma20_lots", 0.0) or 0.0)
+
+    if mode == "tiered_and":
+        price_floor = DEFAULT_MIN_STOCK_PRICE_TWD if min_price_twd is None else float(min_price_twd)
+        if today_close > 0 and today_close < price_floor:
+            return False
+        ref_price = today_close if today_close > 0 else 100.0
+        tier = resolve_liquidity_tier(ref_price, liquidity_tiers)
+
+        if today_vol < tier["min_today_vol_lots"]:
+            return False
+
+        # 20 日量中位數（優先取 vol_median_20d_lots 或 vol_history_20d；冷啟動不足 5 日時退回當日量）
+        v_hist = list(reg_info.get("vol_history_20d") or [])
+        med_vol = reg_info.get("vol_median_20d_lots")
+        if med_vol is None and len(v_hist) >= 5:
+            med_vol = _median_float(v_hist)
+        if med_vol is not None and len(v_hist) >= 5:
+            if float(med_vol) < tier["min_med_vol_20d_lots"]:
+                return False
+        elif today_vol < tier["min_med_vol_20d_lots"] * 0.75:
+            return False
+
+        # 20 日成交金額中位數（冷啟動不足 5 日時退回當日成交額）
+        t_hist = list(reg_info.get("turnover_history_20d") or [])
+        med_turn = reg_info.get("turnover_median_20d_twd")
+        if med_turn is None and len(t_hist) >= 5:
+            med_turn = _median_float(t_hist)
+        if med_turn is not None and len(t_hist) >= 5:
+            if float(med_turn) < tier["min_med_turnover_20d_twd"]:
+                return False
+        elif today_turnover < tier["min_med_turnover_20d_twd"] * 0.75:
+            return False
+
+        # 20 日成交筆數中位數（僅於快照／快取有提供筆數時檢核，避免舊測試缺欄位誤殺）
+        tx_hist = list(reg_info.get("tx_history_20d") or [])
+        med_tx = reg_info.get("tx_median_20d")
+        if med_tx is None and len(tx_hist) >= 5:
+            med_tx = _median_float(tx_hist)
+        if med_tx is not None and float(med_tx) > 0 and len(tx_hist) >= 5:
+            if float(med_tx) < tier["min_med_tx_20d"]:
+                return False
+        elif today_tx > 0 and today_tx < tier["min_med_tx_20d"] * 0.6:
+            return False
+        return True
+
+    if min_price_twd is not None and today_close > 0 and today_close < float(min_price_twd):
+        return False
 
     if mode == "today":
         return today_vol >= min_lots
     if mode == "today_or_ma20":
         return today_vol >= min_lots or ma20_vol >= min_lots
-    # 預設 "today_or_ma20_or_turnover"
+    # 預設 "today_or_ma20_or_turnover"（向下相容舊呼叫端）
     return (
         today_vol >= min_lots
         or ma20_vol >= min_lots

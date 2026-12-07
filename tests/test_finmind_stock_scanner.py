@@ -285,11 +285,11 @@ class FinMindStockScannerTests(unittest.TestCase):
         self.assertIn("ma17_trend", signal)
 
     def test_classifies_ma45_above_ma17(self) -> None:
-        # Construct series where MA3 >= MA45 >= MA17 (-1.5% <= gap < 0%) and MA45 > MA117 > MA189
+        # Construct series where close >= MA3 >= MA45 > MA17 (-1.5% <= gap < 0%), MA17 rising & converging toward MA45
         prices = pd.DataFrame(
             {
                 "date": pd.date_range("2025-01-01", periods=220, freq="B"),
-                "close": [90.0] * 100 + [100.0] * 75 + [105.0] * 28 + [103.0] * 14 + [106.0] * 3,
+                "close": [90.0] * 100 + [100.0] * 60 + [106.0] * 42 + [103.0] * 14 + [106.5, 107.0, 107.5, 108.0],
             }
         )
 
@@ -298,12 +298,54 @@ class FinMindStockScannerTests(unittest.TestCase):
         self.assertIsNotNone(signal)
         assert signal is not None
         self.assertEqual(signal["signal"], "即將金叉")
+        self.assertGreaterEqual(signal["close"], signal["MA45"])
         self.assertGreaterEqual(signal["MA3"], signal["MA45"])
         self.assertGreaterEqual(signal["MA45"], signal["MA17"])
         self.assertGreater(signal["MA45"], signal["MA117"])
         self.assertGreater(signal["MA117"], signal["MA189"])
         self.assertGreaterEqual(signal["gap_percent"], -1.5)
         self.assertLess(signal["gap_percent"], 0.0)
+
+    def test_v65_rejects_limit_down_crash_death_cross_and_cap_reduction_gap(self) -> None:
+        # 1. 連兩日跌停破線（3374 精材情境）：MA3 仍滯後 >= MA45，但 close 已跌破 MA17/MA45 -> 必須拒絕
+        crash_closes = [90.0] * 100 + [100.0] * 75 + [100.0] * 28 + [103.0] * 14 + [112.0, 109.0, 99.0]
+        self.assertIsNone(
+            classify_latest_signal(
+                add_moving_averages(
+                    pd.DataFrame({"date": pd.date_range("2025-01-01", periods=len(crash_closes), freq="B"), "close": crash_closes})
+                )
+            )
+        )
+
+        # 2. 剛死叉下彎（1709 和益情境）：MA17 剛由上往下穿破 MA45 且斜率向下 -> 不可誤標「即將金叉」
+        dc_closes = [80.0] * 100 + [95.0] * 70 + [110.0] * 33 + [102.0] * 15 + [106.0, 106.5]
+        dc_df = add_moving_averages(
+            pd.DataFrame({"date": pd.date_range("2025-01-01", periods=len(dc_closes), freq="B"), "close": dc_closes})
+        )
+        self.assertIsNone(classify_latest_signal(dc_df))
+
+        # 3. 疑似減資未前複權跳空（3714 富采情境）：open 較前收跳空 +78% -> 必須拒絕
+        gap_closes = [56.0] * 218 + [87.4, 88.0]
+        gap_opens = [56.0] * 218 + [101.0, 87.5]
+        gap_df = add_moving_averages(
+            pd.DataFrame(
+                {
+                    "date": pd.date_range("2025-01-01", periods=220, freq="B"),
+                    "open": gap_opens,
+                    "close": gap_closes,
+                }
+            )
+        )
+        self.assertIsNone(classify_latest_signal(gap_df))
+
+        # 4. 低價股 (< 30 元) -> 必須拒絕
+        low_px = pd.DataFrame(
+            {
+                "date": pd.date_range("2025-01-01", periods=220, freq="B"),
+                "close": [15.0] * 190 + [15.1] * 30,
+            }
+        )
+        self.assertIsNone(classify_latest_signal(add_moving_averages(low_px)))
 
     def test_rejects_signal_when_gap_is_below_negative_1_point_5(self) -> None:
         # MA45 >= MA17, but gap is below -1.5% (e.g. -5.8%), not yet close enough to golden cross
@@ -817,17 +859,20 @@ class ReboundAndMarketRegimeTests(unittest.TestCase):
         *,
         latest_close: float = 113.0,
         latest_max: float = 114.0,
-        latest_min: float = 110.0,
+        latest_min: float = 111.5,
     ) -> pd.DataFrame:
-        # 80 days @ 85, 85 days @ 100, 35 days @ 105, 19 days @ 126, 1 day @ latest_close (113)
-        # Last 20 days = 19*126 + 113 -> Last 17 days = 16*126 + 113 -> MA17 = 125.24
-        # Last 45 days = 25*105 + 19*126 + 113 = 5132 -> MA45 = 114.04 (close 113 is -0.91% from MA45!)
-        # MA117 ~ 105.5, MA189 ~ 99.0 -> MA45 >= MA117 > MA189
-        # 60d high = 127.0, drop = 14.0 >= 10, drop_pct = 11.02% >= 10%
-        # potential_return_pct = (125.24 - 113) / 113 = +10.83% >= 5%
-        closes = [85.0] * 80 + [100.0] * 85 + [105.0] * 35 + [126.0] * 19 + [latest_close]
+        # 溫和階梯回檔至 45MA (~114.2) 附近止穩量縮（非單日跌停接刀），符合 SASD v6.5.0 寧缺勿濫條件：
+        # high_60d = 130.0, drop = 17.0 (13.1% >= 10%, >= 3.5 ATR), room to MA17 >= 5%, R:R >= 1.2
+        closes = (
+            [85.0] * 80
+            + [100.0] * 85
+            + [105.0] * 35
+            + [129.0] * 14
+            + [125.0, 120.0, 115.0, 112.5, 113.0, latest_close]
+        )
         maxs = [c + 1.0 for c in closes[:-1]] + [latest_max]
         mins = [c - 1.0 for c in closes[:-1]] + [latest_min]
+        vols = [2_500_000] * (len(closes) - 5) + [1_400_000] * 5  # 回檔量縮
         df = pd.DataFrame(
             {
                 "stock_id": ["2357"] * len(closes),
@@ -838,7 +883,7 @@ class ReboundAndMarketRegimeTests(unittest.TestCase):
                 "close": closes,
                 "max": maxs,
                 "min": mins,
-                "Trading_Volume": [2_000_000] * len(closes),
+                "Trading_Volume": vols,
             }
         )
         return add_moving_averages(df)

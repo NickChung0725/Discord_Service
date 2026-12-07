@@ -342,7 +342,7 @@ class Stage0AndStage2GuardTests(unittest.TestCase):
         kept, avoid = hard_prefilter(frame, metrics)
         self.assertEqual(list(kept["stock_id"]), ["3333", "4444", "5555"])
         self.assertEqual([a["stock_id"] for a in avoid], ["1111", "2222"])
-        self.assertIn("< 300 張", avoid[0]["reason"])
+        self.assertIn("< 500 張", avoid[0]["reason"])
         self.assertIn("營益率", avoid[1]["reason"])
 
     def test_merge_pre_filtered_avoid_appends_without_duplicates(self) -> None:

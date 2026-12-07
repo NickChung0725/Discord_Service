@@ -263,7 +263,7 @@ def enrich_with_taxonomy(
 
 
 def prefilter_candidates(frame: pd.DataFrame, max_candidates: int) -> tuple[pd.DataFrame, int]:
-    """Cap candidates: fresh/breakout first, then rising 17MA, then smallest 17/45 gap."""
+    """Cap candidates: fresh/breakout first, then rising 17MA, stronger RS, lower bias17, smallest gap."""
     if len(frame) <= max_candidates:
         return frame.reset_index(drop=True), 0
 
@@ -281,10 +281,33 @@ def prefilter_candidates(frame: pd.DataFrame, max_candidates: int) -> tuple[pd.D
         for row in ranked.itertuples(index=False)
     ]
     ranked["_trend"] = ranked["ma17_trend"].map(trend_rank)
+    rs_col = ranked["rs_20d_pct"] if "rs_20d_pct" in ranked.columns else pd.Series([0.0] * len(ranked))
+    bias_col = ranked["bias17_pct"] if "bias17_pct" in ranked.columns else pd.Series([0.0] * len(ranked))
+    ranked["_neg_rs"] = -pd.to_numeric(rs_col, errors="coerce").fillna(0.0)
+    ranked["_bias"] = pd.to_numeric(bias_col, errors="coerce").abs().fillna(99.0)
     ranked["_gap"] = pd.to_numeric(ranked["gap_percent"], errors="coerce").abs().fillna(999.0)
-    ranked = ranked.sort_values(["_priority", "_trend", "_gap", "stock_id"], kind="stable")
-    selected = ranked.head(max_candidates).drop(columns=["_priority", "_trend", "_gap"])
+    ranked = ranked.sort_values(
+        ["_priority", "_trend", "_neg_rs", "_bias", "_gap", "stock_id"],
+        kind="stable",
+    )
+    selected = ranked.head(max_candidates).drop(
+        columns=["_priority", "_trend", "_neg_rs", "_bias", "_gap"]
+    )
     return selected.reset_index(drop=True), len(frame) - len(selected)
+
+
+def _load_lake_chip_and_rev_fallback(stock_id: str) -> tuple[dict[str, float | None], float | None]:
+    """SASD v6.5.0：若 Sheets 快取尚無資料，嘗試自本地 market_lake.sqlite3 補讀法人/資券/月營收。"""
+    db_path = Path("data") / "market_lake.sqlite3"
+    if not db_path.is_file():
+        return {}, None
+    try:
+        from market_lake import MarketLakeStore
+
+        store = MarketLakeStore(db_path)
+        return store.get_latest_chip_and_rev_summary(stock_id)
+    except Exception:  # noqa: BLE001
+        return {}, None
 
 
 def _score_rebound_candidate(
@@ -293,28 +316,46 @@ def _score_rebound_candidate(
     cache: object | None = None,
     analyzer: object | None = None,
 ) -> float:
-    """SASD v6.0 反彈菁英 100 分制預篩計分：技術共振 (25) + 籌碼底氣 (40) + 基本面硬實力 (35)。"""
+    """SASD v6.5.0 反彈菁英 100 分制預篩計分：技術共振 (25) + 籌碼底氣 (40) + 基本面硬實力 (35)。
+
+    修正：
+    - R1 (當下觸線止穩) 優先於 R2 (預掛右腳)：6 分 vs 3 分；改以距現價空間與確定性 R:R 加權。
+    - 修復冷啟動偏差：首次入榜且快取無舊資料者，先查本地 market_lake，仍缺資料時給中性基準分
+      （籌碼 16/40、基本面 14/35），避免無條件輸給舊熟面孔 75 分。
+    """
     sid = str(row.get("stock_id", "")).strip()
     tech_score = 0.0
     k9 = _parse_optional_num(row.get("K9"))
     d9 = _parse_optional_num(row.get("D9"))
     osc = _parse_optional_num(row.get("MACD_OSC"))
     subtype = str(row.get("rebound_subtype") or "")
-    pot_ret = _parse_optional_num(row.get("potential_return_pct")) or 0.0
+    room_close = _parse_optional_num(row.get("room_from_close_pct"))
+    pot_ret = room_close if room_close is not None else (_parse_optional_num(row.get("potential_return_pct")) or 0.0)
+    rr_ratio = _parse_optional_num(row.get("deterministic_rr_ratio"))
+
     if k9 is not None and d9 is not None and k9 > d9 and k9 < 75.0:
-        tech_score += 10.0
+        tech_score += 8.0
     elif k9 is not None and d9 is not None and k9 >= d9:
-        tech_score += 5.0
+        tech_score += 4.0
     if osc is not None and osc >= -0.5:
-        tech_score += 5.0
-    if subtype == "W_BOTTOM_PULLBACK_SETUP":
-        tech_score += 5.0
-    elif subtype == "REBOUND_TOUCH_HOLD":
+        tech_score += 4.0
+    if subtype == "REBOUND_TOUCH_HOLD":
+        tech_score += 6.0
+    elif subtype == "W_BOTTOM_PULLBACK_SETUP":
         tech_score += 3.0
-    tech_score += min(5.0, max(0.0, pot_ret / 3.0))
+    if rr_ratio is not None:
+        if rr_ratio >= 2.0:
+            tech_score += 4.0
+        elif rr_ratio >= 1.5:
+            tech_score += 2.5
+        elif rr_ratio >= 1.2:
+            tech_score += 1.0
+    tech_score += min(3.0, max(0.0, pot_ret / 4.0))
 
     chip_score = 0.0
     fund_score = 0.0
+    has_chip_data = False
+    has_fund_data = False
     vol_lots = _parse_optional_num(row.get("vol_lots"))
     hard_metrics: dict[str, object] = {"vol_lots": vol_lots}
 
@@ -322,6 +363,7 @@ def _score_rebound_candidate(
         try:
             chip_df = cache._read_stock_rows(cache._get_worksheet("07_Chip_Summary"), sid)  # noqa: SLF001
             if chip_df is not None and not chip_df.empty:
+                has_chip_data = True
                 if "raw_date" in chip_df.columns:
                     chip_df = chip_df.sort_values("raw_date")
                 c_row = chip_df.iloc[-1].to_dict()
@@ -365,6 +407,8 @@ def _score_rebound_candidate(
 
             wide_df = cache._read_stock_rows(cache._get_worksheet("05_AI_Metrics_Wide"), sid)  # noqa: SLF001
             rev_df = cache._read_stock_rows(cache._get_worksheet("01_Monthly_Revenue"), sid)  # noqa: SLF001
+            if (wide_df is not None and not wide_df.empty) or (rev_df is not None and not rev_df.empty):
+                has_fund_data = True
             if wide_df is not None and not wide_df.empty and "raw_date" in wide_df.columns:
                 wide_df = wide_df.sort_values("raw_date")
             if rev_df is not None and not rev_df.empty:
@@ -416,6 +460,40 @@ def _score_rebound_candidate(
                 fund_score += 6.0
         except Exception:  # noqa: BLE001
             pass
+
+        # 若 Sheets 尚無資料，改查本地 market_lake；仍缺者給予中性基準分消除冷啟動偏差
+        if not has_chip_data or not has_fund_data:
+            lake_chip, lake_rev_yoy = _load_lake_chip_and_rev_fallback(sid)
+            if not has_chip_data:
+                if lake_chip:
+                    has_chip_data = True
+                    t5 = lake_chip.get("trust_net_buy_5d_lots") or 0.0
+                    i5 = lake_chip.get("three_inst_net_5d_lots") or 0.0
+                    td1000 = lake_chip.get("tdcc_1000_lots_pct")
+                    m_u = lake_chip.get("margin_utilization_pct")
+                    if t5 >= 1000:
+                        chip_score += 18.0
+                    elif t5 >= 500:
+                        chip_score += 12.0
+                    elif t5 > 0:
+                        chip_score += 6.0
+                    if td1000 is not None and td1000 >= 70.0:
+                        chip_score += 12.0
+                    elif td1000 is not None and td1000 >= 50.0:
+                        chip_score += 6.0
+                    if m_u is not None and m_u < 6.0:
+                        chip_score += 10.0
+                    elif m_u is not None and m_u < 15.0:
+                        chip_score += 5.0
+                    elif i5 > 0:
+                        chip_score += 4.0
+                else:
+                    chip_score = 16.0  # 中性基準分 (40% of 40)
+            if not has_fund_data:
+                if lake_rev_yoy is not None:
+                    fund_score = 10.0 + (12.0 if lake_rev_yoy >= 30 else (8.0 if lake_rev_yoy >= 15 else (4.0 if lake_rev_yoy > 0 else 0.0)))
+                else:
+                    fund_score = 14.0  # 中性基準分 (40% of 35)
 
     penalty = -50.0 if build_hard_warnings(hard_metrics) else 0.0
     return round(tech_score + chip_score + fund_score + penalty, 2)
@@ -4282,7 +4360,7 @@ async def run_rebound_pipeline(
         return 0
 
     prices = pd.read_csv(prices_path, dtype={"stock_id": str})
-    rebound_df, rebound_failures_df = scan_rebound_from_prices(prices)
+    rebound_df, rebound_failures_df = scan_rebound_from_prices(prices, config=config)
     total_rebounds = len(rebound_df)
     scan_fail_count = len(rebound_failures_df)
 

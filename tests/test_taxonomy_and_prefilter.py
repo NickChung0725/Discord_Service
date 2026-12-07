@@ -113,6 +113,40 @@ class TaxonomyAndPrefilterTests(unittest.TestCase):
         # 當日無收盤報價（不在快照）→ 排除
         self.assertFalse(passes_dual_track_liquidity("7777", snapshot, registry))
 
+    def test_tiered_and_liquidity_blocks_low_lot_high_price_and_penny_stocks(self) -> None:
+        snapshot = {
+            f"{1000 + i}": {"vol_lots": 1.0, "turnover_twd": 1.0, "close": 10.0, "transactions": 1}
+            for i in range(900)
+        }
+        # 高價冷門（700 元但日量中位數 200 張，盤中零股滑價大）-> 拒絕
+        snapshot["6640"] = {"vol_lots": 200.0, "turnover_twd": 1.4e8, "close": 700.0, "transactions": 250}
+        # 高價龍頭（800 元、日量 1500 張、額 12 億、筆數 3000）-> 通過
+        snapshot["3293"] = {"vol_lots": 1500.0, "turnover_twd": 1.2e9, "close": 800.0, "transactions": 3000}
+        # 低價股（15 元 < 30 元門檻）-> 拒絕
+        snapshot["2323"] = {"vol_lots": 20000.0, "turnover_twd": 3.0e8, "close": 15.0, "transactions": 5000}
+        registry = {
+            "6640": {"vol_history_20d": [200.0] * 20, "turnover_history_20d": [1.4e8] * 20, "tx_history_20d": [250.0] * 20},
+            "3293": {"vol_history_20d": [1300.0] * 20, "turnover_history_20d": [1.0e9] * 20, "tx_history_20d": [2500.0] * 20},
+            "2323": {"vol_history_20d": [15000.0] * 20, "turnover_history_20d": [2.2e8] * 20, "tx_history_20d": [4000.0] * 20},
+        }
+        self.assertFalse(passes_dual_track_liquidity("6640", snapshot, registry, mode="tiered_and"))
+        self.assertTrue(passes_dual_track_liquidity("3293", snapshot, registry, mode="tiered_and"))
+        self.assertFalse(passes_dual_track_liquidity("2323", snapshot, registry, mode="tiered_and"))
+
+    def test_update_registry_rolls_turnover_and_tx_medians(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            reg_path = Path(td) / "reg.json"
+            info = pd.DataFrame([{"stock_id": "2330", "stock_name": "台積電", "industry_category": "半導體業"}])
+            snap = {f"{1000 + i}": {"vol_lots": 10.0, "turnover_twd": 1e5, "close": 10.0, "transactions": 5} for i in range(850)}
+            for day_i, (v, t, tx) in enumerate([(100.0, 1e7, 50), (120.0, 1.2e7, 60), (9000.0, 9e8, 4000)]):
+                snap["2330"] = {"vol_lots": v, "turnover_twd": t, "close": 100.0, "transactions": tx}
+                reg = update_registry_with_daily_snapshot(reg_path, info, snap, date(2026, 12, 1) + timedelta(days=day_i))
+            entry = reg["stocks"]["2330"]
+            # 單日爆量 9000 張不應拉高 20 日中位數（中位數維持 120）
+            self.assertEqual(entry["vol_median_20d_lots"], 120.0)
+            self.assertEqual(entry["turnover_median_20d_twd"], 1.2e7)
+            self.assertEqual(entry["tx_median_20d"], 60.0)
+
     def test_delisted_auto_detection_after_missing_threshold(self) -> None:
         info = pd.DataFrame(
             [

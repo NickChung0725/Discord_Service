@@ -1,0 +1,10 @@
+[Unit]
+Description=Run weekly Market Lake maintenance every Saturday 10:00 Asia/Taipei
+
+[Timer]
+OnCalendar=Sat *-*-* 10:00:00 Asia/Taipei
+Persistent=true
+Unit=market-lake-weekly.service
+
+[Install]
+WantedBy=timers.target

@@ -10,9 +10,10 @@
 | :--- | :--- | :--- | :--- |
 | **週一至週五 08:15** | **台新盤前隔夜美股與嚴選持股兩階段開盤戰略簡報** | `systemd` (`taishin-morning-brief.timer`) | **SASD v6.3.3 兩階段法人級開盤戰略簡報中心 (`morning-brief`)**：<br>1. **隔夜美股十大指標與共用新聞情報 (`taishin/macro_context.py` + `services/news_intel_service.py`)**：抓取費半 (`^SOX`)、那指 (`^IXIC`)、標普 (`^GSPC`)、台積電 ADR (`TSM`)、輝達 (`NVDA`)、台灣 ETF (`EWT`)、`^VIX` 恐慌指數、美債 10 年殖利率 (`^TNX`)、美元指數 (`DX-Y.NYB`) 與美元台幣 (`TWD=X`) 最新漲跌與近 3~5 日連續軌跡，結合共用新聞情報服務（免費輕量 AI 跨區事實摘要＋持股 FactSet／法說財測／事件日曆／量價反應）<br>2. **兩階段戰略管線（Stage 1 旗艦長文 ➔ Stage 2 `AI_MODEL_MID` 結構化萃取）**：讀取 `05_Position_Thesis_Memory` 鎖定錨點、三階藍圖、`wave_buy_log`、`wave_realized_log` / `wave_net_breakeven_price`（高出低進淨成本安全墊）、今日合法 Tick 漲跌停與排序價位階梯、近 5 日大盤融資與個股價量籌碼支撐包；由 **Stage 1 (`AI_MODEL_HIGH`)** 撰寫無格式枷鎖之完整 Markdown《盤前實戰戰略書》（含文末決策錨點總表，落盤本機 `.md` 並加密發布至 `MY_STOCK private/` 閱讀窗），再由 **Stage 2 (`AI_MODEL_MID` + 原生 `response_schema`)** 萃取結構化 JSON（多情境 `intraday_playbook`、換股 PK `capital_efficiency_verdict` 與不截斷之 `next_day_memory_digest` 寫入 `recent_battle_log`），最後推播精簡作戰卡片＋`private/` 連結至 Discord（無嚴選記憶持股時維持 0-Token 快報模式）。 |
 | **週一至週五 13:15** | **0050 每週不定期定額智慧尋底評估** | `systemd` (`taishin-dca-0050.timer`) | **SASD v5.1.0 0050 智慧尋底引擎**：<br>1. 檢查本週 (`YYYY-Www`) 是否已買入 `0050`<br>2. **週一至週四**：若出現「跌破 17MA 負乖離 <= -1.5%」、「回踩 45MA 季線」、「RSI(14) <= 40 或 KD_K <= 30」、「近 10 日高點回落 >= 2.5%」任一低點訊號，立即觸發買進訊號<br>3. **週五 13:15**：若週一至週四皆未觸發，強制執行本週保底定投（依 `dip_score` 0~100 動態調整 `0.6x ~ 1.5x` 股數）<br>4. 預設 `TAISHIN_ENABLE_TRADING=false` 僅寫入 `04_DCA_0050_Tracker` 並推播 Discord 買入建議；開啟 `TAISHIN_ENABLE_TRADING=true` 且帶入 `--confirm-live-order` 時才呼叫 `sdk.stock.place_order` 下盤中零股 (`MarketType.IntradayOdd`)。 |
-| **週一至週五 19:00** | **第一階段：台股五線均線＋微結構流動性護欄＋雙核心大盤路由＋盤後審計回填** | `systemd` (`finmind-scan.timer`) | **全市場動態掃描與微結構審計回填（SASD v5.7.0）**：`industries=["ALL"]`，先以 TWSE/TPEx 盤後快照做 Stage 1「雙軌量能守門員」，對通過者呼叫 FinMind 日線並強制通過 **20 日成交金額中位數 ≥ 5,000 萬護欄**（`passes_liquidity_median_guard`，防單日爆量殭屍股）與**除權息跳空前複權回溯補償**（`compensate_ex_dividend_gaps`，消除假死叉與假套牢區）。篩選符合 `MA3 >= 各線`、`MA45 > MA117 > MA189` 且處於 `17/45MA 即將金叉 (-1.5%~0%)` 或 `剛金叉起漲 (0%~+2.5%)` 之強勢股，並同步啟動**加權（TAIEX）＋櫃買（OTC）＋外資台指期雙核心紅綠燈路由器（`RegimeRouter`）**：<br>1. 產出本地 CSV：`daily/{date}_prices.csv`、`daily/{date}_alignment_signals.csv`、`daily/{date}_failures.csv` 與含 `regime_quota` 之 `daily/{date}_market_regime.json`<br>2. 同步至 Google Sheets `MA_Signal_Tracker`（設定鍵：`sync_alignment_to_gsheet`）<br>3. **無未來函數事後審計回填（`run_signal_audit_backfill`）**：自動以最新日線回填 `data/signal_audit.db`（`Open_{T+1} + 0.5%` 摩擦成本、停損優先悲觀認定、`REJECT_TRAP` 錯殺率）並同步至 Google Sheets 輔助表 `Signal_Audit_Log`<br>4. 先行發布戰情總部網頁（`publish_portal_data`，同步今日大盤與 19:00 均線初選並刷新近 10 日對答案），再推播單則精簡通知卡片至 `ALIGNMENT_SIGNALS_CHANNEL_ID`（由 `discord_compact_mode` 控管）。 |
+| **週一至週五 19:00** | **第一階段：台股五線均線＋分級流動性護欄＋本地資料湖秒級掃描＋早期潛伏雷達＋盤後審計回填** | `systemd` (`finmind-scan.timer`) | **全市場動態掃描與微結構審計回填（SASD v6.5.0）**：<br>1. **本地資料湖快路徑（`quant/market_lake.py`）**：當 `enable_market_lake=true` 時先以免費 TWSE/TPEx 官方 OpenAPI 同步當日全市場 OHLCV/筆數、T86 三大法人、個股資券、PE/PB/殖利率、除權息/減資與注意處置公告；若 `data/market_lake.sqlite3` 累積達 `>= 200` 個完整交易日，直接 ~10 秒完成 2,000+ 檔前複權本地掃描（**0 FinMind 額度**），未達門檻則自動退回既有 FinMind 路徑。<br>2. **分級 `AND` 零股流動性護欄（`tiered_and`）與寧缺勿濫公式**：統一最低股價 `>= 30 元`，依 `30~100 / 100~500 / >=500 元` 分級強制檢核 20 日量中位數（2,000 / 1,200 / 800 張）、20 日額中位數（1.2 / 2.0 / 5.0 億）、當日量與成交筆數中位數；強制 `close >= max(MA17, MA45)`、`MA3 >= 各線`、`MA45 > MA117 > MA189`、對稱 `17/45MA` 斜率收斂（防剛死叉誤判）、`bias17 <= +8%`、單日跌幅 `>= -3%`、收盤強度 `>= 0.45`、20 日相對大盤 `RS >= -2%` 與未複權異常跳空防呆（`>11%`，攔截減資/分割假訊號）。<br>3. **產出本地 CSV 與 Shadow 早期雷達**：產出 `daily/{date}_prices.csv`、`daily/{date}_alignment_signals.csv`、`daily/{date}_failures.csv`、`daily/{date}_market_regime.json`，並以 0 AI Token 執行三軌「起漲前」潛伏雷達（`quant/early_radar.py`：`FUND_CHIP_ACCUM` / `VCP_COIL` / `STAGE1_TURNAROUND`）寫入 `daily/{date}_early_radar_signals.csv`。<br>4. 同步 `MA_Signal_Tracker`、回填 `data/signal_audit.db` / `Signal_Audit_Log`、先發布戰情總部網頁（`publish_portal_data`），再推播精簡卡片至 `ALIGNMENT_SIGNALS_CHANNEL_ID`。 |
 | **週一至週五 21:30** | **第二階段：右側強勢股基本面特徵＋微結構紅藍軍審計＋AI 嚴選進場** | `systemd` (`finmind-ai-pick.timer`) | 讀取 19:00 產出之 `alignment_signals` 清單：<br>1. **事件驅動財報快取同步（Phase 2）**：每月 5 日起營收開獎窗口對落後標的自動觸發 Event-Driven Cache Bypass（含 6h 冷卻），補齊月營收、三大財報、衍生財務比率、股利與法人融資籌碼<br>2. **Stage 1 單股 Step 1~7 審計（`AI_MODEL_MID`）**：Stage 0 硬性攔截日量 < 300 張、本業虧損無合約負債與籌碼斷頭硬傷股；注入三層防呆流通股數、春節豁免營收動能、本業前瞻 EPS 與同業中位數 PE 對齊、三率語意標籤<br>3. **Pass 1 紅藍軍審計與微結構硬攔截（Phase 1~3，`ai_picker_red_blue_audit`）**：Python 先行執行除權息前複權補償、ATR14／60 日量 POC／追價上限／硬停損／TP1／風報比確定性計算、處置股過熱預警、三層籌碼微結構（停資券窗口＋週集保大戶底氣＋日融資 K 線實體效率）、同細分產業資金共振度（`SectorBreadth`）、台新庫存曝險相關係數檢核與近 5 交易日新聞量價反應對齊；透過 Vertex AI Structured Output（`response_schema=BatchAuditResponse`，先找空頭破綻最後才評級）並行審計，再由 Python 執行風報比 `< 1.8`、處置禁追高、雙核心大盤配額（紅燈禁右側突破、黃燈限 PR85+、族群廣度與相對 PE 上限）硬攔截，並將 `S_TIER` / `A_TIER` / `REJECT_TRAP` 全數寫入 `data/signal_audit.db`（支援 Zero-Pick Veto 空手觀望）<br>4. **Stage 2 跨股總決策與大盤配額調控（`AI_MODEL_HIGH`）**：套用 `enforce_regime_quotas()` 嚴格控管右側突破與 Style B 低接檔數上限，且 `target_price_1` / `stop_loss_price` 強制鎖定 Python 確定性點位<br>5. **戰情室發布、Google Sheets 同步、戰情總部更新與精簡通知**：發布 GitHub Pages 個股戰情室與戰情總部網頁（`publish_portal_data`），寫入 `AI_Daily_Picks`（含 9 個確定性審計欄位）並同步 `Signal_Audit_Log`，最後推播單則精簡作戰摘要卡片至 `STOCK_CHANNEL_ID`（每逢**週五盤後自動附加「Weekly Quantitative Audit Summary」**；完整長文留存本機 `.md` 與戰情總部網頁）。 |
-| **週一至週五 22:00** | **第三階段：左側「型態 A 高點回跌回踩長均線反彈」掃描與彈性 AI 診斷** | `systemd` (`finmind-rebound-ai.timer`) | 從當日產出之 `daily/{date}_prices.csv` 讀取近 60 個交易日數據，捕捉績優股急跌回踩長均線之均值回歸契機：<br>1. **型態 A 五大濾網**：`MA45 >= MA117 > MA189`、近 60 日高點回跌達位階門檻（30~150跌>=10元、150~500跌>=30元、500~1000跌>=100元、>=1000跌>=300元）且跌幅 `>= 10%`、收盤回踩 `45MA` 或 `117MA`（`-1.5% ~ +2.5%`）、反彈至 `17MA` 空間 `>= 5%`、K 線收盤強度 `(Close-Min)/(Max-Min) >= 0.55`<br>2. 產出本地 `daily/{date}_rebound_signals.csv` 與 `daily/{date}_rebound_failures.csv`<br>3. 寫入獨立 Google Sheets 工作表 `Rebound_Watchlist`<br>4. **彈性決策點**：先推播手機/LINE 雙行卡片版「今日符合反彈條件標的總數」與數字序號清單至 `ALIGNMENT_SIGNALS_CHANNEL_ID`（`alignment_signals#1566830891299508426`）；支援第一階段觀測標的數量（預設不自動跑 AI），或透過 `--run-ai` / `rebound_auto_run_ai`（當檔數落於 3~15 檔合理區間）無縫啟動 AI 深度診斷與推播。<br>5. **Stage 2 Prompt 反彈模式分流**：22:00 反彈清單在跨股嚴選時不沿用「17MA 下彎扣分」規則，改以「45MA/117MA 守穩 + 收盤強度 >= 0.55 + 反彈至 17MA 空間 >= 5%」檢核，且第一目標價優先設為 17MA 反壓。 |
+| **週一至週五 22:00** | **第三階段：左側「型態 A 高點回跌回踩長均線反彈」掃描與彈性 AI 診斷** | `systemd` (`finmind-rebound-ai.timer`) | 從當日 `daily/{date}_prices.csv` 套用 **SASD v6.5.0 寧缺勿濫雙劇本引擎**（沿用 `tiered_and` 流動性護欄，允許回檔量縮至 `0.7x`）：<br>1. **連續波動度標準化濾網**：長線多頭（`MA45 >= MA117 > MA189` 或權值股深跌特例 `189MA` 上揚）、高點回跌 `>= 10%` 且 `>= 3.5 ATR14`、異常跳空防呆（`>11%`）、確定性 `R:R >= 1.2`（停損緊貼左腳 `l12 - 0.3 ATR` 且 `TP1 > close_t`）。<br>2. **R1 / R2 分區與雙口徑空間**：**R1 (`REBOUND_TOUCH_HOLD`)** 當日觸線止穩＋回檔量縮＋拒單日重挫 `<= -4.5%`；**R2 (`W_BOTTOM_PULLBACK_SETUP`)** 補齊左腳下限 `-4.0% ~ +2.0%`、收窄 `close_gap <= +7.0%`，同時輸出 `room_from_close_pct` / `room_from_support_pct` 並永遠將 R1 排於 R2 之前；預篩計分補齊冷啟動中性基準分與 `market_lake` 備援。<br>3. 產出 `daily/{date}_rebound_signals.csv`、同步 `Rebound_Watchlist`、推播 R1/R2 分區卡片，並視 `--run-ai` / `rebound_auto_run_ai` 啟動 AI 深度診斷。 |
+| **每週六 10:00（選用）** | **本地量化資料湖週期維護與 Sheets 唯讀鏡像** | `systemd` (`market-lake-weekly.timer`) | 執行 `lake-sync-daily --with-monthly-rev --with-tdcc` 累積 TDCC 週集保大戶歷史、全市場月營收與近 30 日除權息／減資前複權重算，並透過 `lake-sync-sheets` 唯讀鏡像公用 Google Sheet 12 表與 `Signal_Audit_Log` 至 `data/market_lake.sqlite3`（不含個人帳務）。 |
 | **週一至週五 22:45** | **第四階段：台新盤後對帳單同步與嚴選建倉記憶自動歸因鎖定** | `systemd` (`taishin-memory-sync.timer`) | **SASD v6.2.3 建倉記憶錨定與盤後事實驗證引擎 (`sync-memory`)**：<br>1. 同步近 7 日對帳單 (`account_statment`)、成交明細 (`filled_history`)、已實現損益與最新庫存至 `01_Account_Statement` 與 `03_Settlement_And_PnL`<br>2. **波段切分、三階藍圖繼承與客觀批次記帳 (`wave_buy_log`)**：由對帳單自動還原未平倉買進波段（同日多筆零股買單自動合併為同一批），回查買進日往前 5 個交易日內之 `21:30 AI_Daily_Picks (TOP_PICK)` ➔ `WATCHLIST` ➔ `22:00 Rebound_Watchlist`，自動建立/更新 `05_Position_Thesis_Memory` 並釘死買進當時的 `initial_tp1` / `initial_tp2` / `initial_sl`、進場論點及 **三階低接藍圖 (`Allocation_Weight_Pct`、`Tier1~3_Entry_Plan`)**（對既有 `OPEN` 記憶卡亦自動無縫回補三階計畫、批次帳本與戰略日記，絕不改動鎖死之初始目標價）<br>3. **0-Token 盤後事實自動寫入滾動戰略日記 (`recent_battle_log`)**：每日盤後自動將當日買賣動作（或「今日無買賣（續抱 N 股）」）、實際收盤價、漲跌幅、均線位階與外資/投信/融資單日變化寫入 `[YYYY-MM-DD 盤後事實]`，與早上 08:15 寫入之 `[YYYY-MM-DD 盤前晨報]` 成對保留近 5 交易日連續記憶<br>4. **靜默無干擾通知**：平時靜默寫表，**僅當日有新綁定建倉記憶、完成 TP1 分批減碼或清倉結案時**推播精簡歸因快訊至 `TAISHIN_ALERT_CHANNEL_ID`。 |
 
 ---
@@ -97,9 +98,12 @@ Discord_Service/
 │   ├── fundamental_config.py    # 12 張 Google Sheets Schema、會計科目錨點與法人級 AI Prompt 模板
 │   ├── fundamental_cache.py     # Google Sheets 增量同步、事件驅動快取繞過、累季轉單季與衍生指標計算
 │   ├── fundamental_analyzer.py  # 單股 Step 1~7 財報診斷、三層防呆股數、春節豁免營收動能、本業前瞻估值與戰情室發布
-│   ├── alignment_ai_picker.py   # 21:30/22:00 訊號預篩、Pass 1 紅藍軍微結構審計、大盤配額調控與 Vertex AI 總決策
-│   ├── signal_audit_service.py  # 無未來函數事後審計閉環（SQLite signal_audit.db、T+1~T+10 悲觀路徑回填、09_Signal_Audit_Log 同步與週報）
-│   ├── taxonomy_service.py      # TWSE/TPEx 盤後快照雙軌量能預篩、下市偵測、08_Stock_Taxonomy 與同族群資金共振度
+│   ├── alignment_ai_picker.py   # 21:30/22:00 訊號預篩（含冷啟動中性分與 lake 備援）、Pass 1 紅藍軍審計、大盤配額與 Vertex AI 總決策
+│   ├── market_lake.py           # [v6.5.0] 本地 SQLite 全市場資料湖（免費官方 TWSE/TPEx/TDCC、減資前複權、Point-in-Time、斷點續傳與私人隔離鏡像）
+│   ├── early_radar.py           # [v6.5.0] 三軌「起漲前」早期潛伏雷達（A 營收籌碼 / B VCP 壓縮 / C Stage1→2 底部翻揚，Shadow 模式）
+│   ├── backtest_lab.py          # [v6.5.0] 無未來函數量化回測（T+5/10/20/40）、飆股指紋逆向工程 (Cohen's d) 與 AI／行為審計實驗室
+│   ├── signal_audit_service.py  # 無未來函數事後審計閉環（SQLite signal_audit.db、T+1~T+10 悲觀路徑回填、Signal_Audit_Log 同步與週報）
+│   ├── taxonomy_service.py      # TWSE/TPEx 盤後快照（含 OHLCV/筆數）、分級 AND 流動性預篩、下市偵測、08_Stock_Taxonomy 與族群廣度
 │   └── chart_generator.py       # FinMind 日 K + Yahoo 成交量 + MA/KD/MACD Plotly 互動圖表生成器
 ├── taishin/                     # [台新證券 Nova API 與總經觀測內部模組]
 │   ├── __init__.py
@@ -124,7 +128,9 @@ Discord_Service/
 │   ├── finmind-rebound-ai.service    # 22:00 型態 A 長均線回踩反彈掃描與彈性 AI 診斷服務
 │   ├── finmind-rebound-ai.timer      # 週一至週五 22:00 定時器
 │   ├── taishin-memory-sync.service   # 22:45 台新盤後對帳單同步與嚴選建倉記憶自動歸因服務
-│   └── taishin-memory-sync.timer     # 週一至週五 22:45 定時器
+│   ├── taishin-memory-sync.timer     # 週一至週五 22:45 定時器
+│   ├── market-lake-weekly.service    # [v6.5.0 選用] 週六 10:00 本地資料湖 TDCC/月營收/Sheets 唯讀鏡像維護
+│   └── market-lake-weekly.timer      # [v6.5.0 選用] 每週六 10:00 定時器
 ├── tests/                       # [單元測試] 涵蓋 AI、均線與反彈掃描、大盤紅綠燈、財報快取、AI 選股與台新模組之自動化測試
 ├── pyproject.toml               # [套件定義] uv 專案依賴設定檔
 ├── uv.lock                      # [套件鎖定] uv 環境版本鎖定檔
@@ -277,6 +283,29 @@ uv run python finmind_stock_scanner.py audit-signals --date YYYY-MM-DD --weekly-
 # v6.2.0：量化戰情總部資料打包與 GitHub Pages 單次發布（自動清理超過 30 交易日之每日 JSON，charts/ HTML 永久保留）
 uv run python finmind_stock_scanner.py publish-portal --dry-run
 uv run python finmind_stock_scanner.py publish-portal --date YYYY-MM-DD
+
+# --- v6.5.0：本地全市場量化資料湖、三軌「起漲前」早期雷達與回測實驗室 ---
+# 檢視資料湖水位與秒級掃描就緒狀態（data/ 已列入 .gitignore 嚴禁進版控）
+uv run python finmind_stock_scanner.py lake-status
+
+# 單日免費同步全市場（TWSE/TPEx OHLCV+筆數、T86法人、個股資券、PE/PB/殖利率、除權息/減資、注意處置；0 FinMind 額度）
+uv run python finmind_stock_scanner.py lake-sync-daily --with-monthly-rev --with-tdcc
+
+# 一次性斷點續傳回補 2 年歷史全市場數據（約 25~45 分鐘，隨時 Ctrl+C 下次續跑）
+uv run python finmind_stock_scanner.py lake-backfill --years 2
+
+# 唯讀鏡像公用 Google Sheet 12 表 + Signal_Audit_Log（加 --include-private 另存獨立隔離之 data/private_trades_local.sqlite3）
+uv run python finmind_stock_scanner.py lake-sync-sheets
+uv run python finmind_stock_scanner.py lake-sync-sheets --include-private
+
+# 三軌「起漲前」早期潛伏雷達（A 營收籌碼 / B VCP 壓縮 / C 底部翻揚，0 AI Token）
+uv run python finmind_stock_scanner.py early-radar --date YYYY-MM-DD --dry-run
+
+# 無未來函數量化回測與研究報告（輸出至 finmind_reports/research/*.md）
+uv run python finmind_stock_scanner.py backtest-lab audit-ai
+uv run python finmind_stock_scanner.py backtest-lab audit-ai --include-private
+uv run python finmind_stock_scanner.py backtest-lab mine-winners
+uv run python finmind_stock_scanner.py backtest-lab compare-strategies
 
 # --- 台新證券 Nova API 個人帳務、建倉記憶與開盤作戰指令 (SASD v5.2.0) ---
 # 1. 探測已安裝之 taishin_sdk 所有方法簽章；加 --live 則實際登入印出各 API 原始回傳欄位結構

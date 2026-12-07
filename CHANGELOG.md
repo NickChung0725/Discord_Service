@@ -4,6 +4,30 @@
 
 ---
 
+## [v6.5.0] - 2026-12-07
+### ✨ 新增功能 — PLAN 1~3 全方位量化引擎升級（寧缺勿濫篩選 × 本地全市場 SQLite 資料湖 × 起漲前早期雷達與回測實驗室）
+* **PLAN 1：分級 `AND` 零股流動性護欄與 19:00／22:00 公式升級（[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)、[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`finmind_scanner.json`](/finmind_scanner.json)）**：
+  * `fetch_twse_tpex_daily_snapshot()` 保留完整 OHLCV、成交筆數 (`transactions`) 與 `spread`；`update_registry_with_daily_snapshot()` 同步滾存 `turnover_history_20d`、`tx_history_20d` 與三項 20 日**中位數**。
+  * 新增 `volume_filter_mode: "tiered_and"` 與 `resolve_liquidity_tier()`，統一最低股價 `>= 30 元`，針對盤中零股滑價依 `30~100 / 100~500 / >=500 元` 嚴格檢核 20 日量中位數（`2,000 / 1,200 / 800` 張）、20 日額中位數（`1.2 / 2.0 / 5.0` 億）、當日量與成交筆數中位數；`HARD_MIN_VOLUME_LOTS` 由 `300` 調升至 `500`。
+  * **19:00 `classify_latest_signal()` 修正**：新增 `close >= max(MA17, MA45)`（消除 MA3 滯後導致連跌停破線股入榜）、對稱慢線分母 `(MA17-MA45)/MA45`、強制斜率收斂（消除剛死叉誤標「即將金叉」）、`bias17 <= +8%`、單日跌幅 `>= -3%`、收盤強度 `>= 0.45`、20 日相對大盤 `RS >= -2%`、以及通用 `detect_uncompensated_corporate_action_gap()`（`>11%` 攔截減資／分割假跳空）與 `apply_corporate_actions()`。
+  * **22:00 `classify_rebound_signal()` & `compute_rebound_trade_setup()` 修正**：跌幅改採連續波動度標準化（`drop_pct >= 10%` 且 `>= 3.5 ATR14`）；R1 加入回檔量縮與單日重挫 `<= -4.5%` 防接刀；R2 補齊左腳下限 `-4.0% ~ +2.0%` 並收窄 `close_gap <= +7.0%`；停損緊貼左腳 `l12 - 0.3 ATR`（防急跌 ATR 膨脹死結）、強制 `TP1 > close_t` 與 `R:R >= 1.2`；新增雙口徑 `room_from_close_pct` / `room_from_support_pct`，報表與排序全面 **R1 優先於 R2**。
+  * `_score_rebound_candidate()` 改為 `R1 (6分) > R2 (3分)`，並修復冷啟動 0 分偏差（優先查本地 `market_lake`，仍缺時給予籌碼 `16/40`、基本面 `14/35` 中性基準分）。
+* **PLAN 2：本地全市場 SQLite 量化資料湖（[`quant/market_lake.py`](/quant/market_lake.py)、[`deploy/market-lake-weekly.service`](/deploy/market-lake-weekly.service)、[`deploy/market-lake-weekly.timer`](/deploy/market-lake-weekly.timer)、[`.gitignore`](/.gitignore)）**：
+  * 零新增套件依賴（WAL 模式 SQLite，`data/` 列入 `.gitignore`），內建 13 張公用表（`stock_master` 永久保留 `DELISTED` 防倖存者偏差、`daily_bars`、`corporate_actions` 含 TWSE `TWT49U`/`TWTAUU` 與 TPEx `revivt` 減資、`daily_institutional`、`daily_margin`、`daily_valuation`、`weekly_tdcc`、`monthly_revenue`、`quarterly_financials`、`daily_alerts`、`index_daily`、`sheet_signal_history`、`ingest_progress` 斷點續傳）。
+  * 內建 per-host 序列化 `RateLimitedSession`（嚴格 TLS + 隨機抖動 + 指數退避重試，避開 TPEx WAF 斷線）與 **Point-in-Time `available_date`** 揭露日控管。
+  * 個人台新對帳單鏡像嚴格實體隔離於獨立 `data/private_trades_local.sqlite3`（不含 `account_no`，自動修復 `50→0050`/`881→00881` ETF 前導零）。
+  * `19:00 scan-all` 整合資料湖秒級掃描快路徑（達 `>= 200` 完整交易日即 0-FinMind 額度 ~10 秒全市場掃描；未達門檻自動無縫退回 FinMind）。
+* **PLAN 3：三軌「起漲前」早期潛伏雷達與回測實驗室（[`quant/early_radar.py`](/quant/early_radar.py)、[`quant/backtest_lab.py`](/quant/backtest_lab.py)）**：
+  * 新增 **Shadow 模式早期雷達**（`FUND_CHIP_ACCUM` 營收籌碼先行 / `VCP_COIL` 波動壓縮 / `STAGE1_TURNAROUND` 底部翻揚初升，多軌共振加權，0 AI Token 寫入 `daily/{date}_early_radar_signals.csv`）。
+  * 新增無未來函數回測實驗室（`Open_{T+1} + 0.585%` 雙邊摩擦成本、停損優先、T+5/10/20/40 多期追蹤）：支援 `mine-winners`（飆股 T-15~T-1 指紋與 Cohen's d）、`compare-strategies`（9 策略消融 PK × 大盤紅黃綠燈分層）、`audit-ai`（AI 勝率校準與選用 `PRIVATE_` 行為偏誤報告）。
+  * `finmind_stock_scanner.py` 新增 6 個 CLI 子命令：`lake-sync-daily`、`lake-backfill`、`lake-sync-sheets`、`lake-status`、`early-radar`、`backtest-lab`。
+
+### 🔧 優化與修正
+* 修復 [`finmind_stock_scanner.py`](/finmind_stock_scanner.py) `scan_configured_universe()` 內 `publish_portal_data(output_root=output_directory)` 變數名錯誤（正名為 `output_root`，解除 19:00 靜默 `NameError`）並移除重複的 `fetch_or_load_market_regime()` 呼叫。
+* **單元測試補齊**：新增 [`tests/test_market_lake.py`](/tests/test_market_lake.py) 與 [`tests/test_early_radar_and_backtest.py`](/tests/test_early_radar_and_backtest.py)，並更新 [`tests/test_finmind_stock_scanner.py`](/tests/test_finmind_stock_scanner.py)、[`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py)、[`tests/test_taxonomy_and_prefilter.py`](/tests/test_taxonomy_and_prefilter.py)、[`tests/test_alignment_ai_picker.py`](/tests/test_alignment_ai_picker.py)。
+
+---
+
 ## [v6.4.1] - 2026-12-03
 ### 🔧 優化與修正 — AI 成本第二波無損優化（Stage 1 週維度快取＋四重防過期護欄、緊湊 Markdown 表格瘦身、精煉審計筆記）
 * **修復 Stage 1 單股財報快取每日被 `max_chip_raw_date` 擊穿並實作四重防過期護欄（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`services/news_intel_service.py`](/services/news_intel_service.py)）**：

@@ -82,21 +82,22 @@ class ReboundV6Tests(unittest.TestCase):
         self.assertIn("STRATEGIC_CAPEX_EXPANSION", summary.prompt_block)
 
     def test_module1_r2_w_bottom_pullback_and_189ma_support(self) -> None:
-        # 構造長線多頭 (189MA 上揚)，近 60 日高點 765，近 12 日左腳回測 189MA (~544, 最低 515)
-        # 隨後反彈至 ~630 逼近下彎 17MA (~626)，今日量縮收 598，K9 > D9 且 K9 < 75，MACD OSC 改善
+        # SASD v6.5.0 緊縮版 R2：長線多頭 (189MA ~544 上揚)，近 60 日高點 755，
+        # 近 12 日左腳回測 189MA 最低 530 (-2.6%，落在 -4%~+2%)，反彈至 ~580 (距 189MA +6.6% <= +7%)
+        # 逼近下彎 17MA (~610)，今日量縮收 576，K9 > D9 且 K9 < 75，MACD OSC 改善，R:R >= 1.2
         closes = (
             [470.0] * 90
             + [545.0] * 60
             + [680.0] * 30
             + [750.0] * 8
-            + [660.0, 620.0, 580.0, 545.0, 527.0, 561.0, 575.0, 590.0, 600.0, 608.0, 598.0]
+            + [660.0, 620.0, 580.0, 552.0, 540.0, 555.0, 565.0, 574.0, 580.0, 583.0, 576.0]
         )
         highs = [c + 5.0 for c in closes]
         lows = [c - 5.0 for c in closes]
-        # 左腳最低 515 落在倒數第 7 根 (527 那天)
-        lows[-7] = 515.0
-        # 反彈高點 630 落在倒數第 2 根 (608 那天)
-        highs[-2] = 630.0
+        # 左腳最低 530 (-2.6% vs 189MA)
+        lows[-7] = 530.0
+        # 反彈高點 600 逼近 17MA
+        highs[-2] = 602.0
         vols = [30_000_000] * (len(closes) - 1) + [15_000_000]  # 最後一日量縮
 
         df = pd.DataFrame(
@@ -120,6 +121,9 @@ class ReboundV6Tests(unittest.TestCase):
         assert sig is not None
         self.assertEqual(sig["rebound_subtype"], "W_BOTTOM_PULLBACK_SETUP")
         self.assertEqual(sig["support_ma"], "189MA")
+        self.assertIn("room_from_close_pct", sig)
+        self.assertIn("room_from_support_pct", sig)
+        self.assertGreaterEqual(float(sig["deterministic_rr_ratio"]), 1.2)
 
         setup = compute_rebound_trade_setup(
             analyzed,
@@ -129,9 +133,17 @@ class ReboundV6Tests(unittest.TestCase):
         )
         self.assertIsNotNone(setup)
         assert setup is not None
-        self.assertLess(setup["hard_stop_loss"], 515.0)
+        self.assertLess(setup["hard_stop_loss"], 530.0)
+        self.assertGreater(setup["tp1_price"], float(sig["close"]))
         self.assertGreaterEqual(setup["ideal_buy_zone_high"], setup["ideal_buy_zone_low"])
         self.assertIn("anchor_tiers", setup)
+
+        # 驗證 v6.5.0 左腳深破年線 (-15%) 必須拒絕
+        deep_lows = list(lows)
+        deep_lows[-7] = 460.0
+        df_deep = df.copy()
+        df_deep["min"] = deep_lows
+        self.assertIsNone(classify_rebound_signal(add_moving_averages(df_deep)))
 
     def test_module1_r1_rejects_falling_knife_macd_kd(self) -> None:
         # 連跌多日導致 OSC[t] < OSC[t-1] < 0 且 K9 < D9 時，即使收盤強度 >= 0.55 也不接刀
@@ -231,12 +243,12 @@ class ReboundV6Tests(unittest.TestCase):
             + [545.0] * 60
             + [680.0] * 30
             + [750.0] * 8
-            + [660.0, 620.0, 580.0, 545.0, 527.0, 561.0, 575.0, 590.0, 600.0, 608.0, 598.0]
+            + [660.0, 620.0, 580.0, 552.0, 540.0, 555.0, 565.0, 574.0, 580.0, 583.0, 576.0]
         )
         highs = [c + 5.0 for c in closes]
         lows = [c - 5.0 for c in closes]
-        lows[-7] = 515.0
-        highs[-2] = 630.0
+        lows[-7] = 530.0
+        highs[-2] = 602.0
         vols = [30_000_000] * (len(closes) - 1) + [15_000_000]
         df = pd.DataFrame(
             {

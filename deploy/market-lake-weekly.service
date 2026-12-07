@@ -1,0 +1,16 @@
+[Unit]
+Description=Weekly Market Lake sync (TDCC, monthly revenue, corporate actions & public Sheets mirror)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=nick_chung0725
+WorkingDirectory=/home/nick_chung0725/Discord_Service
+EnvironmentFile=/home/nick_chung0725/Discord_Service/.env
+Environment=PYTHONUNBUFFERED=1
+UMask=0077
+StandardOutput=journal+console
+StandardError=journal+console
+ExecStart=/bin/sh -c '/home/nick_chung0725/Discord_Service/.venv/bin/python /home/nick_chung0725/Discord_Service/finmind_stock_scanner.py lake-sync-daily --with-monthly-rev --with-tdcc --config /home/nick_chung0725/Discord_Service/finmind_scanner.json && /home/nick_chung0725/Discord_Service/.venv/bin/python /home/nick_chung0725/Discord_Service/finmind_stock_scanner.py lake-sync-sheets --config /home/nick_chung0725/Discord_Service/finmind_scanner.json'
+TimeoutStartSec=1800

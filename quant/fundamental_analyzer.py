@@ -251,7 +251,7 @@ RSS_TITLE_SUMMARY_DUP_RATIO = 0.85
 RSS_NO_CONTENT_NOTE = "（僅有媒體標題，無公開具體展望數據，嚴禁據此推論）"
 
 # Stage 0 硬性排雷門檻（/stock_ai 軟性警示；排程選股硬性攔截）
-HARD_MIN_VOLUME_LOTS = 300
+HARD_MIN_VOLUME_LOTS = 500
 HARD_MIN_CONTRACT_LIAB_YI = 1.0
 
 

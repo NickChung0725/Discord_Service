@@ -43,6 +43,12 @@ PRICE_COLUMNS = {"date", "close"}
 MOVING_AVERAGE_PERIODS = (3, 17, 45, 117, 189)
 ALIGNMENT_MIN_GAP_PERCENT = -1.5
 ALIGNMENT_MAX_GAP_PERCENT = 2.5
+ALIGNMENT_MIN_PRICE_TWD = 30.0
+ALIGNMENT_MAX_BIAS17_PCT = 8.0
+ALIGNMENT_MIN_CLOSE_STRENGTH = 0.45
+ALIGNMENT_MAX_DAILY_DROP_PCT = -3.0
+ALIGNMENT_MIN_MA45_SLOPE_5D_PCT = -0.2
+CORPORATE_ACTION_GAP_GUARD_PCT = 11.0
 NEAR_CROSS_PERCENT = ALIGNMENT_MAX_GAP_PERCENT
 REQUEST_PAUSE_SECONDS = 6.2
 REQUEST_TIMEOUT_SECONDS = 30
@@ -60,6 +66,10 @@ REBOUND_SUPPORT_MAX_PCT = 2.5
 REBOUND_MIN_RETURN_TO_MA17_PCT = 5.0
 REBOUND_MIN_CLOSE_STRENGTH = 0.55
 REBOUND_LOOKBACK_DAYS = 60
+REBOUND_R2_MAX_CLOSE_GAP_PCT = 7.0
+REBOUND_R2_MIN_L12_GAP_PCT = -4.0
+REBOUND_MIN_DROP_ATR_MULT = 3.5
+REBOUND_MIN_RR_RATIO = 1.2
 REBOUND_CSV_COLUMNS = [
     "market",
     "industry_category",
@@ -95,6 +105,11 @@ REBOUND_CSV_COLUMNS = [
     "vol_ma5_lots",
     "vol_ma20_lots",
     "vol_status",
+    "room_from_close_pct",
+    "room_from_support_pct",
+    "drop_atr_mult",
+    "med_vol_20d_lots",
+    "med_turnover_20d_yi",
 ]
 EXCLUDED_INDUSTRY_CATEGORIES = {
     "ETF",
@@ -635,22 +650,31 @@ def compute_rebound_trade_setup(
 
     entry_ref = round_tw_tick((buy_low + buy_high) / 2.0)
     chase_limit = buy_high
-    hard_stop = round_tw_tick(min(l12 * 0.994, buy_low - 1.2 * atr))
+    # SASD v6.5.0：停損緊貼左腳結構低點 (l12 - 0.3 ATR)，避免急跌後 ATR14 膨脹把停損拉遠至 -15% 導致 R:R 死結
+    struct_stop = min(l12 * 0.994, l12 - 0.3 * atr)
+    max_below_l12 = min(l12 * 0.994, l12 * 0.96)
+    hard_stop = round_tw_tick(max(struct_stop, max_below_l12))
+    if hard_stop >= l12:
+        hard_stop = round_tw_tick(l12 * 0.994)
 
     poc = compute_volume_poc(frame)
+    # TP1 必須同時高於買區上緣 (+3%) 與今日收盤 (+0.5%)，杜絕 TP1 低於今日收盤價之失真
+    tp1_floor = max(buy_high * 1.03, close_t * 1.005)
     overhead_candidates: list[tuple[float, str]] = []
-    if ma17 > buy_high * 1.02:
+    if ma17 > tp1_floor:
         overhead_candidates.append((ma17, "MA17_RESISTANCE"))
-    if ma117 > buy_high * 1.02 and ma117 != p_ma:
+    if ma117 > tp1_floor and abs(ma117 - p_ma) > 1e-6:
         overhead_candidates.append((ma117, "MA117_RESISTANCE"))
-    if poc is not None and poc > buy_high * 1.02:
+    if ma45 > tp1_floor and abs(ma45 - p_ma) > 1e-6:
+        overhead_candidates.append((ma45, "MA45_RESISTANCE"))
+    if poc is not None and poc > tp1_floor:
         overhead_candidates.append((poc, "VOLUME_POC_RESISTANCE"))
 
     if overhead_candidates:
         raw_tp1, tp1_source = min(overhead_candidates, key=lambda item: item[0])
         tp1_price = round_tw_tick(raw_tp1)
     else:
-        tp1_price = round_tw_tick(buy_high + 2.5 * atr)
+        tp1_price = round_tw_tick(max(buy_high, close_t) + 2.5 * atr)
         tp1_source = "ATR_2_5X_REBOUND_TARGET"
 
     risk = buy_high - hard_stop
@@ -1463,17 +1487,180 @@ MARGIN_CALENDAR_NOTE = (
 def passes_liquidity_median_guard(
     df_kline: pd.DataFrame,
     min_median_turnover: float = MIN_MEDIAN_TURNOVER_20D_TWD,
+    *,
+    min_price: float | None = None,
+    liquidity_tiers: list[Mapping[str, Any]] | tuple[Mapping[str, Any], ...] | None = None,
+    allow_volume_contraction: bool = False,
 ) -> bool:
-    """近 20 日成交金額「中位數」是否達標（嚴禁使用平均數，防單日爆量誘多的殭屍股）。
+    """近 20 日流動性「中位數」硬護欄（嚴禁使用平均數，防單日爆量誘多與盤中零股滑價）。
 
-    缺少 ``Trading_money`` 欄位或有效資料不足 20 筆時視為無法判斷而放行（不誤殺）。
+    - 未傳 ``liquidity_tiers`` 時維持舊版金額中位數檢核（向下相容）。
+    - 傳入 ``liquidity_tiers`` 時啟用 SASD v6.5.0 分級 AND 護欄：同時檢核最低股價、
+      20 日張數中位數、20 日成交金額中位數、當日張數（回檔模式可放寬至 0.7x）與 20 日成交筆數中位數。
     """
-    if df_kline is None or "Trading_money" not in df_kline.columns:
+    if df_kline is None or df_kline.empty:
+        return True
+
+    latest_close: float | None = None
+    if "close" in df_kline.columns:
+        c_ser = pd.to_numeric(df_kline["close"], errors="coerce").dropna()
+        if not c_ser.empty:
+            latest_close = float(c_ser.iloc[-1])
+
+    if min_price is not None and latest_close is not None and latest_close < float(min_price):
+        return False
+
+    if liquidity_tiers:
+        from taxonomy_service import DEFAULT_MIN_STOCK_PRICE_TWD, resolve_liquidity_tier
+
+        price_floor = DEFAULT_MIN_STOCK_PRICE_TWD if min_price is None else float(min_price)
+        if latest_close is not None and latest_close < price_floor:
+            return False
+        tier = resolve_liquidity_tier(latest_close if latest_close is not None else 100.0, liquidity_tiers)
+
+        if "Trading_money" in df_kline.columns:
+            money = pd.to_numeric(df_kline["Trading_money"], errors="coerce").dropna().tail(20)
+            if len(money) >= 20 and float(money.median()) < tier["min_med_turnover_20d_twd"]:
+                return False
+
+        vol_lots_ser: pd.Series | None = None
+        if "vol_lots" in df_kline.columns:
+            vol_lots_ser = pd.to_numeric(df_kline["vol_lots"], errors="coerce").dropna()
+        elif "Trading_Volume" in df_kline.columns:
+            vol_lots_ser = (pd.to_numeric(df_kline["Trading_Volume"], errors="coerce").dropna()) / 1000.0
+        if vol_lots_ser is not None and not vol_lots_ser.empty:
+            today_mult = 0.7 if allow_volume_contraction else 1.0
+            if float(vol_lots_ser.iloc[-1]) < tier["min_today_vol_lots"] * today_mult:
+                return False
+            if len(vol_lots_ser) >= 20 and float(vol_lots_ser.tail(20).median()) < tier["min_med_vol_20d_lots"]:
+                return False
+
+        tx_col = (
+            "Trading_turnover"
+            if "Trading_turnover" in df_kline.columns
+            else ("transactions" if "transactions" in df_kline.columns else None)
+        )
+        if tx_col is not None:
+            tx_ser = pd.to_numeric(df_kline[tx_col], errors="coerce").dropna().tail(20)
+            if len(tx_ser) >= 20 and float(tx_ser.max()) > 0 and float(tx_ser.median()) < tier["min_med_tx_20d"]:
+                return False
+        return True
+
+    if "Trading_money" not in df_kline.columns:
         return True
     money = pd.to_numeric(df_kline["Trading_money"], errors="coerce").dropna().tail(20)
     if len(money) < 20:
         return True
     return float(money.median()) >= float(min_median_turnover)
+
+
+def apply_corporate_actions(
+    df_kline: pd.DataFrame,
+    actions_df: pd.DataFrame | None,
+) -> pd.DataFrame:
+    """套用一般公司行動（除權息、減資、分割）前複權回溯補償（以最新交易日為 1.0）。
+
+    ``actions_df`` 支援欄位：``ex_date`` 與 (``ratio``) 或 (``prev_close``, ``ref_price``)。
+    """
+    if df_kline is None or df_kline.empty or actions_df is None or actions_df.empty:
+        return df_kline
+    df = df_kline.sort_values("date").copy().reset_index(drop=True)
+    if "adj_factor" not in df.columns or df["adj_factor"].isna().all():
+        df["adj_factor"] = 1.0
+    else:
+        df["adj_factor"] = pd.to_numeric(df["adj_factor"], errors="coerce").fillna(1.0)
+
+    ratio_map: dict[str, float] = {}
+    for rec in actions_df.to_dict("records"):
+        ex_raw = rec.get("ex_date")
+        if not ex_raw:
+            continue
+        ts = pd.to_datetime(ex_raw, errors="coerce")
+        if pd.isna(ts):
+            continue
+        key = ts.strftime("%Y-%m-%d")
+        ratio_v = _parse_optional_float(rec.get("ratio"))
+        if ratio_v is None or ratio_v <= 0:
+            pc = _parse_optional_float(rec.get("prev_close"))
+            rp = _parse_optional_float(rec.get("ref_price"))
+            if pc and rp and pc > 0 and rp > 0:
+                ratio_v = rp / pc
+        if ratio_v is not None and ratio_v > 0 and abs(ratio_v - 1.0) > 1e-6:
+            ratio_map[key] = ratio_map.get(key, 1.0) * float(ratio_v)
+
+    if not ratio_map:
+        return df
+
+    date_keys = pd.to_datetime(df["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+    applied = False
+    for idx in range(1, len(df)):
+        ratio_v = ratio_map.get(date_keys.iloc[idx])
+        if ratio_v is None:
+            continue
+        df.loc[: idx - 1, "adj_factor"] *= ratio_v
+        applied = True
+
+    if not applied:
+        return df
+    for col in ("open", "high", "low", "close", "max", "min"):
+        if col in df.columns:
+            raw_col = f"raw_{col}"
+            base = (
+                pd.to_numeric(df[raw_col], errors="coerce")
+                if raw_col in df.columns and df[raw_col].notna().any()
+                else pd.to_numeric(df[col], errors="coerce")
+            )
+            if raw_col not in df.columns:
+                df[raw_col] = df[col]
+            df[col] = (base * df["adj_factor"]).round(2)
+    return df
+
+
+def detect_uncompensated_corporate_action_gap(
+    df_kline: pd.DataFrame,
+    *,
+    lookback: int = 60,
+    max_gap_pct: float = CORPORATE_ACTION_GAP_GUARD_PCT,
+) -> tuple[bool, float]:
+    """偵測近 ``lookback`` 日是否殘留未前複權之異常跳空（如減資換股、股票分割）。
+
+    台股一般單日漲跌幅上限 10%，若已補償後之 ``|open_t / close_{t-1} - 1| > max_gap_pct``
+    （預設 11%），且該日未發生 ``adj_factor`` 調整，即判定為失真均線。
+    回傳 ``(has_anomaly, max_abs_gap_pct)``。
+    """
+    if df_kline is None or len(df_kline) < 2 or max_gap_pct <= 0:
+        return False, 0.0
+    tail = df_kline.sort_values("date").tail(lookback).reset_index(drop=True)
+    close_s = pd.to_numeric(tail["close"], errors="coerce")
+    prev_c = close_s.shift(1)
+    adj_s = (
+        pd.to_numeric(tail["adj_factor"], errors="coerce")
+        if "adj_factor" in tail.columns
+        else pd.Series([float("nan")] * len(tail))
+    )
+    prev_adj = adj_s.shift(1)
+    already_adjusted = (
+        adj_s.notna() & prev_adj.notna() & ((adj_s - prev_adj).abs() > 1e-4)
+    )
+
+    has_open = "open" in tail.columns and pd.to_numeric(tail["open"], errors="coerce").notna().any()
+    if has_open:
+        open_s = pd.to_numeric(tail["open"], errors="coerce")
+        valid = prev_c.notna() & (prev_c > 0) & open_s.notna() & (open_s > 0) & (~already_adjusted)
+        if not valid.any():
+            return False, 0.0
+        gaps = ((open_s[valid] / prev_c[valid] - 1.0).abs() * 100.0)
+        max_gap = float(gaps.max())
+        return max_gap > float(max_gap_pct), round(max_gap, 2)
+
+    # 若資料表無 open 欄位（如簡易合成序列），僅攔截極端分割／減資等級跳空 (> 30%)
+    valid_c = prev_c.notna() & (prev_c > 0) & close_s.notna() & (close_s > 0) & (~already_adjusted)
+    if not valid_c.any():
+        return False, 0.0
+    extreme_threshold = max(30.0, float(max_gap_pct) * 2.5)
+    c_gaps = ((close_s[valid_c] / prev_c[valid_c] - 1.0).abs() * 100.0)
+    max_c_gap = float(c_gaps.max())
+    return max_c_gap > extreme_threshold, round(max_c_gap, 2)
 
 
 def evaluate_disposition_risk(
@@ -2186,9 +2373,66 @@ def _extract_latest_volume_metrics(usable: pd.DataFrame) -> dict[str, object]:
     }
 
 
+def _extract_median_liquidity_metrics(usable: pd.DataFrame) -> dict[str, object]:
+    """提取近 20 日成交量中位數（張）與成交金額中位數（億），供報表與預篩檢視。"""
+    med_vol: float | str = ""
+    med_amt_yi: float | str = ""
+    if "vol_lots" in usable.columns:
+        v_ser = pd.to_numeric(usable["vol_lots"], errors="coerce").dropna().tail(20)
+        if not v_ser.empty:
+            med_vol = round(float(v_ser.median()))
+    elif "Trading_Volume" in usable.columns:
+        v_ser = (pd.to_numeric(usable["Trading_Volume"], errors="coerce").dropna().tail(20)) / 1000.0
+        if not v_ser.empty:
+            med_vol = round(float(v_ser.median()))
+    if "Trading_money" in usable.columns:
+        m_ser = pd.to_numeric(usable["Trading_money"], errors="coerce").dropna().tail(20)
+        if not m_ser.empty:
+            med_amt_yi = round(float(m_ser.median()) / 1e8, 2)
+    return {"med_vol_20d_lots": med_vol, "med_turnover_20d_yi": med_amt_yi}
+
+
+def _compute_rs_20d_pct(
+    stock_df: pd.DataFrame,
+    benchmark_close: pd.Series | None,
+) -> float | None:
+    """計算個股近 20 個交易日相對大盤之超額報酬（%）。"""
+    if benchmark_close is None or benchmark_close.empty or len(stock_df) < 21:
+        return None
+    s_close = pd.to_numeric(stock_df["close"], errors="coerce").dropna()
+    b_close = pd.to_numeric(benchmark_close, errors="coerce").dropna()
+    if len(s_close) < 21 or len(b_close) < 21:
+        return None
+    s_base = float(s_close.iloc[-21])
+    b_base = float(b_close.iloc[-21])
+    if s_base <= 0 or b_base <= 0:
+        return None
+    s_ret = (float(s_close.iloc[-1]) / s_base - 1.0) * 100.0
+    b_ret = (float(b_close.iloc[-1]) / b_base - 1.0) * 100.0
+    return round(s_ret - b_ret, 2)
+
+
 def classify_latest_signal(
     analyzed_prices: pd.DataFrame,
+    *,
+    min_price: float = ALIGNMENT_MIN_PRICE_TWD,
+    max_bias17_pct: float = ALIGNMENT_MAX_BIAS17_PCT,
+    min_close_strength: float = ALIGNMENT_MIN_CLOSE_STRENGTH,
+    max_daily_drop_pct: float = ALIGNMENT_MAX_DAILY_DROP_PCT,
+    require_converging_slope: bool = True,
+    gap_guard_pct: float = CORPORATE_ACTION_GAP_GUARD_PCT,
+    benchmark_close: pd.Series | None = None,
+    min_rs_20d_pct: float | None = None,
 ) -> dict[str, object] | None:
+    """SASD v6.5.0 寧缺勿濫版 19:00 多頭趨勢初篩。
+
+    修正重點：
+    1. 強制 `close >= max(MA17, MA45)`（消滅 MA3 滯後導致連跌停破線股入榜）。
+    2. 強制斜率收斂方向（消滅剛死叉被誤標「即將金叉」）。
+    3. 限制 `bias17 <= max_bias17_pct`（預設 +8%）與當日 K 線品質（跌幅 / 收盤強度）。
+    4. 異常跳空防呆（排除未前複權之減資／分割失真均線）。
+    5. 最低股價門檻 (`>= 30 元`) 與選用 20 日相對大盤強弱 (`RS`) 檢核。
+    """
     required_columns = ("MA3", "MA17", "MA45", "MA117", "MA189")
     if not set(required_columns).issubset(analyzed_prices.columns):
         return None
@@ -2201,20 +2445,31 @@ def classify_latest_signal(
         float(latest[column]) for column in required_columns
     )
     close = float(latest["close"])
-    if min(ma3, ma17, ma45, ma117, ma189) <= 0:
+    if min(close, ma3, ma17, ma45, ma117, ma189) <= 0:
         return None
 
-    # 1. 三日線 (MA3) 必須 >= 所有均線 (MA17, MA45, MA117, MA189)
+    # 0. 最低股價門檻與未複權異常跳空防呆（減資／分割）
+    if min_price > 0 and close < float(min_price):
+        return None
+    if gap_guard_pct > 0:
+        has_jump, _ = detect_uncompensated_corporate_action_gap(
+            analyzed_prices, lookback=60, max_gap_pct=float(gap_guard_pct)
+        )
+        if has_jump:
+            return None
+
+    # 1. 收盤價必須站穩 17MA 與 45MA 之上，且三日線 (MA3) >= 所有均線
+    if close < max(ma17, ma45):
+        return None
     if ma3 < max(ma17, ma45, ma117, ma189):
         return None
 
-    # 2. 117MA 與 189MA 皆需在 45MA 底下，且 189MA 必須在 117MA 底下 (45MA > 117MA > 189MA)
+    # 2. 長均線多頭排列：45MA > 117MA > 189MA
     if not (ma45 > ma117 and ma117 > ma189):
         return None
 
-    # 3. 以 17MA 為基準計算差距百分比：(17MA - 45MA) / 17MA * 100
-    # 採雙區間設計：-1.5% ~ 0% 即將金叉，0% ~ +2.5% 剛金叉起漲
-    gap_percent = (ma17 - ma45) / ma17 * 100
+    # 3. 以慢線 45MA 為對稱基準計算差距百分比：(17MA - 45MA) / 45MA * 100
+    gap_percent = (ma17 - ma45) / ma45 * 100.0
     rounded_gap = round(gap_percent, 2)
     if rounded_gap < 0:
         if rounded_gap >= ALIGNMENT_MIN_GAP_PERCENT:
@@ -2226,11 +2481,59 @@ def classify_latest_signal(
     else:
         return None
 
+    # 4. 斜率與收斂方向檢核（防剛死叉假金叉）
+    if require_converging_slope and len(usable) >= 2:
+        prev_row = usable.iloc[-2]
+        prev_ma17 = float(prev_row["MA17"])
+        prev_ma45 = float(prev_row["MA45"])
+        if prev_ma17 > 0 and prev_ma45 > 0:
+            prev_gap = (prev_ma17 - prev_ma45) / prev_ma45 * 100.0
+            if ma17 < prev_ma17:
+                return None
+            if signal == "即將金叉" and gap_percent <= prev_gap:
+                return None
+        if len(usable) >= 6:
+            ma45_prev5 = float(usable.iloc[-6]["MA45"])
+            if ma45_prev5 > 0:
+                ma45_slope_5d = (ma45 - ma45_prev5) / ma45_prev5 * 100.0
+                if ma45_slope_5d < ALIGNMENT_MIN_MA45_SLOPE_5D_PCT:
+                    return None
+
+    # 5. 短線乖離與當日 K 線品質檢核
+    bias17_pct = (close - ma17) / ma17 * 100.0
+    if max_bias17_pct > 0 and bias17_pct > float(max_bias17_pct):
+        return None
+
+    day_ret_pct: float | None = None
+    if len(usable) >= 2:
+        prev_close = float(usable.iloc[-2]["close"])
+        if prev_close > 0:
+            day_ret_pct = (close / prev_close - 1.0) * 100.0
+            if day_ret_pct < float(max_daily_drop_pct):
+                return None
+
+    close_strength: float | None = None
+    day_max = _parse_optional_float(latest.get("max") if "max" in latest else latest.get("high"))
+    day_min = _parse_optional_float(latest.get("min") if "min" in latest else latest.get("low"))
+    if day_max is not None and day_min is not None:
+        if day_max > day_min:
+            close_strength = (close - day_min) / (day_max - day_min)
+            if close_strength < float(min_close_strength):
+                return None
+        else:
+            close_strength = 1.0
+
+    # 6. 相對大盤強弱 (20 日超額報酬)
+    rs_20d_pct = _compute_rs_20d_pct(analyzed_prices, benchmark_close)
+    if min_rs_20d_pct is not None and rs_20d_pct is not None and rs_20d_pct < float(min_rs_20d_pct):
+        return None
+
     ma17_trend = describe_ma17_trend(usable["MA17"])
     vol_metrics = _extract_latest_volume_metrics(usable)
+    med_liq = _extract_median_liquidity_metrics(usable)
 
     return {
-        "date": latest["date"].strftime("%Y-%m-%d"),
+        "date": latest["date"].strftime("%Y-%m-%d") if hasattr(latest["date"], "strftime") else str(latest["date"])[:10],
         "close": close,
         "MA3": ma3,
         "MA17": ma17,
@@ -2241,13 +2544,19 @@ def classify_latest_signal(
         "signal": signal,
         "ma17_trend": ma17_trend,
         **vol_metrics,
+        "bias17_pct": round(bias17_pct, 2),
+        "close_strength": round(close_strength, 2) if close_strength is not None else "",
+        "day_ret_pct": round(day_ret_pct, 2) if day_ret_pct is not None else "",
+        "rs_20d_pct": rs_20d_pct if rs_20d_pct is not None else "",
+        **med_liq,
     }
 
 
 def classify_latest_alignment_signal(
     analyzed_prices: pd.DataFrame,
+    **kwargs: Any,
 ) -> dict[str, object] | None:
-    signal_data = classify_latest_signal(analyzed_prices)
+    signal_data = classify_latest_signal(analyzed_prices, **kwargs)
     if signal_data is None:
         return None
 
@@ -2266,6 +2575,12 @@ def classify_latest_alignment_signal(
         "vol_ma5_lots": signal_data.get("vol_ma5_lots", ""),
         "vol_ma20_lots": signal_data.get("vol_ma20_lots", ""),
         "vol_status": signal_data.get("vol_status", "-"),
+        "bias17_pct": signal_data.get("bias17_pct", ""),
+        "close_strength": signal_data.get("close_strength", ""),
+        "day_ret_pct": signal_data.get("day_ret_pct", ""),
+        "rs_20d_pct": signal_data.get("rs_20d_pct", ""),
+        "med_vol_20d_lots": signal_data.get("med_vol_20d_lots", ""),
+        "med_turnover_20d_yi": signal_data.get("med_turnover_20d_yi", ""),
     }
 
 
@@ -2294,11 +2609,22 @@ def classify_rebound_signal(
     analyzed_prices: pd.DataFrame,
     *,
     lookback_days: int = REBOUND_LOOKBACK_DAYS,
+    min_price: float = ALIGNMENT_MIN_PRICE_TWD,
+    enable_r2: bool = True,
+    r2_max_close_gap_pct: float = REBOUND_R2_MAX_CLOSE_GAP_PCT,
+    r2_min_l12_gap_pct: float = REBOUND_R2_MIN_L12_GAP_PCT,
+    min_drop_atr_mult: float = REBOUND_MIN_DROP_ATR_MULT,
+    min_rr_ratio: float = REBOUND_MIN_RR_RATIO,
+    require_volume_contraction: bool = True,
+    gap_guard_pct: float = CORPORATE_ACTION_GAP_GUARD_PCT,
 ) -> dict[str, object] | None:
-    """型態 A（SASD v6.0 雙劇本引擎）：高點回跌 10/30/100/300 元（且跌幅 >= 10%）回踩或 W 底回測長均線（45MA/117MA/189MA）。
+    """型態 A（SASD v6.5.0 寧缺勿濫雙劇本引擎）：高點超跌（跌幅 >= 10% 且 >= 3.5 ATR）回踩或 W 底回測長均線。
 
-    - 劇本 R1 (REBOUND_TOUCH_HOLD)：當日回踩任一上揚長均線 (-1.5% ~ +2.5%) 止穩，收盤強度 >= 0.55，且非綠柱加速擴張+KD死叉接刀。
-    - 劇本 R2 (W_BOTTOM_PULLBACK_SETUP)：近 12 日曾觸及長均線見底、日 KD 金叉 (K9 > D9 且 K9 < 75)、MACD 動能收斂、反彈逼近上方壓力后量縮/留上影線，預掛右腳回測買點。
+    - 劇本 R1 (`REBOUND_TOUCH_HOLD`)：當日回踩上揚長均線 (-1.5% ~ +2.5%) 止穩、量縮（或帶量收紅強收腳）、
+      非單日重挫 (> -4.5%) 且非 MACD 綠柱擴大 + KD 死叉接刀。
+    - 劇本 R2 (`W_BOTTOM_PULLBACK_SETUP`)：近 12 日左腳回測長均線（`-4.0% <= l12_gap <= +2.0%`，防深破線死貓跳）、
+      現價未過度反彈（`+2.5% < close_gap <= +7.0%`）、KD 金叉、MACD 改善、逼近壓力後量縮/上影線。
+    - 共同門檻：排除未複權異常跳空、且確定性風報比 `deterministic_rr_ratio >= min_rr_ratio` (預設 1.2)。
     """
     required_columns = ("MA3", "MA17", "MA45", "MA117", "MA189")
     if not set(required_columns).issubset(analyzed_prices.columns):
@@ -2315,6 +2641,16 @@ def classify_rebound_signal(
     if min(close, ma3, ma17, ma45, ma117, ma189) <= 0:
         return None
 
+    # 0. 最低股價與異常跳空防呆
+    if min_price > 0 and close < float(min_price):
+        return None
+    if gap_guard_pct > 0:
+        has_jump, _ = detect_uncompensated_corporate_action_gap(
+            analyzed_prices, lookback=60, max_gap_pct=float(gap_guard_pct)
+        )
+        if has_jump:
+            return None
+
     # 1. 長線護體：MA45 >= MA117 > MA189 或權值股深跌特例 (MA117 > MA189 且 MA189 斜率 > 0 且收盤 > MA189 * 0.985)
     ma189_valid = pd.to_numeric(usable["MA189"], errors="coerce").dropna()
     ma189_slope_pos = len(ma189_valid) >= 2 and float(ma189_valid.iloc[-1]) > float(
@@ -2325,11 +2661,7 @@ def classify_rebound_signal(
     if not (standard_bull or deep_pullback_bull):
         return None
 
-    # 2. 近 60 個交易日高點與回跌門檻
-    min_drop_req = _rebound_min_drop_amount(close)
-    if min_drop_req is None:
-        return None
-
+    # 2. 近 60 個交易日高點與連續波動度標準化跌幅（消除 499->500 / 999->1000 元斷崖跳躍）
     window = analyzed_prices.tail(lookback_days)
     if "max" in window.columns and window["max"].notna().any():
         high_series = pd.to_numeric(window["max"], errors="coerce").dropna()
@@ -2342,10 +2674,22 @@ def classify_rebound_signal(
 
     drop_amount = high_60d - close
     drop_pct = (drop_amount / high_60d) * 100.0
-    if round(drop_amount, 4) < min_drop_req or round(drop_pct, 4) < 10.0:
+    if round(drop_pct, 4) < 10.0:
         return None
 
-    # K 線收盤強度
+    norm_ohlc = _normalize_ohlcv(analyzed_prices)
+    atr14 = compute_atr(norm_ohlc, period=14)
+    drop_atr_mult: float | None = None
+    if atr14 is not None and atr14 > 0:
+        drop_atr_mult = drop_amount / atr14
+        if min_drop_atr_mult > 0 and round(drop_atr_mult, 4) < float(min_drop_atr_mult):
+            return None
+    else:
+        min_drop_req = _rebound_min_drop_amount(close)
+        if min_drop_req is None or round(drop_amount, 4) < min_drop_req:
+            return None
+
+    # K 線收盤強度與單日漲跌幅
     day_max = _parse_optional_float(latest.get("max"))
     day_min = _parse_optional_float(latest.get("min"))
     if day_max is not None and day_min is not None:
@@ -2358,6 +2702,12 @@ def classify_rebound_signal(
     else:
         close_strength = 1.0
 
+    day_ret_pct: float | None = None
+    if len(usable) >= 2:
+        prev_c = float(usable.iloc[-2]["close"])
+        if prev_c > 0:
+            day_ret_pct = (close / prev_c - 1.0) * 100.0
+
     # 指標：K9, D9, MACD_OSC
     k9 = _parse_optional_float(latest.get("K9"))
     d9 = _parse_optional_float(latest.get("D9"))
@@ -2366,8 +2716,10 @@ def classify_rebound_signal(
     osc_prev2 = _parse_optional_float(usable.iloc[-3].get("MACD_OSC")) if len(usable) >= 3 else None
 
     vol_metrics = _extract_latest_volume_metrics(usable)
+    med_liq = _extract_median_liquidity_metrics(usable)
     vol_lots_num = _parse_optional_float(vol_metrics.get("vol_lots"))
     vol_ma5_num = _parse_optional_float(vol_metrics.get("vol_ma5_lots"))
+    vol_ma20_num = _parse_optional_float(vol_metrics.get("vol_ma20_lots"))
 
     support_candidates = [
         ("45MA", ma45, _ma_slope_non_negative(usable["MA45"])),
@@ -2388,13 +2740,16 @@ def classify_rebound_signal(
     support_ma = ""
     support_price = 0.0
     support_gap_pct = 0.0
-    potential_return_pct = (ma17 - close) / close * 100.0 if close > 0 else 0.0
+    room_from_close_pct = (ma17 - close) / close * 100.0 if close > 0 else 0.0
+    room_from_support_pct = room_from_close_pct
+    potential_return_pct = room_from_close_pct
 
-    if r1_matches and close < ma17 and round(potential_return_pct, 4) >= REBOUND_MIN_RETURN_TO_MA17_PCT:
+    if r1_matches and close < ma17 and round(room_from_close_pct, 4) >= REBOUND_MIN_RETURN_TO_MA17_PCT:
         if round(close_strength, 4) >= REBOUND_MIN_CLOSE_STRENGTH:
-            # 動能防接刀：拒絕在「連跌兩日以上且 MACD 綠柱負向擴大 + KD 死叉」時盲目接刀
+            # 動能防接刀：拒絕單日重挫 <= -4.5%，或連跌 + MACD 綠柱擴大 + KD 死叉
+            single_day_crash = day_ret_pct is not None and day_ret_pct <= -4.5
             prev_falling = len(usable) >= 3 and float(usable.iloc[-2]["close"]) < float(usable.iloc[-3]["close"])
-            falling_knife = (
+            falling_knife = single_day_crash or (
                 prev_falling
                 and osc_t is not None
                 and osc_prev is not None
@@ -2405,12 +2760,25 @@ def classify_rebound_signal(
                 and d9 is not None
                 and k9 < d9
             )
-            if not falling_knife:
+            # 回檔量縮止穩檢核（若爆量 > 1.5x 僅在收紅且強收腳 >= 0.70 視為換手止跌放行）
+            vol_ok = True
+            if require_volume_contraction and vol_lots_num is not None and vol_ma20_num is not None and vol_ma20_num > 0:
+                vol_ratio = vol_lots_num / vol_ma20_num
+                ma5_contracted = vol_ma5_num is not None and vol_ma5_num <= vol_ma20_num * 1.15
+                strong_reversal_bar = (day_ret_pct is None or day_ret_pct >= 0.0) and close_strength >= 0.70
+                if vol_ratio > 1.5 and not strong_reversal_bar:
+                    vol_ok = False
+                elif vol_ratio > 1.2 and not (ma5_contracted or strong_reversal_bar):
+                    vol_ok = False
+
+            if not falling_knife and vol_ok:
                 support_ma, support_price, support_gap_pct = min(r1_matches, key=lambda x: abs(x[2]))
+                room_from_support_pct = (ma17 - support_price) / support_price * 100.0 if support_price > 0 else room_from_close_pct
+                potential_return_pct = room_from_close_pct
                 rebound_subtype = "REBOUND_TOUCH_HOLD"
 
-    # 3B. 若未觸發 R1，嘗試劇本 R2：W_BOTTOM_PULLBACK_SETUP（W 底左腳完成，預掛右腳回測買點）
-    if rebound_subtype is None and len(usable) >= 3:
+    # 3B. 若未觸發 R1 且啟用 R2，嘗試劇本 R2：W_BOTTOM_PULLBACK_SETUP（W 底左腳完成，預掛右腳回測買點）
+    if rebound_subtype is None and enable_r2 and len(usable) >= 3:
         recent_12 = analyzed_prices.tail(12)
         if "min" in recent_12.columns and recent_12["min"].notna().any():
             l12 = float(pd.to_numeric(recent_12["min"], errors="coerce").dropna().min())
@@ -2423,7 +2791,10 @@ def classify_rebound_signal(
                 continue
             l12_gap = (l12 - ma_val) / ma_val * 100.0
             close_gap = (close - ma_val) / ma_val * 100.0
-            if l12_gap <= 2.0 and 2.5 < round(close_gap, 2) <= 12.0:
+            if (
+                float(r2_min_l12_gap_pct) <= round(l12_gap, 2) <= 2.0
+                and 2.5 < round(close_gap, 2) <= float(r2_max_close_gap_pct)
+            ):
                 r2_matches.append((ma_name, ma_val, close_gap))
 
         kd_bull = k9 is not None and d9 is not None and k9 > d9 and k9 < 75.0
@@ -2444,23 +2815,17 @@ def classify_rebound_signal(
         )
 
         if r2_matches and kd_bull and macd_improving and near_resistance and pullback_clue and close <= ma17 * 1.02:
-            # 挑選最貼近 L12 的長均線作為支撐基準
             cand_ma, cand_val, cand_gap = min(r2_matches, key=lambda x: abs((l12 - x[1]) / x[1]))
-            # 以支撐均線價計算至上方壓力 (MA17) 的潛在空間 >= 5%
             room_from_support = (ma17 - cand_val) / cand_val * 100.0
             if round(room_from_support, 4) >= REBOUND_MIN_RETURN_TO_MA17_PCT:
                 support_ma, support_price, support_gap_pct = cand_ma, cand_val, cand_gap
+                room_from_support_pct = room_from_support
                 potential_return_pct = room_from_support
                 rebound_subtype = "W_BOTTOM_PULLBACK_SETUP"
 
     if rebound_subtype is None:
         return None
 
-    date_val = (
-        latest["date"].strftime("%Y-%m-%d")
-        if hasattr(latest["date"], "strftime")
-        else str(latest["date"])[:10]
-    )
     setup_info = (
         compute_rebound_trade_setup(
             analyzed_prices,
@@ -2469,6 +2834,15 @@ def classify_rebound_signal(
             rebound_subtype=rebound_subtype,
         )
         or {}
+    )
+    rr_val = _parse_optional_float(setup_info.get("deterministic_rr_ratio"))
+    if min_rr_ratio > 0 and rr_val is not None and rr_val < float(min_rr_ratio):
+        return None
+
+    date_val = (
+        latest["date"].strftime("%Y-%m-%d")
+        if hasattr(latest["date"], "strftime")
+        else str(latest["date"])[:10]
     )
 
     return {
@@ -2502,6 +2876,10 @@ def classify_rebound_signal(
         "vol_ma5_lots": vol_metrics.get("vol_ma5_lots", ""),
         "vol_ma20_lots": vol_metrics.get("vol_ma20_lots", ""),
         "vol_status": vol_metrics.get("vol_status", "-"),
+        "room_from_close_pct": round(room_from_close_pct, 2),
+        "room_from_support_pct": round(room_from_support_pct, 2),
+        "drop_atr_mult": round(drop_atr_mult, 2) if drop_atr_mult is not None else "",
+        **med_liq,
     }
 
 
@@ -3426,56 +3804,82 @@ def format_rebound_report(
     taxonomy_map = _load_taxonomy_cache_readonly()
     chunks: list[str] = []
     current = heading
-    for idx, row in enumerate(rebound_signals.itertuples(index=False), start=1):
-        ind_short = _compact_industry(getattr(row, "industry_category", ""))
-        ind_part = f"（{ind_short}）" if ind_short else ""
-        vol_lots = _parse_optional_float(getattr(row, "vol_lots", None))
-        vol_status = getattr(row, "vol_status", "-")
-        vol_tag = _compact_vol_tag(vol_status)
-        if vol_lots is not None:
-            tag_str = f" ({vol_tag})" if vol_tag else ""
-            vol_str = f" ｜ 量 {int(round(vol_lots)):,}張{tag_str}"
-        else:
-            vol_str = ""
-
-        subtype_raw = str(getattr(row, "rebound_subtype", "") or "").strip()
-        subtype_badge = (
-            " [R2 W底右腳預掛]"
-            if subtype_raw == "W_BOTTOM_PULLBACK_SETUP"
-            else (" [R1 觸線止穩]" if subtype_raw == "REBOUND_TOUCH_HOLD" else "")
-        )
-        sub_lines = [
-            f"   └ 踩 {row.support_ma} ({float(row.support_gap_pct):+.1f}%){subtype_badge}"
-            f" ｜ 距 17MA +{float(row.potential_return_pct):.1f}%{vol_str}"
+    has_subtype_col = "rebound_subtype" in rebound_signals.columns
+    if has_subtype_col:
+        r1_df = rebound_signals[rebound_signals["rebound_subtype"] == "REBOUND_TOUCH_HOLD"]
+        r2_df = rebound_signals[rebound_signals["rebound_subtype"] == "W_BOTTOM_PULLBACK_SETUP"]
+        other_df = rebound_signals[
+            ~rebound_signals["rebound_subtype"].isin(["REBOUND_TOUCH_HOLD", "W_BOTTOM_PULLBACK_SETUP"])
         ]
-        b_low = _parse_optional_float(getattr(row, "ideal_buy_zone_low", None))
-        b_high = _parse_optional_float(getattr(row, "ideal_buy_zone_high", None))
-        h_sl = _parse_optional_float(getattr(row, "hard_stop_loss", None))
-        tp1_v = _parse_optional_float(getattr(row, "tp1_price", None))
-        rr_v = _parse_optional_float(getattr(row, "deterministic_rr_ratio", None))
-        if b_low is not None and b_high is not None and h_sl is not None and tp1_v is not None:
-            rr_str = f" (RR {rr_v:.2f})" if rr_v is not None else ""
-            sub_lines.append(
-                f"   └ 🎯 預掛 {b_low:.2f}~{b_high:.2f} ｜ 🛡️ 硬停損 {h_sl:.2f} ｜ TP1 {tp1_v:.2f}{rr_str}"
+        sections: list[tuple[str, pd.DataFrame]] = []
+        if not r1_df.empty:
+            sections.append((f"\n🎯 **【R1 當下觸線止穩 — {len(r1_df)} 檔】**", r1_df))
+        if not r2_df.empty:
+            sections.append((f"\n⏳ **【R2 W底右腳預掛（待拉回）— {len(r2_df)} 檔】**", r2_df))
+        if not other_df.empty:
+            sections.append(("", other_df))
+    else:
+        sections = [("", rebound_signals)]
+
+    idx = 0
+    for sec_header, sec_df in sections:
+        if sec_header:
+            if len(current) + len(sec_header) > 1800:
+                chunks.append(current)
+                current = heading_lines[0] + "\n（續）"
+            current += sec_header
+        for row in sec_df.itertuples(index=False):
+            idx += 1
+            ind_short = _compact_industry(getattr(row, "industry_category", ""))
+            ind_part = f"（{ind_short}）" if ind_short else ""
+            vol_lots = _parse_optional_float(getattr(row, "vol_lots", None))
+            vol_status = getattr(row, "vol_status", "-")
+            vol_tag = _compact_vol_tag(vol_status)
+            if vol_lots is not None:
+                tag_str = f" ({vol_tag})" if vol_tag else ""
+                vol_str = f" ｜ 量 {int(round(vol_lots)):,}張{tag_str}"
+            else:
+                vol_str = ""
+
+            subtype_raw = str(getattr(row, "rebound_subtype", "") or "").strip()
+            subtype_badge = (
+                " [R2 W底右腳預掛]"
+                if subtype_raw == "W_BOTTOM_PULLBACK_SETUP"
+                else (" [R1 觸線止穩]" if subtype_raw == "REBOUND_TOUCH_HOLD" else "")
             )
-        tax_line = _taxonomy_report_line(row.stock_id, taxonomy_map)
-        if tax_line:
-            sub_lines.append(tax_line)
-        sub_block = "\n".join(sub_lines)
-        line = (
-            f"\n{idx}. {row.stock_id} {row.stock_name}{ind_part}"
-            f"｜收盤 {float(row.close):,.2f}｜強度 {float(row.close_strength):.2f}\n"
-            f"{sub_block}"
-        )
-        if len(current) + len(line) > 1800:
-            chunks.append(current)
-            current = heading_lines[0] + "\n（續）"
+            rm_close = _parse_optional_float(getattr(row, "room_from_close_pct", None))
+            rm_sup = _parse_optional_float(getattr(row, "room_from_support_pct", None))
+            if subtype_raw == "W_BOTTOM_PULLBACK_SETUP" and rm_close is not None and rm_sup is not None:
+                room_str = f"距 17MA 現價 {rm_close:+.1f}%／支撐 {rm_sup:+.1f}%"
+            else:
+                room_str = f"距 17MA +{float(row.potential_return_pct):.1f}%"
+            sub_lines = [
+                f"   └ 踩 {row.support_ma} ({float(row.support_gap_pct):+.1f}%){subtype_badge}"
+                f" ｜ {room_str}{vol_str}"
+            ]
+            b_low = _parse_optional_float(getattr(row, "ideal_buy_zone_low", None))
+            b_high = _parse_optional_float(getattr(row, "ideal_buy_zone_high", None))
+            h_sl = _parse_optional_float(getattr(row, "hard_stop_loss", None))
+            tp1_v = _parse_optional_float(getattr(row, "tp1_price", None))
+            rr_v = _parse_optional_float(getattr(row, "deterministic_rr_ratio", None))
+            if b_low is not None and b_high is not None and h_sl is not None and tp1_v is not None:
+                rr_str = f" (RR {rr_v:.2f})" if rr_v is not None else ""
+                sub_lines.append(
+                    f"   └ 🎯 預掛 {b_low:.2f}~{b_high:.2f} ｜ 🛡️ 硬停損 {h_sl:.2f} ｜ TP1 {tp1_v:.2f}{rr_str}"
+                )
+            tax_line = _taxonomy_report_line(row.stock_id, taxonomy_map)
+            if tax_line:
+                sub_lines.append(tax_line)
+            sub_block = "\n".join(sub_lines)
             line = (
                 f"\n{idx}. {row.stock_id} {row.stock_name}{ind_part}"
                 f"｜收盤 {float(row.close):,.2f}｜強度 {float(row.close_strength):.2f}\n"
                 f"{sub_block}"
             )
-        current += line
+            if len(current) + len(line) > 1800:
+                chunks.append(current)
+                current = heading_lines[0] + "\n（續）"
+            current += line
 
     if not ai_executed and count > 0:
         footer = (
@@ -3519,10 +3923,15 @@ def format_compact_rebound_notification(
     else:
         for idx, row in enumerate(rebound_signals.head(max_preview).itertuples(index=False), start=1):
             sup_ma = getattr(row, "support_ma", "") or ""
+            subtype_raw = str(getattr(row, "rebound_subtype", "") or "").strip()
+            tag = "[R1]" if subtype_raw == "REBOUND_TOUCH_HOLD" else ("[R2預掛]" if subtype_raw == "W_BOTTOM_PULLBACK_SETUP" else "")
             drop_pct = _parse_optional_float(getattr(row, "drop_pct", None))
+            rr_v = _parse_optional_float(getattr(row, "deterministic_rr_ratio", None))
             drop_part = f"｜跌 -{drop_pct:.1f}%" if drop_pct is not None else ""
             sup_part = f"｜踩 {sup_ma}" if sup_ma else ""
-            lines.append(f"{idx}. `{row.stock_id}` {row.stock_name} `{float(row.close):,.1f}`{drop_part}{sup_part}")
+            rr_part = f"｜RR {rr_v:.2f}" if rr_v is not None else ""
+            tag_part = f" {tag}" if tag else ""
+            lines.append(f"{idx}. `{row.stock_id}` {row.stock_name}{tag_part} `{float(row.close):,.1f}`{drop_part}{sup_part}{rr_part}")
         if count > max_preview:
             lines.append(f"… 另有 {count - max_preview} 檔，完整清單請點上方戰情總部。")
         if ai_executed:
@@ -4565,6 +4974,9 @@ def scan_industry(
     request_pause_seconds: float | None = REQUEST_PAUSE_SECONDS,
     min_median_turnover: float = MIN_MEDIAN_TURNOVER_20D_TWD,
     enable_ex_dividend_compensation: bool = False,
+    min_price: float | None = None,
+    liquidity_tiers: list[Mapping[str, Any]] | tuple[Mapping[str, Any], ...] | None = None,
+    signal_kwargs: Mapping[str, Any] | None = None,
 ) -> tuple[Path, Path, Path | None, int]:
     today = as_of or _today_in_taipei()
     report_start_date = (
@@ -4581,6 +4993,7 @@ def scan_industry(
     alignment_signals: list[dict[str, object]] = []
     failures: list[dict[str, str]] = []
     stock_count = len(stocks)
+    sig_opts = dict(signal_kwargs or {})
 
     for index, stock in enumerate(stocks.itertuples(index=False), start=1):
         stock_id = str(stock.stock_id)
@@ -4590,8 +5003,13 @@ def scan_industry(
             )
             if prices.empty:
                 raise ValueError("FinMind 未回傳日線資料")
-            if not passes_liquidity_median_guard(prices, min_median_turnover):
-                raise ValueError("近 20 日成交金額中位數低於門檻，流動性不足")
+            if not passes_liquidity_median_guard(
+                prices,
+                min_median_turnover,
+                min_price=min_price,
+                liquidity_tiers=liquidity_tiers,
+            ):
+                raise ValueError("近 20 日流動性中位數低於門檻，流動性不足")
             if enable_ex_dividend_compensation and "close" in prices.columns:
                 c_series = pd.to_numeric(prices.sort_values("date")["close"], errors="coerce")
                 if (c_series.pct_change() <= -0.02).any():
@@ -4604,7 +5022,7 @@ def scan_industry(
             analyzed = analyzed.loc[
                 analyzed["date"] >= pd.Timestamp(report_start_date)
             ].copy()
-            alignment_signal = classify_latest_alignment_signal(analyzed)
+            alignment_signal = classify_latest_alignment_signal(analyzed, **sig_opts)
             if analyzed["MA189"].notna().sum() == 0:
                 raise ValueError("近一年有效日線不足 189 個交易日，無法計算 MA189")
 
@@ -4673,26 +5091,7 @@ def scan_industry(
     )
     alignment_frame = pd.DataFrame(
         alignment_signals,
-        columns=[
-            "market",
-            "industry_category",
-            "stock_id",
-            "stock_name",
-            "date",
-            "close",
-            "MA3",
-            "MA17",
-            "MA45",
-            "MA117",
-            "MA189",
-            "MA17_MA45_gap_percent",
-            "signal",
-            "ma17_trend",
-            "vol_lots",
-            "vol_ma5_lots",
-            "vol_ma20_lots",
-            "vol_status",
-        ],
+        columns=ALIGNMENT_CSV_COLUMNS,
     )
     _atomic_write_csv(price_frame, price_path)
     _atomic_write_csv(alignment_frame, alignment_path)
@@ -4811,20 +5210,42 @@ def load_scan_config(config_path: Path) -> dict[str, object]:
         "enable_signal_audit",
         "enable_portal_publish",
         "discord_compact_mode",
+        "rebound_enable_r2",
+        "rebound_require_volume_contraction",
+        "enable_market_lake",
+        "enable_early_radar",
+        "early_radar_shadow_mode",
+        "early_radar_record_audit",
     ):
         if bool_key in config and not isinstance(config.get(bool_key), bool):
             raise ValueError(f"設定 {bool_key} 必須是布林值。")
     for num_key in (
+        "min_stock_price_twd",
         "min_median_turnover_20d_twd",
+        "alignment_max_bias17_pct",
+        "alignment_min_close_strength",
+        "alignment_max_daily_drop_pct",
+        "alignment_min_rs_20d_pct",
+        "corporate_action_gap_guard_pct",
+        "rebound_r2_max_close_gap_pct",
+        "rebound_r2_min_l12_gap_pct",
+        "rebound_min_drop_atr_mult",
+        "rebound_min_rr_ratio",
         "futures_net_short_surge_lots",
         "futures_total_net_short_limit",
         "portal_retention_trading_days",
+        "market_lake_min_trading_days",
     ):
         if num_key in config and (
             not isinstance(config.get(num_key), (int, float))
             or isinstance(config.get(num_key), bool)
         ):
             raise ValueError(f"設定 {num_key} 必須是數字。")
+    if "liquidity_tiers" in config and (
+        not isinstance(config.get("liquidity_tiers"), list)
+        or not all(isinstance(t, dict) for t in config["liquidity_tiers"])
+    ):
+        raise ValueError("設定 liquidity_tiers 必須是 dict 清單。")
     return config
 
 
@@ -4849,6 +5270,9 @@ def _configured_universe(
     min_lots = int(config.get("min_trading_volume_lots", 1000))
     min_turnover = float(config.get("min_turnover_twd", 100_000_000.0))
     vol_mode = str(config.get("volume_filter_mode", "today_or_ma20_or_turnover"))
+    min_price_cfg = config.get("min_stock_price_twd")
+    min_price_val = float(min_price_cfg) if isinstance(min_price_cfg, (int, float)) and not isinstance(min_price_cfg, bool) else None
+    tiers_cfg = config.get("liquidity_tiers") if isinstance(config.get("liquidity_tiers"), list) else None
 
     configured_industries = list(config["industries"])
     available_industries = sorted(
@@ -4896,6 +5320,8 @@ def _configured_universe(
                     min_lots=min_lots,
                     min_turnover_twd=min_turnover,
                     mode=vol_mode,
+                    min_price_twd=min_price_val,
+                    liquidity_tiers=tiers_cfg,
                 )
             }
             market_stocks = market_stocks.loc[
@@ -4941,7 +5367,7 @@ def _cleanup_old_daily_reports(
     cutoff = as_of - timedelta(days=retention_days)
     filename_pattern = re.compile(
         r"^\d{4}-\d{2}-\d{2}_("
-        r"(prices|alignment_signals|failures|rebound_signals|rebound_failures)\.csv|"
+        r"(prices|alignment_signals|failures|rebound_signals|rebound_failures|early_radar_signals)\.csv|"
         r"(ai_recommendations|rebound_ai_recommendations)\.(json|md)|"
         r"market_regime\.json"
         r")$"
@@ -4981,14 +5407,47 @@ def _cleanup_old_daily_reports(
                 path.unlink()
 
 
+def _signal_kwargs_from_config(
+    config: Mapping[str, object] | None,
+    *,
+    benchmark_close: pd.Series | None = None,
+) -> dict[str, Any]:
+    if not config:
+        return {"benchmark_close": benchmark_close} if benchmark_close is not None else {}
+    out: dict[str, Any] = {
+        "min_price": float(config.get("min_stock_price_twd", ALIGNMENT_MIN_PRICE_TWD)),
+        "max_bias17_pct": float(config.get("alignment_max_bias17_pct", ALIGNMENT_MAX_BIAS17_PCT)),
+        "min_close_strength": float(config.get("alignment_min_close_strength", ALIGNMENT_MIN_CLOSE_STRENGTH)),
+        "max_daily_drop_pct": float(config.get("alignment_max_daily_drop_pct", ALIGNMENT_MAX_DAILY_DROP_PCT)),
+        "gap_guard_pct": float(config.get("corporate_action_gap_guard_pct", CORPORATE_ACTION_GAP_GUARD_PCT)),
+    }
+    if benchmark_close is not None:
+        out["benchmark_close"] = benchmark_close
+        if config.get("alignment_min_rs_20d_pct") is not None:
+            out["min_rs_20d_pct"] = float(config["alignment_min_rs_20d_pct"])
+    return out
+
+
+def _extract_benchmark_series(prices: pd.DataFrame, benchmark_id: str = "TAIEX") -> pd.Series | None:
+    if prices is None or prices.empty or "stock_id" not in prices.columns:
+        return None
+    sub = prices[prices["stock_id"].astype(str).str.strip() == benchmark_id]
+    if sub.empty:
+        return None
+    sub = sub.sort_values("date")
+    return pd.to_numeric(sub["close"], errors="coerce").dropna().reset_index(drop=True)
+
+
 def scan_rebound_from_prices(
     prices: pd.DataFrame,
     *,
     lookback_days: int = REBOUND_LOOKBACK_DAYS,
+    config: Mapping[str, object] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """從 daily/{date}_prices.csv 讀取近 60 個交易日數據，篩選「型態 A：高點回跌回踩長均線反彈」清單。
 
-    回傳 (rebound_signals_df, rebound_failures_df)。
+    SASD v6.5.0：支援套用分級流動性護欄（允許回檔量縮至 0.7x）、跳過大盤指數列，
+    並將 R1 (當下觸線止穩) 優先排於 R2 (W底右腳預掛) 之前。
     """
     rebounds: list[dict[str, object]] = []
     failures: list[dict[str, str]] = []
@@ -4998,13 +5457,33 @@ def scan_rebound_from_prices(
             pd.DataFrame(columns=["stock_id", "stock_name", "error"]),
         )
 
+    cfg = config or {}
+    tiers_cfg = cfg.get("liquidity_tiers") if (str(cfg.get("volume_filter_mode", "")) == "tiered_and" and isinstance(cfg.get("liquidity_tiers"), list)) else None
+    min_price_val = float(cfg.get("min_stock_price_twd", ALIGNMENT_MIN_PRICE_TWD))
+    rebound_opts: dict[str, Any] = {
+        "lookback_days": lookback_days,
+        "min_price": min_price_val,
+        "enable_r2": bool(cfg.get("rebound_enable_r2", True)),
+        "r2_max_close_gap_pct": float(cfg.get("rebound_r2_max_close_gap_pct", REBOUND_R2_MAX_CLOSE_GAP_PCT)),
+        "r2_min_l12_gap_pct": float(cfg.get("rebound_r2_min_l12_gap_pct", REBOUND_R2_MIN_L12_GAP_PCT)),
+        "min_drop_atr_mult": float(cfg.get("rebound_min_drop_atr_mult", REBOUND_MIN_DROP_ATR_MULT)),
+        "min_rr_ratio": float(cfg.get("rebound_min_rr_ratio", REBOUND_MIN_RR_RATIO)),
+        "require_volume_contraction": bool(cfg.get("rebound_require_volume_contraction", True)),
+        "gap_guard_pct": float(cfg.get("corporate_action_gap_guard_pct", CORPORATE_ACTION_GAP_GUARD_PCT)),
+    }
+    benchmark_ids = {"TAIEX", "TPEx", "OTC", str(cfg.get("market_benchmark_id") or "TAIEX")}
+
     frame = prices.copy()
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
     frame = frame.dropna(subset=["date"]).sort_values(["stock_id", "date"])
     for stock_id, group in frame.groupby("stock_id", sort=False):
-        first = group.iloc[0]
         sid = str(stock_id).strip()
+        if sid in benchmark_ids:
+            continue
+        first = group.iloc[0]
         sname = str(first.get("stock_name", "")).strip()
+        if str(first.get("industry_category", "")).strip() == "大盤":
+            continue
         meta = {
             "market": first.get("market", ""),
             "industry_category": first.get("industry_category", ""),
@@ -5012,12 +5491,20 @@ def scan_rebound_from_prices(
             "stock_name": sname,
         }
         try:
+            if tiers_cfg is not None and not passes_liquidity_median_guard(
+                group,
+                float(cfg.get("min_median_turnover_20d_twd", MIN_MEDIAN_TURNOVER_20D_TWD)),
+                min_price=min_price_val,
+                liquidity_tiers=tiers_cfg,
+                allow_volume_contraction=True,
+            ):
+                continue
             working = group
             if not set(("MA3", "MA17", "MA45", "MA117", "MA189")).issubset(working.columns):
                 working = add_moving_averages(working)
             elif not set(("K9", "D9", "MACD_OSC")).issubset(working.columns):
                 working = add_momentum_indicators(working)
-            signal = classify_rebound_signal(working, lookback_days=lookback_days)
+            signal = classify_rebound_signal(working, **rebound_opts)
             if signal is not None:
                 rebounds.append({**meta, **signal})
         except Exception as error:  # noqa: BLE001
@@ -5025,11 +5512,20 @@ def scan_rebound_from_prices(
 
     rebound_df = pd.DataFrame(rebounds, columns=REBOUND_CSV_COLUMNS)
     if not rebound_df.empty:
-        rebound_df = rebound_df.sort_values(
-            ["potential_return_pct", "drop_pct", "stock_id"],
-            ascending=[False, False, True],
-            kind="stable",
-        ).reset_index(drop=True)
+        rebound_df["_subtype_rank"] = rebound_df["rebound_subtype"].map(
+            lambda s: 0 if str(s) == "REBOUND_TOUCH_HOLD" else 1
+        )
+        rebound_df["_rr_sort"] = pd.to_numeric(rebound_df["deterministic_rr_ratio"], errors="coerce").fillna(0.0)
+        rebound_df["_room_sort"] = pd.to_numeric(rebound_df["room_from_close_pct"], errors="coerce").fillna(0.0)
+        rebound_df = (
+            rebound_df.sort_values(
+                ["_subtype_rank", "_rr_sort", "_room_sort", "drop_pct", "stock_id"],
+                ascending=[True, False, False, False, True],
+                kind="stable",
+            )
+            .drop(columns=["_subtype_rank", "_rr_sort", "_room_sort"])
+            .reset_index(drop=True)
+        )
     failure_df = pd.DataFrame(failures, columns=["stock_id", "stock_name", "error"])
     return rebound_df, failure_df
 
@@ -5271,6 +5767,127 @@ def sync_rebound_watchlist_to_gsheet(
     return len(today_rows)
 
 
+def _scan_universe_from_market_lake(
+    lake_store: Any,
+    stock_info: pd.DataFrame,
+    config: Mapping[str, object],
+    *,
+    as_of: date,
+) -> dict[str, pd.DataFrame] | None:
+    """SASD v6.5.0：若本地 SQLite 資料湖已達交易日門檻，執行 ~10 秒全市場 0-FinMind 額度掃描。"""
+    min_days = int(config.get("market_lake_min_trading_days", 200))
+    if lake_store.trading_day_count() < min_days:
+        return None
+
+    fetch_start = (pd.Timestamp(as_of) - pd.DateOffset(months=INDICATOR_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+    report_start = (pd.Timestamp(as_of) - pd.DateOffset(months=REPORT_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+    end_iso = as_of.isoformat()
+
+    excluded_ids = {str(item["stock_id"]).strip() for item in (config.get("excluded_stocks") or [])}
+    excluded_cats = EXCLUDED_INDUSTRY_CATEGORIES.union(config.get("excluded_industry_categories") or [])
+    allowed_markets = set(config.get("markets") or ("上市", "上櫃"))
+    only_4digits = bool(config.get("only_common_stocks_4digits", True))
+    tiers_cfg = (
+        config.get("liquidity_tiers")
+        if (str(config.get("volume_filter_mode", "")) == "tiered_and" and isinstance(config.get("liquidity_tiers"), list))
+        else None
+    )
+    min_med_turn = float(config.get("min_median_turnover_20d_twd", MIN_MEDIAN_TURNOVER_20D_TWD))
+    min_price_cfg = config.get("min_stock_price_twd")
+    min_price_val = (
+        float(min_price_cfg)
+        if isinstance(min_price_cfg, (int, float)) and not isinstance(min_price_cfg, bool)
+        else ALIGNMENT_MIN_PRICE_TWD
+    )
+
+    info_lookup: dict[str, dict[str, str]] = {}
+    if stock_info is not None and not stock_info.empty:
+        mkt_map = {"twse": "上市", "tpex": "上櫃", "emerging": "興櫃"}
+        for r in stock_info.drop_duplicates(subset=["stock_id"]).to_dict("records"):
+            sid_k = str(r.get("stock_id") or "").strip()
+            info_lookup[sid_k] = {
+                "stock_name": str(r.get("stock_name") or "").strip(),
+                "industry_category": str(r.get("industry_category") or "").strip(),
+                "market": mkt_map.get(str(r.get("type") or "").strip().lower(), ""),
+            }
+
+    bars_all = lake_store.load_bars_dataframe(
+        fetch_start, end_iso, adjusted=True, include_delisted=False
+    )
+    if bars_all.empty:
+        return None
+
+    benchmark_id = str(config.get("market_benchmark_id") or "TAIEX")
+    bench_s = lake_store.load_index_close_series(benchmark_id, fetch_start, end_iso)
+    bench_close = bench_s.reset_index(drop=True) if not bench_s.empty else None
+    sig_opts = _signal_kwargs_from_config(config, benchmark_close=bench_close)
+    disp_ids = lake_store.get_active_disposition_ids(end_iso)
+
+    from taxonomy_service import FOUR_DIGIT_RE
+
+    all_prices: list[pd.DataFrame] = []
+    alignment_signals: list[dict[str, object]] = []
+    failures: list[dict[str, str]] = []
+    meta_cols = ["stock_id", "stock_name", "industry_category", "market"]
+
+    for sid_raw, grp in bars_all.groupby("stock_id", sort=False):
+        sid = str(sid_raw).strip()
+        if sid in excluded_ids or (only_4digits and not FOUR_DIGIT_RE.match(sid)):
+            continue
+        meta_info = info_lookup.get(sid, {})
+        first = grp.iloc[0]
+        sname = meta_info.get("stock_name") or str(first.get("stock_name") or "").strip() or sid
+        ind = meta_info.get("industry_category") or str(first.get("industry_category") or "").strip() or "其他"
+        mkt = str(first.get("market") or "").strip() or meta_info.get("market") or "上市"
+        if ind in excluded_cats or (allowed_markets and mkt not in allowed_markets):
+            continue
+        if not passes_liquidity_median_guard(
+            grp,
+            min_med_turn,
+            min_price=min_price_val,
+            liquidity_tiers=tiers_cfg,
+        ):
+            continue
+        try:
+            analyzed = add_moving_averages(grp)
+            analyzed = analyzed.loc[analyzed["date"] >= pd.Timestamp(report_start)].copy()
+            if analyzed.empty or analyzed["MA189"].notna().sum() == 0:
+                continue
+            analyzed["stock_id"] = sid
+            analyzed["stock_name"] = sname
+            analyzed["industry_category"] = ind
+            analyzed["market"] = mkt
+            analyzed = analyzed.loc[:, meta_cols + [c for c in analyzed.columns if c not in meta_cols]]
+            all_prices.append(analyzed)
+            if sid not in disp_ids:
+                sig = classify_latest_alignment_signal(analyzed, **sig_opts)
+                if sig is not None:
+                    alignment_signals.append(
+                        {
+                            "market": mkt,
+                            "industry_category": ind,
+                            "stock_id": sid,
+                            "stock_name": sname,
+                            **sig,
+                        }
+                    )
+        except Exception as err:  # noqa: BLE001
+            failures.append({"stock_id": sid, "stock_name": sname, "error": str(err)})
+
+    price_frame = (
+        pd.concat(all_prices, ignore_index=True)
+        if all_prices
+        else pd.DataFrame(columns=[*meta_cols, "date", "close", *(f"MA{p}" for p in MOVING_AVERAGE_PERIODS)])
+    )
+    align_frame = pd.DataFrame(alignment_signals, columns=ALIGNMENT_CSV_COLUMNS)
+    fail_frame = pd.DataFrame(failures, columns=["stock_id", "stock_name", "error"])
+    return {
+        "prices": price_frame.drop_duplicates(subset=["stock_id", "date"]).reset_index(drop=True),
+        "alignment_signals": align_frame.drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
+        "failures": fail_frame.drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
+    }
+
+
 def scan_configured_universe(
     loader: DataLoader,
     stock_info: pd.DataFrame,
@@ -5324,80 +5941,111 @@ def scan_configured_universe(
     all_failures: list[Path] = []
     failed_groups: list[str] = []
 
+    lake_store: Any | None = None
+    lake_report_files: dict[str, pd.DataFrame] | None = None
+    if config.get("enable_market_lake"):
+        try:
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore
+
+            lake_path = Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            lake_store = MarketLakeStore(lake_path)
+            if stock_info is not None and not stock_info.empty:
+                lake_store.upsert_stock_master_from_info(stock_info)
+            try:
+                lake_store.sync_daily(today)
+            except Exception:
+                logger.warning("Market Lake 每日免費增量同步失敗（改用既有本地水位）", exc_info=True)
+            lake_report_files = _scan_universe_from_market_lake(
+                lake_store, stock_info, config, as_of=today
+            )
+            if lake_report_files is not None:
+                print(
+                    f"[market-lake] ⚡ 已啟用本地資料湖秒級全市場掃描（合格池 "
+                    f"{lake_report_files['prices']['stock_id'].nunique()} 檔、"
+                    f"訊號 {len(lake_report_files['alignment_signals'])} 檔，0 FinMind 額度）。"
+                )
+            else:
+                print(
+                    f"[market-lake] 本地資料湖目前 {lake_store.trading_day_count()} 個完整交易日"
+                    f"（未達 {int(config.get('market_lake_min_trading_days', 200))} 日門檻），"
+                    "自動退回 FinMind 掃描（已同步累積今日快照）。"
+                )
+        except Exception:
+            logger.warning("Market Lake 初始化失敗，自動退回 FinMind 掃描", exc_info=True)
+            lake_store = None
+            lake_report_files = None
+
+    tiers_cfg = (
+        config.get("liquidity_tiers")
+        if (str(config.get("volume_filter_mode", "")) == "tiered_and" and isinstance(config.get("liquidity_tiers"), list))
+        else None
+    )
+    min_price_cfg = config.get("min_stock_price_twd")
+    min_price_val = (
+        float(min_price_cfg)
+        if isinstance(min_price_cfg, (int, float)) and not isinstance(min_price_cfg, bool)
+        else None
+    )
+    sig_opts_cfg = _signal_kwargs_from_config(config)
+
     with tempfile.TemporaryDirectory(prefix="finmind-daily-") as temp_path:
         temporary_output = Path(temp_path)
-        with _rate_limit_finmind_http_requests(limiter, only_hosts=("finmindtrade.com",)):
-            for (market, industry), stocks in universe.items():
-                if stocks.empty:
-                    logger.warning("No eligible stocks for %s / %s", market, industry)
-                    continue
-                try:
-                    paths = scan_industry(
-                        loader=loader,
-                        stocks=stocks,
-                        market=market,
-                        industry=industry,
-                        output_dir=temporary_output,
-                        as_of=today,
-                        request_pause_seconds=None,
-                        min_median_turnover=float(
-                            config.get("min_median_turnover_20d_twd", MIN_MEDIAN_TURNOVER_20D_TWD)
-                        ),
-                        enable_ex_dividend_compensation=bool(
-                            config.get("enable_ex_dividend_compensation", False)
-                        ),
-                    )
-                except Exception:
-                    logger.exception("Failed to scan %s / %s", market, industry)
-                    failed_groups.append(f"{market}/{industry}")
-                    continue
-                all_prices.append(paths[0])
-                all_alignments.append(paths[1])
-                if paths[2] is not None:
-                    all_failures.append(paths[2])
+        if lake_report_files is not None:
+            report_files = lake_report_files
+        else:
+            with _rate_limit_finmind_http_requests(limiter, only_hosts=("finmindtrade.com",)):
+                for (market, industry), stocks in universe.items():
+                    if stocks.empty:
+                        logger.warning("No eligible stocks for %s / %s", market, industry)
+                        continue
+                    try:
+                        paths = scan_industry(
+                            loader=loader,
+                            stocks=stocks,
+                            market=market,
+                            industry=industry,
+                            output_dir=temporary_output,
+                            as_of=today,
+                            request_pause_seconds=None,
+                            min_median_turnover=float(
+                                config.get("min_median_turnover_20d_twd", MIN_MEDIAN_TURNOVER_20D_TWD)
+                            ),
+                            enable_ex_dividend_compensation=bool(
+                                config.get("enable_ex_dividend_compensation", False)
+                            ),
+                            min_price=min_price_val,
+                            liquidity_tiers=tiers_cfg,
+                            signal_kwargs=sig_opts_cfg,
+                        )
+                    except Exception:
+                        logger.exception("Failed to scan %s / %s", market, industry)
+                        failed_groups.append(f"{market}/{industry}")
+                        continue
+                    all_prices.append(paths[0])
+                    all_alignments.append(paths[1])
+                    if paths[2] is not None:
+                        all_failures.append(paths[2])
 
-        raw_prices = _combine_csvs(
-            all_prices,
-            [
-                "stock_id",
-                "stock_name",
-                "industry_category",
-                "market",
-                "date",
-                "close",
-                *(f"MA{period}" for period in MOVING_AVERAGE_PERIODS),
-            ],
-        )
-        raw_signals = _combine_csvs(
-            all_alignments,
-            [
-                "market",
-                "industry_category",
-                "stock_id",
-                "stock_name",
-                "date",
-                "close",
-                "MA3",
-                "MA17",
-                "MA45",
-                "MA117",
-                "MA189",
-                "MA17_MA45_gap_percent",
-                "signal",
-                "ma17_trend",
-                "vol_lots",
-                "vol_ma5_lots",
-                "vol_ma20_lots",
-                "vol_status",
-            ],
-        )
-        report_files = {
-            "prices": raw_prices.drop_duplicates(subset=["stock_id", "date"]).reset_index(drop=True),
-            "alignment_signals": raw_signals.drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
-            "failures": _combine_csvs(
-                all_failures, ["stock_id", "stock_name", "error"]
-            ).drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
-        }
+            raw_prices = _combine_csvs(
+                all_prices,
+                [
+                    "stock_id",
+                    "stock_name",
+                    "industry_category",
+                    "market",
+                    "date",
+                    "close",
+                    *(f"MA{period}" for period in MOVING_AVERAGE_PERIODS),
+                ],
+            )
+            raw_signals = _combine_csvs(all_alignments, ALIGNMENT_CSV_COLUMNS)
+            report_files = {
+                "prices": raw_prices.drop_duplicates(subset=["stock_id", "date"]).reset_index(drop=True),
+                "alignment_signals": raw_signals.drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
+                "failures": _combine_csvs(
+                    all_failures, ["stock_id", "stock_name", "error"]
+                ).drop_duplicates(subset=["stock_id"]).reset_index(drop=True),
+            }
 
         # 若設定了大盤基準（例如 TAIEX），在掃描完成後一併抓取並快取大盤日線，同時追加進 prices.csv
         market_regime: dict[str, object] | None = None
@@ -5431,12 +6079,44 @@ def scan_configured_universe(
                 except Exception:
                     logger.warning("Failed to append benchmark %s to prices.csv", benchmark_id, exc_info=True)
 
+            # FinMind 路徑補算 RS 20d 過濾（確保與資料湖路徑口徑一致）
+            if lake_report_files is None and not report_files["alignment_signals"].empty:
+                bench_ser = _extract_benchmark_series(report_files["prices"], benchmark_id)
+                if bench_ser is not None and config.get("alignment_min_rs_20d_pct") is not None:
+                    min_rs = float(config["alignment_min_rs_20d_pct"])
+                    kept_rows = []
+                    for r in report_files["alignment_signals"].to_dict("records"):
+                        g_sub = report_files["prices"][report_files["prices"]["stock_id"].astype(str) == str(r["stock_id"])]
+                        rs_v = _compute_rs_20d_pct(g_sub.sort_values("date"), bench_ser)
+                        r["rs_20d_pct"] = rs_v if rs_v is not None else ""
+                        if rs_v is None or rs_v >= min_rs:
+                            kept_rows.append(r)
+                    report_files["alignment_signals"] = pd.DataFrame(kept_rows, columns=ALIGNMENT_CSV_COLUMNS)
+
         report_paths = {
             name: daily_directory / f"{today.isoformat()}_{name}.csv"
             for name in report_files
         }
         for name, frame in report_files.items():
             _atomic_write_csv(frame, report_paths[name])
+
+        # SASD v6.5.0：三軌「起漲前」早期潛伏雷達（預設 Shadow 模式，僅寫本地 CSV，0 AI Token）
+        if config.get("enable_early_radar") and not report_files["prices"].empty:
+            try:
+                from early_radar import scan_early_radars
+
+                er_df = scan_early_radars(
+                    report_files["prices"],
+                    as_of=today,
+                    config=config,
+                    lake_store=lake_store,
+                )
+                er_path = daily_directory / f"{today.isoformat()}_early_radar_signals.csv"
+                _atomic_write_csv(er_df, er_path)
+                report_paths["early_radar_signals"] = er_path
+                print(f"[early-radar] Shadow 掃描完成：命中 {len(er_df)} 檔 → {er_path.name}")
+            except Exception:
+                logger.warning("Early radar shadow 掃描略過", exc_info=True)
 
     failures = report_files["failures"]
     alignment_signals = report_files["alignment_signals"]
@@ -5479,20 +6159,6 @@ def scan_configured_universe(
             replace_date=True,
         )
 
-    market_regime: dict[str, object] | None = None
-    if config.get("enable_market_regime"):
-        benchmark_id = str(config.get("market_benchmark_id") or "TAIEX")
-        with _rate_limit_finmind_http_requests(limiter, only_hosts=("finmindtrade.com",)):
-            market_regime = fetch_or_load_market_regime(
-                daily_directory=daily_directory,
-                as_of=today,
-                loader=loader,
-                benchmark_id=benchmark_id,
-                enable_dual_index_router=bool(config.get("enable_dual_index_regime_router", False)),
-                futures_surge_lots=float(config.get("futures_net_short_surge_lots", 3500.0)),
-                futures_total_limit=float(config.get("futures_total_net_short_limit", 42000.0)),
-            )
-
     # SASD v6.2.0：盤後自動回填 signal_audit_log 之 T+1~T+10 實盤路徑（含速率控管之 FinMind 備援）並同步 Google Sheets
     if config.get("enable_signal_audit"):
         try:
@@ -5516,7 +6182,7 @@ def scan_configured_universe(
             publish_portal_data(
                 config,
                 as_of=today,
-                output_root=output_directory,
+                output_root=output_root,
                 commit_message=f"Update quant portal 19:00 scan ({today.isoformat()})",
             )
         except Exception:
@@ -5568,6 +6234,12 @@ SIGNAL_CSV_COLUMNS = [
     "vol_ma5_lots",
     "vol_ma20_lots",
     "vol_status",
+    "bias17_pct",
+    "close_strength",
+    "day_ret_pct",
+    "rs_20d_pct",
+    "med_vol_20d_lots",
+    "med_turnover_20d_yi",
 ]
 ALIGNMENT_CSV_COLUMNS = [
     "MA17_MA45_gap_percent" if column == "gap_percent" else column
@@ -5577,6 +6249,8 @@ ALIGNMENT_CSV_COLUMNS = [
 
 def recalc_signals_from_prices(
     prices: pd.DataFrame,
+    *,
+    config: Mapping[str, object] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """純本地運算：以已存檔的 prices.csv（內含完整均線與成交量）重新套用訊號規則。
 
@@ -5591,21 +6265,51 @@ def recalc_signals_from_prices(
             pd.DataFrame(columns=ALIGNMENT_CSV_COLUMNS),
         )
 
+    cfg = config or {}
+    benchmark_id = str(cfg.get("market_benchmark_id") or "TAIEX")
+    benchmark_ids = {"TAIEX", "TPEx", "OTC", benchmark_id}
+    tiers_cfg = (
+        cfg.get("liquidity_tiers")
+        if (str(cfg.get("volume_filter_mode", "")) == "tiered_and" and isinstance(cfg.get("liquidity_tiers"), list))
+        else None
+    )
+    min_price_val = (
+        float(cfg["min_stock_price_twd"])
+        if isinstance(cfg.get("min_stock_price_twd"), (int, float))
+        and not isinstance(cfg.get("min_stock_price_twd"), bool)
+        else None
+    )
+
     frame = prices.copy()
     frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
     frame = frame.dropna(subset=["date"]).sort_values(["stock_id", "date"])
+    bench_close = _extract_benchmark_series(frame, benchmark_id)
+    sig_opts = _signal_kwargs_from_config(config, benchmark_close=bench_close)
+
     for stock_id, group in frame.groupby("stock_id", sort=False):
+        sid = str(stock_id).strip()
+        if sid in benchmark_ids:
+            continue
         first = group.iloc[0]
+        if str(first.get("industry_category", "")).strip() == "大盤":
+            continue
+        if tiers_cfg is not None and not passes_liquidity_median_guard(
+            group,
+            float(cfg.get("min_median_turnover_20d_twd", MIN_MEDIAN_TURNOVER_20D_TWD)),
+            min_price=min_price_val,
+            liquidity_tiers=tiers_cfg,
+        ):
+            continue
         meta = {
             "market": first.get("market", ""),
             "industry_category": first.get("industry_category", ""),
-            "stock_id": str(stock_id),
+            "stock_id": sid,
             "stock_name": first.get("stock_name", ""),
         }
-        signal = classify_latest_signal(group)
+        signal = classify_latest_signal(group, **sig_opts)
         if signal is not None:
             signals.append({**meta, **signal})
-        alignment = classify_latest_alignment_signal(group)
+        alignment = classify_latest_alignment_signal(group, **sig_opts)
         if alignment is not None:
             alignments.append({**meta, **alignment})
 
@@ -5635,7 +6339,7 @@ def recalc_from_cache(
         )
 
     prices = pd.read_csv(prices_path, dtype={"stock_id": str})
-    signals, alignments = recalc_signals_from_prices(prices)
+    signals, alignments = recalc_signals_from_prices(prices, config=config)
     print(
         f"[recalc] 讀取 {prices_path.name}（{prices['stock_id'].nunique()} 檔）；"
         f"均線排列清單 {len(alignments)} 檔。"
@@ -6045,6 +6749,80 @@ def _make_parser() -> argparse.ArgumentParser:
     portal_parser.add_argument("--date", help="指定發布基準日期 YYYY-MM-DD（預設今日）")
     portal_parser.add_argument("--output-dir", type=Path, help="覆寫 finmind_reports 根目錄")
     portal_parser.add_argument("--dry-run", action="store_true", help="僅於本地 finmind_reports/portal 產出預覽 JSON，不上傳 GitHub")
+
+    # --- SASD v6.5.0：本地全市場資料湖 (PLAN 2) ＋ 早期潛伏雷達與回測實驗室 (PLAN 3) ---
+    lsd_parser = subparsers.add_parser(
+        "lake-sync-daily",
+        help="SASD v6.5.0：抓取單日免費 TWSE/TPEx 全市場日K、法人、資券、估值與公告寫入本地 SQLite 資料湖",
+    )
+    lsd_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    lsd_parser.add_argument("--date", help="指定交易日 YYYY-MM-DD（預設今日）")
+    lsd_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    lsd_parser.add_argument("--delay", type=float, default=1.4, help="per-host 請求間隔秒數（預設 1.4）")
+    lsd_parser.add_argument("--with-monthly-rev", action="store_true", help="同步最新全市場上市/上櫃月營收")
+    lsd_parser.add_argument("--with-tdcc", action="store_true", help="同步最新 TDCC 週集保大戶分散表")
+    lsd_parser.add_argument("--no-actions", action="store_true", help="略過近 30 日除權息／減資表同步")
+    lsd_parser.add_argument("--no-alerts", action="store_true", help="略過注意／處置股名單同步")
+
+    lbf_parser = subparsers.add_parser(
+        "lake-backfill",
+        help="SASD v6.5.0：斷點續傳回補歷史全市場免費數據（TWSE/TPEx），預設 2 年（可隨時 Ctrl+C 續跑）",
+    )
+    lbf_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    lbf_parser.add_argument("--years", type=float, default=2.0, help="回補年數（預設 2.0）")
+    lbf_parser.add_argument("--from-date", help="起始日 YYYY-MM-DD（優先於 --years）")
+    lbf_parser.add_argument("--to-date", help="結束日 YYYY-MM-DD（預設今日）")
+    lbf_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    lbf_parser.add_argument("--delay", type=float, default=1.5, help="per-host 禮貌限速秒數（預設 1.5，避開 TPEx WAF）")
+    lbf_parser.add_argument("--datasets", default="bars,inst,margin,val", help="回補資料集（逗號分隔：bars,inst,margin,val）")
+    lbf_parser.add_argument("--no-actions", action="store_true", help="略過除權息／減資表同步與前複權重算")
+
+    lss_parser = subparsers.add_parser(
+        "lake-sync-sheets",
+        help="SASD v6.5.0：唯讀鏡像公用 Google Sheet（月營收/季報/股利/歷史訊號/Signal_Audit_Log）至本地資料湖",
+    )
+    lss_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    lss_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    lss_parser.add_argument(
+        "--include-private",
+        action="store_true",
+        help="同時唯讀鏡像個人台新 Google Sheet 至獨立隔離之 data/private_trades_local.sqlite3（不含 account_no）",
+    )
+    lss_parser.add_argument("--private-db-path", type=Path, help="覆寫 private_trades_local.sqlite3 路徑")
+
+    lst_parser = subparsers.add_parser(
+        "lake-status",
+        help="SASD v6.5.0：檢視本地 market_lake.sqlite3 各表筆數、日期區間與秒級掃描就緒狀態",
+    )
+    lst_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    lst_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+
+    er_parser = subparsers.add_parser(
+        "early-radar",
+        help="SASD v6.5.0：執行三軌「起漲前」早期潛伏雷達（A 營收籌碼 / B VCP 壓縮 / C 底部翻揚）",
+    )
+    er_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    er_parser.add_argument("--date", help="指定基準日 YYYY-MM-DD（預設今日）")
+    er_parser.add_argument("--output-dir", type=Path, help="覆寫 output_directory")
+    er_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    er_parser.add_argument("--dry-run", action="store_true", help="僅印出結果，不寫入 CSV")
+
+    bt_parser = subparsers.add_parser(
+        "backtest-lab",
+        help="SASD v6.5.0：無未來函數量化回測、飆股前兆指紋逆向工程與 AI／行為審計實驗室",
+    )
+    bt_parser.add_argument("lab_action", choices=["mine-winners", "compare-strategies", "audit-ai"])
+    bt_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    bt_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    bt_parser.add_argument("--from-date", help="回測起始日 YYYY-MM-DD")
+    bt_parser.add_argument("--to-date", help="回測結束日 YYYY-MM-DD")
+    bt_parser.add_argument("--friction-pct", type=float, default=0.585, help="雙邊摩擦成本 %%（預設 0.585）")
+    bt_parser.add_argument("--step-days", type=int, default=1, help="策略回測取樣步長（預設 1 每日；設 2~5 可加速）")
+    bt_parser.add_argument("--min-gain-pct", type=float, default=20.0, help="mine-winners 20 日漲幅門檻 %%（預設 20）")
+    bt_parser.add_argument("--max-dd-pct", type=float, default=-8.0, help="mine-winners 期間最大回撤下限 %%（預設 -8）")
+    bt_parser.add_argument("--include-private", action="store_true", help="audit-ai 附掛個人隔離 DB 行為復盤（另存 PRIVATE_ 檔）")
+    bt_parser.add_argument("--private-db-path", type=Path, help="覆寫 private_trades_local.sqlite3 路徑")
+    bt_parser.add_argument("--output", type=Path, help="覆寫輸出 Markdown 報告路徑")
     return parser
 
 
@@ -6237,6 +7015,170 @@ def main(argv: list[str] | None = None) -> int:
                     f"清理過期 {len(res.get('deleted', []))} 檔｜Commit: {res.get('commit_sha', '')[:8]}"
                     + (f"｜網址：{res.get('portal_url')}" if res.get("portal_url") else "")
                 )
+            return 0
+
+        if args.command == "lake-status":
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            store = MarketLakeStore(db_p)
+            st = store.status_summary()
+            min_days = int(config.get("market_lake_min_trading_days", 200))
+            ready = "✅ 已就緒（19:00 將啟用秒級本地掃描）" if st["full_trading_days"] >= min_days else f"⏳ 累積中（{st['full_trading_days']}/{min_days} 個完整交易日）"
+            print(f"[lake-status] DB: {st['db_path']} ({st['size_mb']} MB)")
+            print(f"  日期區間：{st['min_date'] or '-'} ~ {st['max_date'] or '-'}（共 {st['distinct_bar_dates']} 日｜完整日 {st['full_trading_days']}）")
+            print(f"  已下市保留股數：{st['delisted_stocks']} 檔｜秒級掃描狀態：{ready}")
+            for tbl, cnt in st["tables"].items():
+                print(f"    - {tbl:22s}: {cnt:,} rows")
+            return 0
+
+        if args.command == "lake-sync-daily":
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore, RateLimitedSession
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            as_of_dt = date.fromisoformat(args.date) if args.date else _today_in_taipei()
+            store = MarketLakeStore(db_p, http=RateLimitedSession(min_delay_sec=args.delay))
+            res = store.sync_daily(
+                as_of_dt,
+                with_monthly_rev=bool(args.with_monthly_rev),
+                with_tdcc=bool(args.with_tdcc),
+                with_actions=(not args.no_actions),
+                with_alerts=(not args.no_alerts),
+            )
+            print(f"[lake-sync-daily] {as_of_dt.isoformat()} 完成：{res} → {db_p}")
+            return 0
+
+        if args.command == "lake-backfill":
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore, RateLimitedSession
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            end_dt = date.fromisoformat(args.to_date) if args.to_date else _today_in_taipei()
+            start_dt = (
+                date.fromisoformat(args.from_date)
+                if args.from_date
+                else (end_dt - timedelta(days=int(round(float(args.years) * 365.25))))
+            )
+            ds_list = [d.strip() for d in str(args.datasets).split(",") if d.strip()]
+            store = MarketLakeStore(db_p, http=RateLimitedSession(min_delay_sec=args.delay))
+            print(
+                f"[lake-backfill] 開始斷點續傳回補：{start_dt.isoformat()} ~ {end_dt.isoformat()}"
+                f"｜datasets={ds_list}｜delay={args.delay}s → {db_p}"
+            )
+
+            def _cb(i: int, tot: int, iso: str, cnts: Mapping[str, int]) -> None:
+                print(f"  [{i}/{tot}] {iso} -> {dict(cnts)}", flush=True)
+
+            totals = store.backfill_range(
+                start_dt,
+                end_dt,
+                datasets=ds_list,
+                include_actions=(not args.no_actions),
+                progress_callback=_cb,
+            )
+            print(f"[lake-backfill] 完成彙總：{totals}")
+            return 0
+
+        if args.command == "lake-sync-sheets":
+            from market_lake import (
+                DEFAULT_MARKET_LAKE_PATH,
+                DEFAULT_PRIVATE_TRADES_PATH,
+                MarketLakeStore,
+                mirror_private_taishin_sheet,
+            )
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            store = MarketLakeStore(db_p)
+            pub_counts = store.mirror_public_google_sheet()
+            print(f"[lake-sync-sheets] 公用 Google Sheet 鏡像完成：{pub_counts} → {db_p}")
+            if args.include_private:
+                priv_p = args.private_db_path or DEFAULT_PRIVATE_TRADES_PATH
+                priv_counts = mirror_private_taishin_sheet(priv_p)
+                print(f"[lake-sync-sheets] 🔒 個人對帳單已隔離鏡像完成：{priv_counts} → {priv_p}（嚴禁上傳）")
+            return 0
+
+        if args.command == "early-radar":
+            from early_radar import scan_early_radars
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore
+
+            config = load_scan_config(args.config)
+            output_root = args.output_dir or Path(str(config["output_directory"]))
+            daily_dir = output_root / "daily"
+            as_of_dt = date.fromisoformat(args.date) if args.date else _today_in_taipei()
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            lake_opt = MarketLakeStore(db_p) if db_p.is_file() else None
+            prices_path = daily_dir / f"{as_of_dt.isoformat()}_prices.csv"
+            if prices_path.is_file():
+                prices_df = pd.read_csv(prices_path, dtype={"stock_id": str})
+            elif lake_opt is not None and lake_opt.trading_day_count() >= 60:
+                f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=INDICATOR_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+                prices_df = lake_opt.load_bars_dataframe(f_start, as_of_dt.isoformat(), adjusted=True, include_delisted=False)
+            else:
+                raise FileNotFoundError(f"找不到 {prices_path} 且本地資料湖交易日不足 60 日。")
+
+            bench_s = None
+            if lake_opt is not None:
+                f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=INDICATOR_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+                idx_s = lake_opt.load_index_close_series(str(config.get("market_benchmark_id") or "TAIEX"), f_start, as_of_dt.isoformat())
+                if not idx_s.empty:
+                    bench_s = idx_s.reset_index(drop=True)
+
+            er_df = scan_early_radars(
+                prices_df,
+                as_of=as_of_dt,
+                config=config,
+                lake_store=lake_opt,
+                benchmark_close=bench_s,
+            )
+            print(f"[early-radar] {as_of_dt.isoformat()} 命中 {len(er_df)} 檔早期潛伏股：")
+            if not er_df.empty:
+                cols = ["stock_id", "stock_name", "close", "resonance_tag", "radars_hit", "composite_score", "bias17_pct", "rs_20d_pct", "summary_note"]
+                print(er_df[[c for c in cols if c in er_df.columns]].head(25).to_string(index=False))
+            if not args.dry_run:
+                out_csv = daily_dir / f"{as_of_dt.isoformat()}_early_radar_signals.csv"
+                _atomic_write_csv(er_df, out_csv)
+                print(f"[early-radar] 已寫入 {out_csv}")
+            return 0
+
+        if args.command == "backtest-lab":
+            from backtest_lab import audit_ai_and_behavior, compare_strategies, mine_winner_fingerprints
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, DEFAULT_PRIVATE_TRADES_PATH
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            if args.lab_action == "mine-winners":
+                res = mine_winner_fingerprints(
+                    db_p,
+                    from_date=args.from_date,
+                    to_date=args.to_date,
+                    min_gain_pct=float(args.min_gain_pct),
+                    max_dd_pct=float(args.max_dd_pct),
+                    config=config,
+                    output_path=args.output,
+                )
+                print(f"[backtest-lab] 飆股指紋分析完成（{res['winner_events']} 筆事件）→ {res['report_path']}")
+            elif args.lab_action == "compare-strategies":
+                res = compare_strategies(
+                    db_p,
+                    from_date=args.from_date,
+                    to_date=args.to_date,
+                    friction_pct=float(args.friction_pct),
+                    sample_step_days=int(args.step_days),
+                    config=config,
+                    output_path=args.output,
+                )
+                print(f"[backtest-lab] 策略對決回測完成：{res['records']} → {res['report_path']}")
+            else:
+                priv_p = (args.private_db_path or DEFAULT_PRIVATE_TRADES_PATH) if args.include_private else None
+                res = audit_ai_and_behavior(
+                    db_p,
+                    private_db_path=priv_p,
+                    output_path=args.output,
+                )
+                print(f"[backtest-lab] AI 審計報告完成（audit={res['audit_rows']} / picks={res['picks_rows']}）→ {res['report_path']}")
             return 0
 
         if args.command == "init-universe":
