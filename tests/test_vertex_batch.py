@@ -51,6 +51,8 @@ class VertexBatchEngineTests(unittest.TestCase):
             "GOOGLE_CLOUD_PROJECT_ID": "proj",
             "GOOGLE_CLOUD_LOCATION": "us-central1",
             "BQ_LOG_ENABLED": "false",
+            "VERTEX_MID_THINKING_LEVEL": "",
+            "VERTEX_HIGH_THINKING_LEVEL": "",
         }
         self._env = patch.dict(os.environ, env)
         self._env.start()
@@ -170,6 +172,42 @@ class VertexBatchEngineTests(unittest.TestCase):
         rows_unlim = self.bq.load_table_from_json.call_args_list[0].args[0]
         req_unlim = json.loads(rows_unlim[0]["request"])
         self.assertNotIn("generationConfig", req_unlim)
+
+    def test_batch_response_schema_serialized_into_generation_config(self) -> None:
+        from pydantic import BaseModel, Field
+
+        class _Item(BaseModel):
+            stock_no: str = Field(description="股票代號")
+            score: float = Field(description="分數")
+
+        class _Out(BaseModel):
+            headline: str = Field(description="總評")
+            items: list[_Item]
+
+        self.get.return_value = _job("JOB_STATE_SUCCEEDED")
+        asyncio.run(
+            ai_service.run_vertex_batch_requests(
+                {"2330": "prompt A"},
+                model="gemini-4-hydrogen",
+                poll_interval_seconds=0.0,
+                temperature=0.0,
+                thinking_level="LOW",
+                response_schema=_Out,
+            )
+        )
+        rows = self.bq.load_table_from_json.call_args_list[0].args[0]
+        req = json.loads(rows[0]["request"])
+        gen_cfg = req["generationConfig"]
+        self.assertEqual(gen_cfg["temperature"], 0.0)
+        self.assertEqual(gen_cfg["thinkingConfig"], {"thinkingLevel": "LOW"})
+        self.assertEqual(gen_cfg["responseMimeType"], "application/json")
+        self.assertEqual(gen_cfg["responseSchema"]["type"], "OBJECT")
+        self.assertIn("headline", gen_cfg["responseSchema"]["properties"])
+        self.assertIn("items", gen_cfg["responseSchema"]["properties"])
+
+        with patch.dict(os.environ, {"VERTEX_BATCH_POLL_SECONDS": "30"}, clear=False):
+            self.assertEqual(ai_service.get_vertex_batch_poll_seconds(), 30.0)
+            self.assertEqual(ai_service.get_vertex_batch_poll_seconds(15.0), 15.0)
 
     def test_batch_status_error_preserved_in_perm_log(self) -> None:
         self.get.return_value = _job("JOB_STATE_SUCCEEDED")

@@ -952,6 +952,7 @@ class TestTaishinNova(unittest.TestCase):
                 as_of=date(2026, 11, 2),
                 post_discord=False,
                 dry_run=True,
+                use_vertex_batch=False,
                 macro_context_override=fake_macro,
                 picks_bundle_override=picks_with_2330,
             )
@@ -1102,6 +1103,7 @@ class TestTaishinNova(unittest.TestCase):
                     tech_map=tech_map,
                     deep_fund_map=deep_fund_map,
                     fresh_top_picks_block="- 候選 #1 `2330 台積電`",
+                    use_vertex_batch=False,
                 )
             )
 
@@ -1583,6 +1585,7 @@ class TestTaishinNova(unittest.TestCase):
                     tech_map=tech_map,
                     deep_fund_map=deep_fund_map,
                     picks_bundle=picks_bundle,
+                    use_vertex_batch=False,
                 )
             )
 
@@ -1900,7 +1903,10 @@ class TestTaishinNova(unittest.TestCase):
             return SimpleNamespace(text=stage2_json, model_version="gemini-3.8-flash")
 
         strat_out: dict[str, Any] = {}
-        with patch.object(svc, "ask_vertex_ai_with_meta", side_effect=_fake_two_stage):
+        with (
+            patch.dict("os.environ", {"GEMINI_API_KEY": ""}, clear=False),
+            patch.object(svc, "ask_vertex_ai_with_meta", side_effect=_fake_two_stage),
+        ):
             enriched, decisions, headline, model_ver = asyncio.run(
                 svc.run_morning_battle_ai_review(
                     active_memories,
@@ -1911,6 +1917,7 @@ class TestTaishinNova(unittest.TestCase):
                     eval_date=date(2026, 11, 24),
                     tech_map={},  # Missing tech_map -> must trigger tech_missing warning!
                     strategy_out=strat_out,
+                    use_vertex_batch=False,
                 )
             )
 
@@ -2039,7 +2046,10 @@ class TestTaishinNova(unittest.TestCase):
                 }
             }
             strategy_out: dict[str, Any] = {}
-            with patch("taishin_portfolio_service.ask_vertex_ai_with_meta") as mock_ai:
+            with (
+                patch("taishin_portfolio_service.ask_vertex_ai_with_meta") as mock_ai,
+                patch("taishin_portfolio_service.run_vertex_batch_requests") as mock_batch,
+            ):
                 reviewed, decisions, headline, mver = asyncio.run(
                     svc.run_morning_battle_ai_review(
                         active_mem,
@@ -2054,6 +2064,7 @@ class TestTaishinNova(unittest.TestCase):
                     )
                 )
             mock_ai.assert_not_called()
+            mock_batch.assert_not_called()
             self.assertEqual(mver, "DUMP_PROMPT_ONLY")
             self.assertEqual(decisions, {})
             self.assertEqual(headline, "")
@@ -2140,6 +2151,7 @@ class TestTaishinNova(unittest.TestCase):
                     macro_context={"prompt_block": "費半 +1.5%"},
                     eval_date=date(2026, 11, 24),
                     strategy_out=strat_out,
+                    use_vertex_batch=False,
                 )
             )
 
@@ -2155,6 +2167,305 @@ class TestTaishinNova(unittest.TestCase):
         self.assertEqual(model_ver, "gemini-4-neon")
         self.assertEqual(headline, "達發續抱觀察。")
         self.assertIn("守 590 防線", decisions["6526"]["order_instruction"])
+
+    def test_morning_brief_vertex_batch_stage1_and_free_stage2(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        import taishin_portfolio_service as svc
+
+        active_memories = [
+            {
+                "position_id": "2026-11-20_6526",
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "status": "OPEN",
+                "opened_date": "2026-11-20",
+                "avg_cost_price": 578.0,
+                "initial_tp1": 620.0,
+                "initial_tp2": 680.0,
+                "initial_sl": 560.0,
+                "trailing_stop": 590.0,
+                "entry_thesis": "多頭突破",
+                "invalidation_rule": "跌破 590",
+            }
+        ]
+        agg_holdings = {
+            "6526": {
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "qty": 100,
+                "avg_cost_price": 578.0,
+                "current_price": 606.0,
+                "market_value": 60600.0,
+                "unrealized_pnl": 2800.0,
+                "return_pct": 4.84,
+            }
+        }
+        stage1_md = "## 🧭 今日大盤\n偏多震盪。\n## 📋 決策錨點總表\n達發續抱守 590。"
+        stage2_json = json.dumps(
+            {
+                "morning_battle_headline": "Batch 戰略完成，達發續抱。",
+                "positions": [
+                    {
+                        "position_id": "2026-11-20_6526",
+                        "stock_no": "6526",
+                        "ai_action_tag": "🟢 順勢續抱",
+                        "recommended_trailing_stop": 590.0,
+                        "thesis_intact": True,
+                        "order_instruction": "續抱觀望，嚴守 590 元防線。",
+                        "pm_rationale": "結構維持偏多。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        batch_calls: list[dict[str, Any]] = []
+
+        async def _fake_batch(requests_map: dict[str, str], **kwargs: Any) -> dict[str, Any]:
+            batch_calls.append({"requests_map": dict(requests_map), "kwargs": dict(kwargs)})
+            cid = next(iter(requests_map))
+            return {cid: SimpleNamespace(text=stage1_md, model_version="gemini-4-neon")}
+
+        def _fake_free(prompt: str, **kwargs: Any) -> Any:
+            return SimpleNamespace(text=stage2_json, model_version="gemini-flash-lite-latest")
+
+        strat_out: dict[str, Any] = {}
+        with (
+            patch.dict(
+                "os.environ",
+                {
+                    "VERTEX_BATCH_ENABLED": "true",
+                    "AI_MODEL_HIGH": "gemini-4-neon",
+                    "AI_MODEL_BASE": "gemini-flash-lite-latest",
+                    "GEMINI_API_KEY": "free-key",
+                },
+                clear=False,
+            ),
+            patch.object(svc, "run_vertex_batch_requests", side_effect=_fake_batch),
+            patch.object(svc, "call_google_ai_structured", side_effect=_fake_free),
+            patch.object(svc, "ask_vertex_ai_with_meta") as mock_online,
+        ):
+            _, decisions, headline, model_ver = asyncio.run(
+                svc.run_morning_battle_ai_review(
+                    active_memories,
+                    agg_holdings=agg_holdings,
+                    public_cache={},
+                    market_regime={"light": "🟡黃燈", "summary": "🟡黃燈"},
+                    macro_context={"prompt_block": "費半 +1.5%"},
+                    eval_date=date(2026, 12, 8),
+                    strategy_out=strat_out,
+                )
+            )
+
+        mock_online.assert_not_called()
+        self.assertEqual(len(batch_calls), 1)
+        self.assertEqual(batch_calls[0]["kwargs"]["task_type"], "MORNING_BRIEF_STRATEGY")
+        self.assertEqual(batch_calls[0]["kwargs"]["model"], "gemini-4-neon")
+        self.assertEqual(batch_calls[0]["kwargs"]["timeout_seconds"], 3600.0)
+        cid = next(iter(batch_calls[0]["requests_map"]))
+        self.assertTrue(cid.endswith("_S1"))
+        self.assertEqual(batch_calls[0]["kwargs"]["stock_ids"], {cid: "PORTFOLIO"})
+        self.assertEqual(strat_out["stage1_call_mode"], "VERTEX_BATCH")
+        self.assertEqual(strat_out["stage2_call_mode"], "FREE_GOOGLE_AI")
+        self.assertEqual(model_ver, "gemini-4-neon")
+        self.assertEqual(headline, "Batch 戰略完成，達發續抱。")
+        self.assertIn("嚴守 590 元防線", decisions["6526"]["order_instruction"])
+
+    def test_morning_brief_vertex_batch_stage2_fallback_uses_batch_with_schema(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        import taishin_portfolio_service as svc
+
+        active_memories = [
+            {
+                "position_id": "2026-11-20_6526",
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "status": "OPEN",
+                "opened_date": "2026-11-20",
+                "avg_cost_price": 578.0,
+                "initial_tp1": 620.0,
+                "initial_tp2": 680.0,
+                "initial_sl": 560.0,
+                "trailing_stop": 590.0,
+                "entry_thesis": "多頭突破",
+                "invalidation_rule": "跌破 590",
+            }
+        ]
+        agg_holdings = {
+            "6526": {
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "qty": 100,
+                "avg_cost_price": 578.0,
+                "current_price": 606.0,
+                "market_value": 60600.0,
+                "unrealized_pnl": 2800.0,
+                "return_pct": 4.84,
+            }
+        }
+        stage1_md = "## 🧭 今日大盤\n偏多。\n## 📋 決策錨點總表\n達發續抱守 590。"
+        stage2_json = json.dumps(
+            {
+                "morning_battle_headline": "Stage 2 Batch 備援萃取成功。",
+                "positions": [
+                    {
+                        "position_id": "2026-11-20_6526",
+                        "stock_no": "6526",
+                        "ai_action_tag": "🟢 順勢續抱",
+                        "recommended_trailing_stop": 592.0,
+                        "thesis_intact": True,
+                        "order_instruction": "續抱觀望，守 592 元。",
+                        "pm_rationale": "Stage 2 Batch 萃取驗證。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        batch_calls: list[dict[str, Any]] = []
+
+        async def _fake_batch(requests_map: dict[str, str], **kwargs: Any) -> dict[str, Any]:
+            batch_calls.append({"requests_map": dict(requests_map), "kwargs": dict(kwargs)})
+            cid = next(iter(requests_map))
+            if kwargs["task_type"] == "MORNING_BRIEF_STRATEGY":
+                return {cid: SimpleNamespace(text=stage1_md, model_version="gemini-4-neon")}
+            return {cid: SimpleNamespace(text=stage2_json, model_version="gemini-4-hydrogen")}
+
+        strat_out: dict[str, Any] = {}
+        with (
+            patch.dict(
+                "os.environ",
+                {
+                    "VERTEX_BATCH_ENABLED": "true",
+                    "AI_MODEL_MID": "gemini-4-hydrogen",
+                    "AI_MODEL_HIGH": "gemini-4-neon",
+                    "GEMINI_API_KEY": "",
+                },
+                clear=False,
+            ),
+            patch.object(svc, "run_vertex_batch_requests", side_effect=_fake_batch),
+            patch.object(svc, "ask_vertex_ai_with_meta") as mock_online,
+        ):
+            _, decisions, headline, _ = asyncio.run(
+                svc.run_morning_battle_ai_review(
+                    active_memories,
+                    agg_holdings=agg_holdings,
+                    public_cache={},
+                    market_regime={"light": "🟡黃燈", "summary": "🟡黃燈"},
+                    macro_context={"prompt_block": "費半 +1.5%"},
+                    eval_date=date(2026, 12, 8),
+                    strategy_out=strat_out,
+                )
+            )
+
+        mock_online.assert_not_called()
+        self.assertEqual(len(batch_calls), 2)
+        self.assertEqual(batch_calls[0]["kwargs"]["task_type"], "MORNING_BRIEF_STRATEGY")
+        self.assertEqual(batch_calls[1]["kwargs"]["task_type"], "MORNING_BRIEF_EXTRACT")
+        self.assertEqual(batch_calls[1]["kwargs"]["model"], "gemini-4-hydrogen")
+        self.assertEqual(batch_calls[1]["kwargs"]["temperature"], 0.0)
+        self.assertEqual(batch_calls[1]["kwargs"]["thinking_level"], "LOW")
+        self.assertIsNotNone(batch_calls[1]["kwargs"]["response_schema"])
+        self.assertLessEqual(batch_calls[1]["kwargs"]["timeout_seconds"], 1200.0)
+        self.assertEqual(strat_out["stage1_call_mode"], "VERTEX_BATCH")
+        self.assertEqual(strat_out["stage2_call_mode"], "VERTEX_BATCH")
+        self.assertEqual(strat_out["stage2_model"], "gemini-4-hydrogen")
+        self.assertEqual(headline, "Stage 2 Batch 備援萃取成功。")
+        self.assertEqual(decisions["6526"]["trailing_stop"], 592.0)
+
+    def test_morning_brief_vertex_batch_failure_falls_back_to_online_and_cli_flags(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        import taishin_portfolio_service as svc
+
+        parser = svc.build_arg_parser()
+        self.assertIsNone(parser.parse_args(["morning-brief"]).batch)
+        self.assertTrue(parser.parse_args(["morning-brief", "--batch"]).batch)
+        self.assertFalse(parser.parse_args(["morning-brief", "--no-batch"]).batch)
+
+        active_memories = [
+            {
+                "position_id": "2026-11-20_6526",
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "status": "OPEN",
+                "opened_date": "2026-11-20",
+                "avg_cost_price": 578.0,
+                "initial_tp1": 620.0,
+                "initial_tp2": 680.0,
+                "initial_sl": 560.0,
+                "trailing_stop": 590.0,
+                "entry_thesis": "多頭突破",
+                "invalidation_rule": "跌破 590",
+            }
+        ]
+        agg_holdings = {
+            "6526": {
+                "stock_no": "6526",
+                "stock_name": "達發",
+                "qty": 100,
+                "avg_cost_price": 578.0,
+                "current_price": 606.0,
+                "market_value": 60600.0,
+                "unrealized_pnl": 2800.0,
+                "return_pct": 4.84,
+            }
+        }
+        stage1_md = "## 🧭 今日大盤\nOnline 降級備援完成。"
+        stage2_json = json.dumps(
+            {
+                "morning_battle_headline": "Batch 逾時已自動降級 Online 產出完整晨報。",
+                "positions": [
+                    {
+                        "position_id": "2026-11-20_6526",
+                        "stock_no": "6526",
+                        "ai_action_tag": "🟢 順勢續抱",
+                        "recommended_trailing_stop": 590.0,
+                        "thesis_intact": True,
+                        "order_instruction": "Online 備援續抱守 590 元。",
+                        "pm_rationale": "降級保險絲生效。",
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+
+        online_calls: list[dict[str, Any]] = []
+
+        async def _fake_online(prompt: str, **kwargs: Any) -> Any:
+            online_calls.append(kwargs)
+            if kwargs["task_type"] == "MORNING_BRIEF_STRATEGY":
+                return SimpleNamespace(text=stage1_md, model_version="gemini-4-neon")
+            return SimpleNamespace(text=stage2_json, model_version="gemini-4-hydrogen")
+
+        strat_out: dict[str, Any] = {}
+        with (
+            patch.dict("os.environ", {"VERTEX_BATCH_ENABLED": "true", "GEMINI_API_KEY": ""}, clear=False),
+            patch.object(svc, "run_vertex_batch_requests", side_effect=TimeoutError("Vertex Batch timeout")),
+            patch.object(svc, "ask_vertex_ai_with_meta", side_effect=_fake_online),
+        ):
+            _, decisions, headline, _ = asyncio.run(
+                svc.run_morning_battle_ai_review(
+                    active_memories,
+                    agg_holdings=agg_holdings,
+                    public_cache={},
+                    market_regime={"light": "🟡黃燈", "summary": "🟡黃燈"},
+                    macro_context={"prompt_block": "費半 +1.5%"},
+                    eval_date=date(2026, 12, 8),
+                    strategy_out=strat_out,
+                    use_vertex_batch=True,
+                )
+            )
+
+        self.assertEqual(len(online_calls), 2)
+        self.assertEqual(online_calls[0]["task_type"], "MORNING_BRIEF_STRATEGY")
+        self.assertEqual(online_calls[1]["task_type"], "MORNING_BRIEF_EXTRACT")
+        self.assertEqual(strat_out["stage1_call_mode"], "ONLINE_VERTEX")
+        self.assertEqual(strat_out["stage2_call_mode"], "ONLINE_VERTEX")
+        self.assertEqual(headline, "Batch 逾時已自動降級 Online 產出完整晨報。")
+        self.assertIn("Online 備援續抱", decisions["6526"]["order_instruction"])
 
 
 if __name__ == "__main__":

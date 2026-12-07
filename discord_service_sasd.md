@@ -25,7 +25,7 @@
 4. [第四章：AI 賦能盤點與 Prompt 資訊供給規格 (AI Context Inventory)](#第四章ai-賦能盤點與-prompt-資訊供給規格-ai-context-inventory)
    * 4.1 任務一：Stage 1 外部法說指引與輿情事實查核
    * 4.2 任務二：Stage 2 個股深度基本面與技術面綜合診斷
-   * 4.3 任務三：08:15 開盤作戰晨報 AI 劇本生成
+   * 4.3 任務三：07:30 開盤作戰晨報 AI 劇本生成 (Vertex Batch)
    * 4.4 任務四：22:45 建倉記憶歸因與盤後持股健診
    * 4.5 ★ AI 資訊供給充足度評估與未來擴充建議表
 5. [第五章：系統效益分析 (Benefits Analysis)](#第五章系統效益分析-benefits-analysis)
@@ -59,7 +59,7 @@
 | **FR-03** | **雙層 AI 財報診斷** | 結合產業分類規則（Sub-sector Taxonomy）與 Google Sheets 12 分頁財報快取，對候選股執行「真實性檢驗（Reality Check）」，並支援單筆即時與 Vertex AI Batch 離線批次雙模式。 |
 | **FR-04** | **互動式圖表戰情室** | 自動產出包含 K 線、四條核心均線（17/45/117/189MA）、成交量、法人買賣超與財報儀表板的 Plotly 互動網頁，並自動發布至 GitHub Pages。 |
 | **FR-05** | **台新證券帳務與交割連動** | 串接台新證券 Nova API，同步庫存成本、歷史已實現損益、計算 $T+2$ 交割款需求，並提供 0050 智慧不定期定額評估。 |
-| **FR-06** | **建倉記憶與紀律風控** | 自動記錄每筆買進部位的「初始目標價（TP1/TP2）、初始停損價（SL）與進場理由」，每日 08:15 結合隔夜美股生成開盤作戰晨報，並於 22:45 執行盤後歸因健診。 |
+| **FR-06** | **建倉記憶與紀律風控** | 自動記錄每筆買進部位的「初始目標價（TP1/TP2）、初始停損價（SL）與進場理由」，每日 07:30 結合隔夜美股透過 Vertex AI Batch 生成開盤作戰晨報，並於 22:45 執行盤後歸因健診。 |
 
 ---
 
@@ -188,7 +188,7 @@ graph TB
 
 | 排程時間 (CST) | Systemd Timer / Service | 執行入口與核心職責 | 標準化 Discord 報表標題（無時間前綴） |
 | :--- | :--- | :--- | :--- |
-| **08:15** | `taishin-morning-brief.timer` | 盤前隔夜美股與波段持股開盤作戰指令 (`taishin_portfolio_service.py morning-brief`) | `☀️ 【台新證券 盤前開盤作戰晨報】` |
+| **07:30** | `taishin-morning-brief.timer` | 盤前隔夜美股與波段持股開盤作戰指令 (`taishin_portfolio_service.py morning-brief`，Vertex AI Batch) | `☀️ 【台新證券 盤前開盤作戰晨報】` |
 | **13:15** | `taishin-dca-0050.timer` | 0050 每週智慧尋底定投評估 (`taishin_portfolio_service.py eval-dca-0050`) | `📈 【0050 每週智慧尋底定投評估】` |
 | **19:00** | `finmind-scan.timer` | 全市場日K、均線、大盤紅綠燈與融資水位掃描 (`finmind_stock_scanner.py`) | `📊 【台股盤後量化掃描快報】` |
 | **21:30** | `finmind-ai-pick.timer` | 均線多頭順勢選股與 Stage 2 跨股總決策 (`alignment_ai_picker.py` trend mode) | `🎯 【AI 嚴選進場決策報告】` |
@@ -205,13 +205,13 @@ sequenceDiagram
     participant AI as Gemini / Vertex AI Batch
     participant DC as Discord 戰情室頻道
 
-    Note over Timer,DC: 【盤前階段】08:15
-    Timer->>Core: 08:15 觸發開盤作戰晨報 (taishin-morning-brief)
+    Note over Timer,DC: 【盤前階段】07:30 (Vertex Batch)
+    Timer->>Core: 07:30 觸發開盤作戰晨報 (taishin-morning-brief)
     Core->>Data: 抓取隔夜美股 (^SOX, TSM, NVDA, VIX) 與台新庫存/交割款
     Core->>Cache: 讀取 02_Holdings (含189MA) 與 05_Thesis_Memory
-    Core->>AI: 傳送總經 + 持股現況 + 初始建倉記憶 Prompt
-    AI-->>Core: 回傳今日開盤作戰劇本與風格 B 停利/停損指令
-    Core->>DC: 推播【開盤作戰晨報】與 T+2 交割提醒
+    Core->>AI: Stage 1 寫入 BigQuery 提交 Vertex AI Batch (AI_MODEL_HIGH)；Stage 2 免費 Google AI 優先（Vertex Batch 備援）
+    AI-->>Core: 回傳今日開盤作戰戰略書與風格 B 停利/停損指令（Batch 逾時自動降級 Online）
+    Core->>DC: 發布 MY_STOCK 加密頁並推播【開盤作戰晨報】與 T+2 交割提醒
 
     Note over Timer,DC: 【盤中階段】13:15
     Timer->>Core: 13:15 觸發 0050 智慧定投評估 (taishin-dca-0050)
@@ -380,9 +380,9 @@ flowchart TD
 
 ---
 
-### 4.3 任務三：08:15 開盤作戰晨報 AI 劇本生成
+### 4.3 任務三：07:30 開盤作戰晨報 AI 劇本生成 (Vertex Batch)
 
-* **觸發時機**：每週一至週五 08:15 (`taishin-morning-brief`)。
+* **觸發時機與推論路由**：每週一至週五 07:30 (`taishin-morning-brief`，支援 `--batch` / `--no-batch`)。Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`) 預設走 **Vertex AI Batch**（50% 折扣，`MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600` 秒上限），Stage 2 (`MORNING_BRIEF_EXTRACT`) 優先走免費 Google AI Studio（`AI_MODEL_BASE`），僅在免費端失敗／未設 Key 時走 `AI_MODEL_MID` Vertex AI Batch（支援原生 `response_schema`，上限 20 分鐘）；任一階段若 Batch 失敗或逾時，皆自動降級回 Online Vertex AI 確保 09:00 開盤前送達。
 * **餵給 AI 的完整資料清單 (Context Payload)**：
   1. **隔夜國際總經數據與近 3~5 日連續軌跡 (`macro_context.py`)**：
      * 費城半導體指數 (`^SOX`)、那斯達克 (`^IXIC`)、標普 500 (`^GSPC`) 最新漲跌幅與 **近 3~4 個美東交易日連續收盤/漲跌幅軌跡 (`recent_3d` / `trend_3d_str`)**。
@@ -468,6 +468,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v6.5.1** | 2026-12-07 | **早晨作戰 (`morning-brief`) 全面 Vertex AI Batch 化 × 排程提早至 07:30 × Batch 結構化 `response_schema` 支援**：<br/>1. **ADR（07:30 提早觸發＋60 分鐘 Batch 上限＋自動降級 Online 保險絲）**：為讓早晨作戰同步享有 Vertex AI Batch 50% 折扣且零開盤延誤風險，將 `taishin-morning-brief.timer` 由 `08:15` 提早至 `07:30`（美股冬令 05:00 已收盤，預留 90 分鐘緩衝）；Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`) 改走 `run_vertex_batch_requests()`（預設 `MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600`），異常或逾時自動降級 Online Vertex AI。<br/>2. **Stage 2 維持免費優先、Vertex 備援同步 Batch 化**：Stage 2 (`MORNING_BRIEF_EXTRACT`) 維持優先免費 Google AI Studio (`AI_MODEL_BASE`, \$0 且免二度排隊)，於無金鑰或免費端失敗時改走 `AI_MODEL_MID` Vertex Batch（最長 20 分鐘，失敗再降級 Online）；`services/ai_service.py` 擴充 `_serialize_vertex_batch_response_schema()` 支援於 Batch BigQuery `generationConfig` 注入原生 `responseMimeType`/`responseSchema` 並新增 `get_vertex_batch_poll_seconds()`；`morning-brief` CLI 新增 `--batch`/`--no-batch` 旗標。 | `services/ai_service.py`<br>`taishin_portfolio_service.py`<br>`deploy/taishin-morning-brief.timer`<br>`deploy/taishin-morning-brief.service`<br>`.env.example`<br>`tests/test_vertex_batch.py`<br>`tests/test_taishin_nova.py` |
 | **v6.5.0** | 2026-12-07 | **寧缺勿濫篩選引擎升級 × 本地全市場 SQLite 資料湖 × 起漲前早期雷達與回測實驗室（PLAN 1~3）**：<br/>1. **ADR（分級 `AND` 零股流動性護欄取代寬鬆 `OR`）**：`taxonomy_service.py` 擴充快照保留完整 OHLCV/成交筆數並滾存 20 日量/額/筆數中位數；`tiered_and` 統一股價 `>= 30 元` 並依 `30~100 / 100~500 / >=500 元` 強制檢核中位數張數（`2,000/1,200/800`）、金額（`1.2/2.0/5.0 億`）、當日量與筆數（保護盤中零股 5 秒撮合滑價）；`HARD_MIN_VOLUME_LOTS` 升至 `500`。<br/>2. **19:00／22:00 寧缺勿濫公式修正與 Bug 修復**：`classify_latest_signal()` 補齊 `close >= max(MA17, MA45)`、對稱慢線分母、斜率收斂（防剛死叉誤判）、`bias17 <= 8%`、單日跌幅 `>= -3%`、收盤強度 `>= 0.45`、20 日 `RS >= -2%` 與未複權異常跳空防呆（`>11%` 攔截減資/分割）；`classify_rebound_signal()` 改採連續 `ATR14` 跌幅（`>= 3.5x`）、R1 量縮與單日 `-4.5%` 防接刀、R2 左腳下限 `-4%` / `close_gap <= 7%`、緊貼左腳停損 `l12 - 0.3 ATR`、`TP1 > close_t`、`R:R >= 1.2`、R1 優先排序與 `_score_rebound_candidate()` 冷啟動中性基準分；同步修復 `scan_configured_universe()` `output_directory` `NameError` 與重複查詢大盤氣候。<br/>3. **ADR（純 SQLite WAL 本地全市場資料湖＋嚴格私人隔離）**：新建 `quant/market_lake.py`（13 張公用表、per-host 序列化 `RateLimitedSession` 嚴格 TLS 避開 TPEx WAF、除權息 `TWT49U` ＋減資 `TWTAUU`/`revivt` 前複權重算、Point-in-Time `available_date` 防未來函數、保留 `DELISTED` 防倖存者偏差、斷點續傳 `ingest_progress`）；達 `>= 200` 完整交易日時 19:00 自動切為 ~10 秒 0-FinMind 額度全市場掃描，未達時無縫退回 FinMind；個人對帳單鏡像實體隔離於 `data/private_trades_local.sqlite3`（不含 `account_no`），`data/` 全目錄加入 `.gitignore`。<br/>4. **早期潛伏雷達與量化回測實驗室**：新建 `quant/early_radar.py`（A 營收籌碼 / B VCP 壓縮 / C Stage 1→2 底部翻揚，Shadow 模式 0 AI Token）與 `quant/backtest_lab.py`（`Open_{T+1} + 0.585%`、停損優先、T+5/10/20/40，`mine-winners` / `compare-strategies` / `audit-ai`），並新增 6 個 CLI 子命令與 `deploy/market-lake-weekly.{service,timer}`。 | `quant/market_lake.py`<br>`quant/early_radar.py`<br>`quant/backtest_lab.py`<br>`quant/taxonomy_service.py`<br>`quant/fundamental_analyzer.py`<br>`quant/alignment_ai_picker.py`<br>`finmind_stock_scanner.py`<br>`finmind_scanner.json`<br>`.gitignore`<br>`deploy/market-lake-weekly.*`<br>`tests/test_market_lake.py`<br>`tests/test_early_radar_and_backtest.py` |
 | **v6.4.1** | 2026-12-03 | **AI 成本第二波無損優化（Stage 1 週維度快取＋四重防過期護欄、緊湊表格與精煉審計筆記）**：<br/>1. **ADR（Stage 1 改採 ISO 週維度快取＋四重事件失效護欄，取代每日籌碼日擊穿）**：`quant/fundamental_analyzer.py` 將 `ai_cached_period` 改為 `f"{last_fin}_{last_rev}_{max_div}_{iso_week}"`（不再綁死每日必變之 `max_chip_raw_date`），並於 `ai_summary_json` 寫入 `diag_close` 與 `diag_chip_quadrant` 實作四重防過期護欄（新財報/跨週/7日 TTL、股價 `±8%` 異動、籌碼象限翻轉、以及 `services/news_intel_service.py` 零網路 `has_newer_stock_intel_event()` 偵測新法說/重大新聞），在零犧牲下游 AI #2/#3 最新量價籌碼與新聞品質下消除同週重複送審。<br/>2. **Stage 1 輸入緊湊化與精煉 CoT 筆記**：新增 `_df_to_compact_markdown()` 取代 8 處 `to_markdown()`（去對齊空格＋省略全空欄、嚴格保留 `0.00` 數值）；微調 `PROMPT_TEMPLATES["full_diagnosis"]` 保留完整 Step 1～7 先審計後打分流程但禁止逐季重抄表格歷史數字（控制於 1,500～2,200 字），兼顧推論品質與輸出成本。 | `quant/fundamental_analyzer.py`<br>`quant/fundamental_config.py`<br>`services/news_intel_service.py`<br>`tests/test_fundamental_analyzer.py` |
 | **v6.4.0** | 2026-12-01 | **公開戰情總部改版與結構化儀表資料**：<br/>1. `web/index.html` 改為模板式淺色版面，Watchlist／Avoid 跨策略彙整，直式價位尺規取代桌機／手機雙尺規。<br/>2. `portal_publisher.py` 新增 `_build_market_metrics()`（`market_overview.metrics`；與前一收錄交易日且同基準才計算漲跌幅）與 `_build_performance_detail()`（`rolling_30d_summary.equity_curve`／`max_drawdown_pct`／`payoff_ratio`）。<br/>3. ADR：累計曲線採「資金均分 N 筆、不複利」，避免逐筆報酬直接加總造成回撤超過 100% 的誤導；VIX／匯率未落地為結構化資料，前端不以 AI 文字反推數值。 |

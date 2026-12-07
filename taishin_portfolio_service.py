@@ -39,7 +39,12 @@ from ai_service import (
     flush_bq_archives,
     get_gemini_model,
     get_stage1_model,
+    get_vertex_batch_poll_seconds,
+    get_vertex_batch_stage1_model,
+    get_vertex_batch_stage2_model,
     get_vertex_stage2_model,
+    is_vertex_batch_enabled,
+    run_vertex_batch_requests,
 )
 from macro_context import fetch_global_macro_context
 from taishin_client import (
@@ -98,6 +103,24 @@ TAIPEI_TIMEZONE = ZoneInfo("Asia/Taipei")
 DISCORD_API_BASE_URL = "https://discord.com/api/v10"
 DISCORD_CHUNK_LIMIT = 1800
 REQUEST_TIMEOUT_SECONDS = 30
+# 07:30 晨報 Vertex Batch 輪詢上限預設 60 分鐘（最壞情況 08:30 自動降級 Online，仍確保 09:00 開盤前送達）
+DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS = 3600.0
+DEFAULT_MORNING_BRIEF_EXTRACT_BATCH_TIMEOUT_SECONDS = 1200.0
+
+
+def _resolve_morning_brief_batch_timeout(override: float | None = None) -> float:
+    """Resolve Stage 1 Vertex Batch timeout for morning-brief (default 3600s so 07:30 run falls back before 09:00)."""
+    if override is not None and float(override) > 0:
+        return float(override)
+    raw = (os.getenv("MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS") or "").strip()
+    if raw:
+        try:
+            val = float(raw)
+            if val > 0:
+                return val
+        except ValueError:
+            pass
+    return DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS
 
 
 class TaishinPortfolioError(RuntimeError):
@@ -4604,10 +4627,15 @@ async def run_morning_battle_ai_review(
     strategy_out: dict[str, Any] | None = None,
     available_cash_info: Mapping[str, Any] | None = None,
     dump_prompt_only: bool = False,
+    use_vertex_batch: bool | None = None,
+    batch_poll_interval: float | None = None,
+    batch_timeout_seconds: float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], str, str]:
-    """Two-Stage Strategic Morning Brief (SASD v6.3.1):
-    Stage 1 (`AI_MODEL_HIGH`): Free-form Markdown Strategic Report + Human-Readable Anchor Summary Table.
-    Stage 2 (`AI_MODEL_MID` + Native `response_schema`): Structured JSON extraction for DB, Discord, MY_STOCK & next-day memory.
+    """Two-Stage Strategic Morning Brief (SASD v6.3.1 / v6.5.1 Vertex Batch):
+    Stage 1 (`AI_MODEL_HIGH`): Free-form Markdown Strategic Report + Human-Readable Anchor Summary Table
+      (Vertex AI Batch 50% discount when enabled, with automatic Online Vertex AI fallback on failure/timeout).
+    Stage 2 (`AI_MODEL_BASE` free-tier primary, `AI_MODEL_MID` Vertex Batch -> Online fallback + Native `response_schema`):
+      Structured JSON extraction for DB, Discord, MY_STOCK & next-day memory.
     """
     if not active_memories:
         return active_memories, {}, "", ""
@@ -5010,16 +5038,55 @@ async def run_morning_battle_ai_review(
         return [dict(m) for m in active_memories], {}, "", "DUMP_PROMPT_ONLY"
 
     ts_tag = datetime.now(TAIPEI_TIMEZONE).strftime("%Y%m%d_%H%M%S")
-    stage1_model = get_vertex_stage2_model()
-    stage1_resp = await ask_vertex_ai_with_meta(
-        strategy_prompt,
-        model=stage1_model,
-        tag="taishin_morning_strategy",
-        task_type="MORNING_BRIEF_STRATEGY",
-        stock_id="PORTFOLIO",
-        custom_id=f"MORNING_BRIEF_{ts_tag}_S1",
-        blocking_bq_log=True,
-    )
+    resolved_use_batch = is_vertex_batch_enabled(use_vertex_batch)
+    poll_secs = get_vertex_batch_poll_seconds(batch_poll_interval)
+    s1_timeout = _resolve_morning_brief_batch_timeout(batch_timeout_seconds)
+    s1_custom_id = f"MORNING_BRIEF_{ts_tag}_S1"
+
+    stage1_resp: Any = None
+    stage1_call_mode = "ONLINE_VERTEX"
+    if resolved_use_batch:
+        stage1_batch_model = get_vertex_batch_stage2_model()
+        try:
+            s1_batch_res = await run_vertex_batch_requests(
+                {s1_custom_id: strategy_prompt},
+                model=stage1_batch_model,
+                job_prefix=f"morning_brief_s1_{eval_date.isoformat()}",
+                poll_interval_seconds=poll_secs,
+                tag="taishin_morning_strategy_batch",
+                task_type="MORNING_BRIEF_STRATEGY",
+                stock_ids={s1_custom_id: "PORTFOLIO"},
+                timeout_seconds=s1_timeout,
+            )
+            candidate_s1 = s1_batch_res.get(s1_custom_id)
+            if candidate_s1 is not None and (getattr(candidate_s1, "text", "") or "").strip():
+                stage1_resp = candidate_s1
+                stage1_call_mode = "VERTEX_BATCH"
+            else:
+                logger.warning(
+                    "Morning brief Stage 1 Vertex Batch returned empty result for %s; falling back to Online Vertex AI.",
+                    s1_custom_id,
+                )
+                print("[morning-brief] ⚠ Stage 1 Vertex Batch 未回傳有效內容，自動降級改走 Online Vertex AI...")
+        except Exception as s1_batch_err:  # noqa: BLE001
+            logger.warning(
+                "Morning brief Stage 1 Vertex Batch failed (%s); falling back to Online Vertex AI.",
+                s1_batch_err,
+            )
+            print(f"[morning-brief] ⚠ Stage 1 Vertex Batch 失敗/逾時 ({s1_batch_err})，自動降級改走 Online Vertex AI...")
+
+    if stage1_resp is None:
+        stage1_model = get_vertex_stage2_model()
+        stage1_resp = await ask_vertex_ai_with_meta(
+            strategy_prompt,
+            model=stage1_model,
+            tag="taishin_morning_strategy",
+            task_type="MORNING_BRIEF_STRATEGY",
+            stock_id="PORTFOLIO",
+            custom_id=s1_custom_id,
+            blocking_bq_log=True,
+        )
+        stage1_call_mode = "ONLINE_VERTEX"
     strategy_markdown = (stage1_resp.text or "").strip()
 
     # Persist Stage 1 full strategic Markdown locally when reports_dir is available
@@ -5036,15 +5103,18 @@ async def run_morning_battle_ai_review(
     # Check if Stage 1 already returned legacy single-shot JSON (e.g. backward-compatible unit test mocks)
     direct_parsed = parse_morning_battle_ai_response(strategy_markdown)
     stage2_model_ver = ""
+    stage2_call_mode = ""
     if direct_parsed.get("positions"):
         parsed = direct_parsed
+        stage2_call_mode = "DIRECT_STAGE1"
     else:
-        # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` with thinking_level="LOW")
+        # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` Vertex Batch -> Online)
         extract_prompt = TAISHIN_MORNING_EXTRACT_PROMPT.format(
             expected_positions_list="\n".join(expected_positions_lines),
             strategy_markdown=strategy_markdown,
         )
         extract_schema = _get_morning_brief_extract_schema()
+        s2_custom_id = f"MORNING_BRIEF_{ts_tag}_S2"
         parsed = {"morning_battle_headline": "", "positions": []}
         used_free_extract = False
         if (os.getenv("GEMINI_API_KEY") or "").strip():
@@ -5058,7 +5128,7 @@ async def run_morning_battle_ai_review(
                     tag="taishin_morning_extract",
                     task_type="MORNING_BRIEF_EXTRACT",
                     stock_id="PORTFOLIO",
-                    custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
+                    custom_id=s2_custom_id,
                     blocking_bq_log=True,
                     thinking_budget=0,
                     log_prompts=True,
@@ -5066,6 +5136,7 @@ async def run_morning_battle_ai_review(
                 free_parsed = parse_morning_battle_ai_response(free_resp.text)
                 if free_parsed.get("positions"):
                     stage2_model_ver = free_resp.model_version
+                    stage2_call_mode = "FREE_GOOGLE_AI"
                     parsed = free_parsed
                     used_free_extract = True
                 else:
@@ -5074,30 +5145,76 @@ async def run_morning_battle_ai_review(
                 logger.warning("Morning brief Stage 2 free-tier extraction failed (%s); falling back to Vertex AI.", free_err)
 
         if not used_free_extract:
-            extract_model = get_stage1_model()
-            try:
-                stage2_resp = await ask_vertex_ai_with_meta(
-                    extract_prompt,
-                    model=extract_model,
-                    tag="taishin_morning_extract",
-                    task_type="MORNING_BRIEF_EXTRACT",
-                    stock_id="PORTFOLIO",
-                    custom_id=f"MORNING_BRIEF_{ts_tag}_S2",
-                    response_schema=extract_schema,
-                    temperature=0.0,
-                    thinking_level="LOW",
-                    blocking_bq_log=True,
-                )
-                stage2_model_ver = stage2_resp.model_version
-                parsed = parse_morning_battle_ai_response(stage2_resp.text)
-            except Exception as s2_err:  # noqa: BLE001
-                logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper rules: %s", s2_err)
-                parsed = {"morning_battle_headline": "", "positions": []}
+            used_s2_batch = False
+            if resolved_use_batch:
+                s2_batch_model = get_vertex_batch_stage1_model()
+                s2_timeout = min(s1_timeout, DEFAULT_MORNING_BRIEF_EXTRACT_BATCH_TIMEOUT_SECONDS)
+                try:
+                    s2_batch_res = await run_vertex_batch_requests(
+                        {s2_custom_id: extract_prompt},
+                        model=s2_batch_model,
+                        job_prefix=f"morning_brief_s2_{eval_date.isoformat()}",
+                        poll_interval_seconds=poll_secs,
+                        temperature=0.0,
+                        thinking_level="LOW",
+                        response_schema=extract_schema,
+                        tag="taishin_morning_extract_batch",
+                        task_type="MORNING_BRIEF_EXTRACT",
+                        stock_ids={s2_custom_id: "PORTFOLIO"},
+                        timeout_seconds=s2_timeout,
+                    )
+                    candidate_s2 = s2_batch_res.get(s2_custom_id)
+                    if candidate_s2 is not None and (getattr(candidate_s2, "text", "") or "").strip():
+                        batch_parsed = parse_morning_battle_ai_response(candidate_s2.text)
+                        if batch_parsed.get("positions"):
+                            stage2_model_ver = candidate_s2.model_version
+                            stage2_call_mode = "VERTEX_BATCH"
+                            parsed = batch_parsed
+                            used_s2_batch = True
+                        else:
+                            logger.warning(
+                                "Morning brief Stage 2 Vertex Batch returned empty positions; falling back to Online Vertex AI."
+                            )
+                    else:
+                        logger.warning(
+                            "Morning brief Stage 2 Vertex Batch returned empty result for %s; falling back to Online Vertex AI.",
+                            s2_custom_id,
+                        )
+                except Exception as s2_batch_err:  # noqa: BLE001
+                    logger.warning(
+                        "Morning brief Stage 2 Vertex Batch failed (%s); falling back to Online Vertex AI.",
+                        s2_batch_err,
+                    )
+                    print(f"[morning-brief] ⚠ Stage 2 Vertex Batch 失敗/逾時 ({s2_batch_err})，自動降級改走 Online Vertex AI...")
+
+            if not used_s2_batch:
+                extract_model = get_stage1_model()
+                try:
+                    stage2_resp = await ask_vertex_ai_with_meta(
+                        extract_prompt,
+                        model=extract_model,
+                        tag="taishin_morning_extract",
+                        task_type="MORNING_BRIEF_EXTRACT",
+                        stock_id="PORTFOLIO",
+                        custom_id=s2_custom_id,
+                        response_schema=extract_schema,
+                        temperature=0.0,
+                        thinking_level="LOW",
+                        blocking_bq_log=True,
+                    )
+                    stage2_model_ver = stage2_resp.model_version
+                    stage2_call_mode = "ONLINE_VERTEX"
+                    parsed = parse_morning_battle_ai_response(stage2_resp.text)
+                except Exception as s2_err:  # noqa: BLE001
+                    logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper rules: %s", s2_err)
+                    parsed = {"morning_battle_headline": "", "positions": []}
 
     if strategy_out is not None:
         strategy_out["markdown"] = strategy_markdown
         strategy_out["stage1_model"] = stage1_resp.model_version
+        strategy_out["stage1_call_mode"] = stage1_call_mode
         strategy_out["stage2_model"] = stage2_model_ver
+        strategy_out["stage2_call_mode"] = stage2_call_mode
 
     by_pid: dict[str, dict[str, Any]] = {}
     by_sno: dict[str, dict[str, Any]] = {}
@@ -5601,6 +5718,7 @@ def run_morning_brief(
     post_discord: bool = True,
     dry_run: bool = False,
     dump_prompt_only: bool = False,
+    use_vertex_batch: bool | None = None,
     reports_dir: Path | None = None,
     macro_context_override: Mapping[str, Any] | None = None,
     picks_bundle_override: Mapping[str, Any] | None = None,
@@ -5661,7 +5779,12 @@ def run_morning_brief(
         if dump_prompt_only:
             print(f"[morning-brief] 偵測到 {len(active_memories)} 檔嚴選記憶追蹤股，組裝 0-Token Stage 1 Prompt 預覽...")
         else:
-            print(f"[morning-brief] 偵測到 {len(active_memories)} 檔嚴選記憶追蹤股，啟動兩階段戰略簡報（Stage 1 旗艦長文 ➔ Stage 2 AI_MODEL_MID 結構化萃取）...")
+            resolved_batch = is_vertex_batch_enabled(use_vertex_batch)
+            s1_mode_label = "Vertex Batch" if resolved_batch else "Vertex Online"
+            print(
+                f"[morning-brief] 偵測到 {len(active_memories)} 檔嚴選記憶追蹤股，啟動兩階段戰略簡報"
+                f"（Stage 1 旗艦長文 [{s1_mode_label}] ➔ Stage 2 結構化萃取 [免費優先 / {s1_mode_label} 備援]）..."
+            )
         try:
             tracked_sids = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories} - {""}
             prices_by_sid = {
@@ -5703,6 +5826,7 @@ def run_morning_brief(
                     strategy_out=strategy_out,
                     available_cash_info=available_cash_info,
                     dump_prompt_only=dump_prompt_only,
+                    use_vertex_batch=use_vertex_batch,
                 )
             )
             if dump_prompt_only:
@@ -6182,6 +6306,19 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="0-Token 預覽模式：完整組裝 Stage 1 戰略書 Prompt 並寫入 daily/{date}_preview_morning_prompt.md，不呼叫 Vertex AI、不寫 Sheet、不發 Discord",
     )
+    p_morn.add_argument(
+        "--batch",
+        dest="batch",
+        action="store_true",
+        default=None,
+        help="強制啟用 Vertex AI Batch（未指定時讀 VERTEX_BATCH_ENABLED，預設啟用；異常自動降級 Online）",
+    )
+    p_morn.add_argument(
+        "--no-batch",
+        dest="batch",
+        action="store_false",
+        help="強制改用即時 Vertex AI Online API，不使用 Vertex AI Batch",
+    )
     p_morn.add_argument("--no-discord", action="store_true", help="僅寫入 Sheet，不發送 Discord 推播")
 
     # 7. dump-context (Read-only context exporter for Antigravity portfolio-advisor Skill)
@@ -6313,6 +6450,7 @@ def main(argv: list[str] | None = None) -> int:
             post_discord=not bool(args.no_discord),
             dry_run=bool(args.dry_run),
             dump_prompt_only=bool(args.dump_prompt_only),
+            use_vertex_batch=args.batch,
         )
         return 0
 

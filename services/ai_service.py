@@ -907,7 +907,7 @@ def get_vertex_stage1_model() -> str:
 
 
 def get_vertex_stage2_model() -> str:
-    """High-tier Vertex AI model for AI #2, AI #3, and 08:15 Morning Brief (reads AI_MODEL_HIGH)."""
+    """High-tier Vertex AI model for AI #2, AI #3, and 07:30 Morning Brief (reads AI_MODEL_HIGH)."""
     return (os.getenv("AI_MODEL_HIGH") or DEFAULT_VERTEX_HIGH_MODEL).strip()
 
 
@@ -1433,8 +1433,26 @@ def get_vertex_batch_stage1_model() -> str:
 
 
 def get_vertex_batch_stage2_model() -> str:
-    """High-tier Vertex AI Batch model for AI #2 / AI #3 (reads AI_MODEL_HIGH)."""
+    """High-tier Vertex AI Batch model for AI #2 / AI #3 / 07:30 Morning Brief (reads AI_MODEL_HIGH)."""
     return (os.getenv("AI_MODEL_HIGH") or DEFAULT_VERTEX_HIGH_MODEL).strip()
+
+
+DEFAULT_VERTEX_BATCH_POLL_SECONDS = 60.0
+
+
+def get_vertex_batch_poll_seconds(config_override: float | None = None) -> float:
+    """Return Vertex AI Batch polling interval in seconds (default 60s)."""
+    if config_override is not None and float(config_override) >= 0:
+        return float(config_override)
+    raw = (os.getenv("VERTEX_BATCH_POLL_SECONDS") or "").strip()
+    if raw:
+        try:
+            val = float(raw)
+            if val >= 0:
+                return val
+        except ValueError:
+            pass
+    return DEFAULT_VERTEX_BATCH_POLL_SECONDS
 
 
 def get_vertex_batch_timeout_seconds(config_override: float | None = None) -> float:
@@ -1786,6 +1804,27 @@ def _extract_batch_row_error(status_val: Any) -> str:
     return msg
 
 
+def _serialize_vertex_batch_response_schema(response_schema: Any | None) -> dict[str, Any] | None:
+    """Serialize a Pydantic model / Schema / dict into Vertex Batch ``generationConfig.responseSchema``."""
+    if response_schema is None:
+        return None
+    if isinstance(response_schema, Mapping):
+        return dict(response_schema)
+    try:
+        from google.genai import _transformers as genai_transformers
+
+        schema_obj = genai_transformers.t_schema(None, response_schema)
+        if schema_obj is not None:
+            return schema_obj.model_dump(by_alias=True, exclude_none=True, mode="json")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Vertex Batch response_schema 透過 google.genai 轉換失敗，改用備援解析: %s", exc)
+    if hasattr(response_schema, "model_dump"):
+        return response_schema.model_dump(by_alias=True, exclude_none=True, mode="json")
+    if hasattr(response_schema, "model_json_schema"):
+        return dict(response_schema.model_json_schema())
+    raise TypeError(f"Unsupported response_schema type for Vertex Batch: {type(response_schema)!r}")
+
+
 def _run_vertex_batch_sync(
     requests_map: Mapping[str, str],
     *,
@@ -1795,6 +1834,7 @@ def _run_vertex_batch_sync(
     temperature: float | None,
     thinking_level: str | None,
     thinking_budget: int | None,
+    response_schema: Any | None,
     task_type: str,
     stock_ids: Mapping[str, str] | None,
     timeout_seconds: float,
@@ -1834,6 +1874,7 @@ def _run_vertex_batch_sync(
         thinking_level=thinking_level,
         thinking_budget=thinking_budget,
     )
+    serialized_schema = _serialize_vertex_batch_response_schema(response_schema)
     rows_to_load: list[dict] = []
     custom_id_meta: dict[str, dict[str, str]] = {}
     for custom_id, prompt in requests_map.items():
@@ -1845,6 +1886,9 @@ def _run_vertex_batch_sync(
             gen_cfg["temperature"] = temperature
         if thinking_cfg is not None:
             gen_cfg["thinkingConfig"] = dict(thinking_cfg)
+        if serialized_schema is not None:
+            gen_cfg["responseMimeType"] = "application/json"
+            gen_cfg["responseSchema"] = serialized_schema
         if gen_cfg:
             req_dict["generationConfig"] = gen_cfg
         custom_id_meta[cid] = {"stock_id": sid, "task_type": task_type}
@@ -1987,6 +2031,7 @@ async def run_vertex_batch_requests(
     temperature: float | None = None,
     thinking_level: str | None = None,
     thinking_budget: int | None = None,
+    response_schema: Any | None = None,
     tag: str = "vertex_batch",
     task_type: str = "STAGE2_DIAGNOSIS",
     stock_ids: Mapping[str, str] | None = None,
@@ -2011,6 +2056,7 @@ async def run_vertex_batch_requests(
         temperature=temperature,
         thinking_level=thinking_level,
         thinking_budget=thinking_budget,
+        response_schema=response_schema,
         task_type=task_type,
         stock_ids=stock_ids,
         timeout_seconds=resolved_timeout,

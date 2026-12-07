@@ -4,6 +4,21 @@
 
 ---
 
+## [v6.5.1] - 2026-12-07
+### ✨ 新增功能 & 🔧 優化與修正 — 早晨作戰全面升級 Vertex AI Batch（50% 折扣）× 排程提早至 07:30 × Batch 結構化 Schema 支援
+* **Vertex AI Batch 引擎支援原生 `response_schema`（[`services/ai_service.py`](/services/ai_service.py)）**：
+  * 新增 `_serialize_vertex_batch_response_schema()`（透過 `google.genai._transformers.t_schema()` 將 Pydantic Model 轉為 Vertex AI OpenAPI Schema JSON），擴充 `run_vertex_batch_requests()` / `_run_vertex_batch_sync()` 支援 `response_schema` 參數並自動於 BigQuery 請求列注入 `generationConfig.responseMimeType="application/json"` 與 `generationConfig.responseSchema`。
+  * 新增 `get_vertex_batch_poll_seconds()` 統一讀取 `.env` `VERTEX_BATCH_POLL_SECONDS`（預設 `60.0` 秒）。
+* **早晨作戰 (`morning-brief`) 全面導入 Vertex AI Batch 與開盤前降級保護（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`.env.example`](/.env.example)）**：
+  * **Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`)**：當 `VERTEX_BATCH_ENABLED=true`（預設啟用）時改透過 `run_vertex_batch_requests()` 以 Vertex AI Batch 執行（享 50% 折扣並歸檔 BigQuery `VERTEX_BATCH`）；預設單次輪詢上限為 `60` 分鐘（`MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600`），若 Batch 失敗、逾時或回傳空值則自動降級改走 Online Vertex AI，確保 09:00 開盤前必能產出完整戰略書。
+  * **Stage 2 (`MORNING_BRIEF_EXTRACT`)**：維持優先使用免費 Google AI Studio（`AI_MODEL_BASE`, \$0 且免二度排隊），當免費端無金鑰或失敗需要 Vertex 備援時，改由 `AI_MODEL_MID` + 原生 `response_schema` 走 Vertex AI Batch（逾時上限 20 分鐘），異常時再自動降級回 Online Vertex AI。
+  * `morning-brief` CLI 新增 `--batch` 與 `--no-batch` 旗標（與 `finmind_stock_scanner.py` 對齊），並於 `strategy_out` 紀錄 `stage1_call_mode` / `stage2_call_mode`。
+* **調整早晨作戰 `systemd` 排程至 07:30（[`deploy/taishin-morning-brief.timer`](/deploy/taishin-morning-brief.timer)、[`deploy/taishin-morning-brief.service`](/deploy/taishin-morning-brief.service)）**：
+  * `OnCalendar` 由 `08:15:00` 提早至 `07:30:00 Asia/Taipei`（美股冬令 05:00 已收盤，留足 90 分鐘緩衝給 Vertex Batch 排隊與極端降級）。
+* **單元測試補齊（[`tests/test_vertex_batch.py`](/tests/test_vertex_batch.py)、[`tests/test_taishin_nova.py`](/tests/test_taishin_nova.py)）**：新增 Batch `response_schema` 序列化、晨報 Stage 1 Batch + Stage 2 免費優先、Stage 2 Vertex Batch Schema 備援、Batch 逾時/失敗自動降級 Online 及 `--batch`/`--no-batch` CLI 測試。
+
+---
+
 ## [v6.5.0] - 2026-12-07
 ### ✨ 新增功能 — PLAN 1~3 全方位量化引擎升級（寧缺勿濫篩選 × 本地全市場 SQLite 資料湖 × 起漲前早期雷達與回測實驗室）
 * **PLAN 1：分級 `AND` 零股流動性護欄與 19:00／22:00 公式升級（[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)、[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`finmind_scanner.json`](/finmind_scanner.json)）**：

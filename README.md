@@ -8,7 +8,7 @@
 
 | 時間 / 頻率 | 任務名稱 | 觸發機制 | 執行內容與產出 |
 | :--- | :--- | :--- | :--- |
-| **週一至週五 08:15** | **台新盤前隔夜美股與嚴選持股兩階段開盤戰略簡報** | `systemd` (`taishin-morning-brief.timer`) | **SASD v6.3.3 兩階段法人級開盤戰略簡報中心 (`morning-brief`)**：<br>1. **隔夜美股十大指標與共用新聞情報 (`taishin/macro_context.py` + `services/news_intel_service.py`)**：抓取費半 (`^SOX`)、那指 (`^IXIC`)、標普 (`^GSPC`)、台積電 ADR (`TSM`)、輝達 (`NVDA`)、台灣 ETF (`EWT`)、`^VIX` 恐慌指數、美債 10 年殖利率 (`^TNX`)、美元指數 (`DX-Y.NYB`) 與美元台幣 (`TWD=X`) 最新漲跌與近 3~5 日連續軌跡，結合共用新聞情報服務（免費輕量 AI 跨區事實摘要＋持股 FactSet／法說財測／事件日曆／量價反應）<br>2. **兩階段戰略管線（Stage 1 旗艦長文 ➔ Stage 2 `AI_MODEL_MID` 結構化萃取）**：讀取 `05_Position_Thesis_Memory` 鎖定錨點、三階藍圖、`wave_buy_log`、`wave_realized_log` / `wave_net_breakeven_price`（高出低進淨成本安全墊）、今日合法 Tick 漲跌停與排序價位階梯、近 5 日大盤融資與個股價量籌碼支撐包；由 **Stage 1 (`AI_MODEL_HIGH`)** 撰寫無格式枷鎖之完整 Markdown《盤前實戰戰略書》（含文末決策錨點總表，落盤本機 `.md` 並加密發布至 `MY_STOCK private/` 閱讀窗），再由 **Stage 2 (`AI_MODEL_MID` + 原生 `response_schema`)** 萃取結構化 JSON（多情境 `intraday_playbook`、換股 PK `capital_efficiency_verdict` 與不截斷之 `next_day_memory_digest` 寫入 `recent_battle_log`），最後推播精簡作戰卡片＋`private/` 連結至 Discord（無嚴選記憶持股時維持 0-Token 快報模式）。 |
+| **週一至週五 07:30** | **台新盤前隔夜美股與嚴選持股兩階段開盤戰略簡報 (Vertex Batch)** | `systemd` (`taishin-morning-brief.timer`) | **SASD v6.5.1 兩階段 Vertex Batch 法人級開盤戰略簡報中心 (`morning-brief`)**：<br>1. **隔夜美股十大指標與共用新聞情報 (`taishin/macro_context.py` + `services/news_intel_service.py`)**：美股收盤後（冬令 05:00 / 夏令 04:00）即於 07:30 觸發，抓取費半 (`^SOX`)、那指 (`^IXIC`)、標普 (`^GSPC`)、台積電 ADR (`TSM`)、輝達 (`NVDA`)、台灣 ETF (`EWT`)、`^VIX` 恐慌指數、美債 10 年殖利率 (`^TNX`)、美元指數 (`DX-Y.NYB`) 與美元台幣 (`TWD=X`) 最新漲跌與近 3~5 日連續軌跡，結合共用新聞情報服務（免費輕量 AI 跨區事實摘要＋持股 FactSet／法說財測／事件日曆／量價反應）<br>2. **兩階段戰略管線（Stage 1 旗艦長文 Vertex Batch ➔ Stage 2 免費優先 / Vertex Batch 備援結構化萃取）**：讀取 `05_Position_Thesis_Memory` 鎖定錨點、三階藍圖、`wave_buy_log`、`wave_realized_log` / `wave_net_breakeven_price`（高出低進淨成本安全墊）、今日合法 Tick 漲跌停與排序價位階梯、近 5 日大盤融資與個股價量籌碼支撐包；由 **Stage 1 (`AI_MODEL_HIGH`, Vertex AI Batch 享 50% 折扣)** 撰寫無格式枷鎖之完整 Markdown《盤前實戰戰略書》（含文末決策錨點總表，落盤本機 `.md` 並加密發布至 `MY_STOCK private/` 閱讀窗；預設輪詢上限 60 分鐘 `MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600`，異常或逾時自動降級 Online 確保 09:00 開盤前送達），再由 **Stage 2**（優先免費 Google AI Studio `AI_MODEL_BASE`，異常時依序降級 `AI_MODEL_MID` Vertex Batch ➔ Online，皆套用原生 `response_schema`）萃取結構化 JSON（多情境 `intraday_playbook`、換股 PK `capital_efficiency_verdict` 與不截斷之 `next_day_memory_digest` 寫入 `recent_battle_log`），最後推播精簡作戰卡片＋`private/` 連結至 Discord（無嚴選記憶持股時維持 0-Token 快報模式）。 |
 | **週一至週五 13:15** | **0050 每週不定期定額智慧尋底評估** | `systemd` (`taishin-dca-0050.timer`) | **SASD v5.1.0 0050 智慧尋底引擎**：<br>1. 檢查本週 (`YYYY-Www`) 是否已買入 `0050`<br>2. **週一至週四**：若出現「跌破 17MA 負乖離 <= -1.5%」、「回踩 45MA 季線」、「RSI(14) <= 40 或 KD_K <= 30」、「近 10 日高點回落 >= 2.5%」任一低點訊號，立即觸發買進訊號<br>3. **週五 13:15**：若週一至週四皆未觸發，強制執行本週保底定投（依 `dip_score` 0~100 動態調整 `0.6x ~ 1.5x` 股數）<br>4. 預設 `TAISHIN_ENABLE_TRADING=false` 僅寫入 `04_DCA_0050_Tracker` 並推播 Discord 買入建議；開啟 `TAISHIN_ENABLE_TRADING=true` 且帶入 `--confirm-live-order` 時才呼叫 `sdk.stock.place_order` 下盤中零股 (`MarketType.IntradayOdd`)。 |
 | **週一至週五 19:00** | **第一階段：台股五線均線＋分級流動性護欄＋本地資料湖秒級掃描＋早期潛伏雷達＋盤後審計回填** | `systemd` (`finmind-scan.timer`) | **全市場動態掃描與微結構審計回填（SASD v6.5.0）**：<br>1. **本地資料湖快路徑（`quant/market_lake.py`）**：當 `enable_market_lake=true` 時先以免費 TWSE/TPEx 官方 OpenAPI 同步當日全市場 OHLCV/筆數、T86 三大法人、個股資券、PE/PB/殖利率、除權息/減資與注意處置公告；若 `data/market_lake.sqlite3` 累積達 `>= 200` 個完整交易日，直接 ~10 秒完成 2,000+ 檔前複權本地掃描（**0 FinMind 額度**），未達門檻則自動退回既有 FinMind 路徑。<br>2. **分級 `AND` 零股流動性護欄（`tiered_and`）與寧缺勿濫公式**：統一最低股價 `>= 30 元`，依 `30~100 / 100~500 / >=500 元` 分級強制檢核 20 日量中位數（2,000 / 1,200 / 800 張）、20 日額中位數（1.2 / 2.0 / 5.0 億）、當日量與成交筆數中位數；強制 `close >= max(MA17, MA45)`、`MA3 >= 各線`、`MA45 > MA117 > MA189`、對稱 `17/45MA` 斜率收斂（防剛死叉誤判）、`bias17 <= +8%`、單日跌幅 `>= -3%`、收盤強度 `>= 0.45`、20 日相對大盤 `RS >= -2%` 與未複權異常跳空防呆（`>11%`，攔截減資/分割假訊號）。<br>3. **產出本地 CSV 與 Shadow 早期雷達**：產出 `daily/{date}_prices.csv`、`daily/{date}_alignment_signals.csv`、`daily/{date}_failures.csv`、`daily/{date}_market_regime.json`，並以 0 AI Token 執行三軌「起漲前」潛伏雷達（`quant/early_radar.py`：`FUND_CHIP_ACCUM` / `VCP_COIL` / `STAGE1_TURNAROUND`）寫入 `daily/{date}_early_radar_signals.csv`。<br>4. 同步 `MA_Signal_Tracker`、回填 `data/signal_audit.db` / `Signal_Audit_Log`、先發布戰情總部網頁（`publish_portal_data`），再推播精簡卡片至 `ALIGNMENT_SIGNALS_CHANNEL_ID`。 |
 | **週一至週五 21:30** | **第二階段：右側強勢股基本面特徵＋微結構紅藍軍審計＋AI 嚴選進場** | `systemd` (`finmind-ai-pick.timer`) | 讀取 19:00 產出之 `alignment_signals` 清單：<br>1. **事件驅動財報快取同步（Phase 2）**：每月 5 日起營收開獎窗口對落後標的自動觸發 Event-Driven Cache Bypass（含 6h 冷卻），補齊月營收、三大財報、衍生財務比率、股利與法人融資籌碼<br>2. **Stage 1 單股 Step 1~7 審計（`AI_MODEL_MID`）**：Stage 0 硬性攔截日量 < 300 張、本業虧損無合約負債與籌碼斷頭硬傷股；注入三層防呆流通股數、春節豁免營收動能、本業前瞻 EPS 與同業中位數 PE 對齊、三率語意標籤<br>3. **Pass 1 紅藍軍審計與微結構硬攔截（Phase 1~3，`ai_picker_red_blue_audit`）**：Python 先行執行除權息前複權補償、ATR14／60 日量 POC／追價上限／硬停損／TP1／風報比確定性計算、處置股過熱預警、三層籌碼微結構（停資券窗口＋週集保大戶底氣＋日融資 K 線實體效率）、同細分產業資金共振度（`SectorBreadth`）、台新庫存曝險相關係數檢核與近 5 交易日新聞量價反應對齊；透過 Vertex AI Structured Output（`response_schema=BatchAuditResponse`，先找空頭破綻最後才評級）並行審計，再由 Python 執行風報比 `< 1.8`、處置禁追高、雙核心大盤配額（紅燈禁右側突破、黃燈限 PR85+、族群廣度與相對 PE 上限）硬攔截，並將 `S_TIER` / `A_TIER` / `REJECT_TRAP` 全數寫入 `data/signal_audit.db`（支援 Zero-Pick Veto 空手觀望）<br>4. **Stage 2 跨股總決策與大盤配額調控（`AI_MODEL_HIGH`）**：套用 `enforce_regime_quotas()` 嚴格控管右側突破與 Style B 低接檔數上限，且 `target_price_1` / `stop_loss_price` 強制鎖定 Python 確定性點位<br>5. **戰情室發布、Google Sheets 同步、戰情總部更新與精簡通知**：發布 GitHub Pages 個股戰情室與戰情總部網頁（`publish_portal_data`），寫入 `AI_Daily_Picks`（含 9 個確定性審計欄位）並同步 `Signal_Audit_Log`，最後推播單則精簡作戰摘要卡片至 `STOCK_CHANNEL_ID`（每逢**週五盤後自動附加「Weekly Quantitative Audit Summary」**；完整長文留存本機 `.md` 與戰情總部網頁）。 |
@@ -63,10 +63,10 @@
 | 分頁名稱 | 定位與去重主鍵 (Unique Key) | 更新時機與策略 |
 | :--- | :--- | :--- |
 | **`01_Account_Statement`** | **全歷史交易對帳單與成交總表**<br>Key: `f"{trade_date}_{order_no}_{stock_no}_{action}_{filled_qty}_{filled_price}"` | `backfill-history` 30 天分塊全量回補（對帳單 `STATEMENT` ＋ 成交明細交叉補遺 `FILLED_HISTORY`）與每日 22:45 `sync-memory` 增量批次寫入（自動保護 ETF 如 `'0050` 前導零）。 |
-| **`02_Portfolio_Holdings`** | **目前持股庫存與 08:15 開盤作戰建議表**<br>Key: `f"{stock_no}_{order_type}"` | 每日 08:15 `morning-brief`（或手動 `sync-daily`）整表覆寫最新庫存、買入均價（若 API 未帶則由 `01_Account_Statement` 加權回算）、五線均線與 AI 開盤掛單建議。 |
+| **`02_Portfolio_Holdings`** | **目前持股庫存與 07:30 開盤作戰建議表**<br>Key: `f"{stock_no}_{order_type}"` | 每日 07:30 `morning-brief`（或手動 `sync-daily`）整表覆寫最新庫存、買入均價（若 API 未帶則由 `01_Account_Statement` 加權回算）、五線均線與 AI 開盤掛單建議。 |
 | **`03_Settlement_And_PnL`** | **交割紀錄與歷史已實現損益表**<br>Key: `f"{record_date}_{record_type}_{stock_no}_{qty}_{net_amount}_{realized_pnl}"` | `backfill-history` 回補歷史已實現損益與交割紀錄，每日 22:45 同步已實現損益與交割明細。 |
 | **`04_DCA_0050_Tracker`** | **0050 每週不定期定額智慧尋底表**<br>Key: `eval_date` | 週一至週五 13:15 `eval-dca-0050` 評估寫入（記錄 `dip_score`、觸發原因、`DRY_RUN` / `LIVE_ORDER` 與建議股數）。 |
-| **`05_Position_Thesis_Memory`** | **嚴選持股建倉記憶、三階分批進度與滾動戰略日記表**（SASD v6.2.3）<br>Key: `position_id = f"{opened_date}_{stock_no}"` | 每日 22:45 `sync-memory` 自動回查近 5 交易日嚴選榜單建立/維護波段記憶卡，鎖定買進當下 `initial_tp1`、`initial_tp2`、`initial_sl`、`entry_thesis`、`invalidation_rule`、**9 個確定性紅藍軍審計欄位**（`Audit_Grade`、`Execution_Tactic`、`Ideal_Buy_Or_Ref`、`Chase_Limit_Price`、`Hard_Stop_Loss`、`TP1_Target_Or_POC`、`Deterministic_RR`、`Bear_Case_Warning`、`Invalidation_Triggers`）以及 **v6.2.3 連續記憶 6 欄位**（`Allocation_Weight_Pct`、`Tier1_Entry_Plan`、`Tier2_Entry_Plan`、`Tier3_Entry_Plan`、`wave_buy_log` 波段分批買進紀錄、`recent_battle_log` 盤前晨報＋盤後事實雙軌滾動戰略日記），並由每日 08:15 `morning-brief` 更新單向棘輪 `trailing_stop`、`last_ai_summary` 與當日 `[YYYY-MM-DD 盤前晨報]`（`OPEN` ➔ `TP1_PARTIAL_TAKEN` ➔ `CLOSED`）。 |
+| **`05_Position_Thesis_Memory`** | **嚴選持股建倉記憶、三階分批進度與滾動戰略日記表**（SASD v6.2.3）<br>Key: `position_id = f"{opened_date}_{stock_no}"` | 每日 22:45 `sync-memory` 自動回查近 5 交易日嚴選榜單建立/維護波段記憶卡，鎖定買進當下 `initial_tp1`、`initial_tp2`、`initial_sl`、`entry_thesis`、`invalidation_rule`、**9 個確定性紅藍軍審計欄位**（`Audit_Grade`、`Execution_Tactic`、`Ideal_Buy_Or_Ref`、`Chase_Limit_Price`、`Hard_Stop_Loss`、`TP1_Target_Or_POC`、`Deterministic_RR`、`Bear_Case_Warning`、`Invalidation_Triggers`）以及 **v6.2.3 連續記憶 6 欄位**（`Allocation_Weight_Pct`、`Tier1_Entry_Plan`、`Tier2_Entry_Plan`、`Tier3_Entry_Plan`、`wave_buy_log` 波段分批買進紀錄、`recent_battle_log` 盤前晨報＋盤後事實雙軌滾動戰略日記），並由每日 07:30 `morning-brief` 更新單向棘輪 `trailing_stop`、`last_ai_summary` 與當日 `[YYYY-MM-DD 盤前晨報]`（`OPEN` ➔ `TP1_PARTIAL_TAKEN` ➔ `CLOSED`）。 |
 
 ---
 
@@ -76,13 +76,13 @@
 Discord_Service/
 ├── bot_server.py                # [常駐主入口] 綁定伺服器 (Guild) 之 Discord 機器人入口（含 Slash 指令）
 ├── finmind_stock_scanner.py     # [量化主入口] 19:00 五線順勢掃描、21:30 AI 選股、22:00 型態A反彈掃描、大盤紅綠燈與 CLI 入口
-├── taishin_portfolio_service.py # [帳務主入口] 08:15 開盤作戰晨報、13:15 0050 定投、22:45 建倉記憶歸因同步、歷史回補與 CLI 入口
+├── taishin_portfolio_service.py # [帳務主入口] 07:30 開盤作戰晨報 (Vertex Batch)、13:15 0050 定投、22:45 建倉記憶歸因同步、歷史回補與 CLI 入口
 ├── .agent/skills/               # [Antigravity 本地專屬技能]
 │   └── portfolio-advisor/       # 個人台新庫存與嚴選建倉記憶顧問 Skill (透過 dump-context 唯讀調閱個人持股與國際盤)
 ├── services/                    # [Discord 指令與共用外部服務層]
 │   ├── __init__.py
 │   ├── ai_service.py            # 雙軌 AI 服務：免費版 Google AI Studio 與付費版 Vertex AI 呼叫封裝與 /ai 指令
-│   ├── news_intel_service.py    # 共用新聞情報服務：鉅亨網多區 JSON API＋Yahoo MOPS 去表頭＋差異化 TTL 快取＋免費輕量 AI 事實整理與 4 套 View Adapter（供 08:15/21:30/22:00//stock_ai 共用）
+│   ├── news_intel_service.py    # 共用新聞情報服務：鉅亨網多區 JSON API＋Yahoo MOPS 去表頭＋差異化 TTL 快取＋免費輕量 AI 事實整理與 4 套 View Adapter（供 07:30/21:30/22:00//stock_ai 共用）
 │   ├── github_uploader.py       # 透過 GitHub Contents API 與 Git Trees API 發布個股戰情室、公開戰情總部與私人加密戰情中心（雙向路徑隔離）
 │   ├── my_stock_publisher.py    # MY_STOCK 私人戰情中心打包與模式 B 端到端加密發布器（Gzip+32KB填充+AES-256-GCM+AAD、知行合一紀律檢核、14日清理）
 │   ├── portal_publisher.py      # 量化戰情總部打包器（近 30 交易日 JSON、manifest/audit_summary/robots.txt 重建、檔案鎖與 30 日過期清理）
@@ -107,7 +107,7 @@ Discord_Service/
 │   └── chart_generator.py       # FinMind 日 K + Yahoo 成交量 + MA/KD/MACD Plotly 互動圖表生成器
 ├── taishin/                     # [台新證券 Nova API 與總經觀測內部模組]
 │   ├── __init__.py
-│   ├── taishin_config.py        # 個人帳務 Google Sheet Schema (5張表)、風格 B 棘輪參數與 08:15 開盤作戰 Prompt 模板
+│   ├── taishin_config.py        # 個人帳務 Google Sheet Schema (5張表)、風格 B 棘輪參數與 07:30 開盤作戰 Prompt 模板
 │   ├── taishin_client.py        # TaishinSDK 登入、PyO3 物件正規化、動態日期簽章探測、30天分塊與 0050 下單安全閘門
 │   └── macro_context.py         # 隔夜美股總經觀測器 ＋ 加權/櫃買(OTC)/外資台指期雙核心策略路由器 (RegimeRouter)
 ├── docs/                        # [開發參考文件]
@@ -117,8 +117,8 @@ Discord_Service/
 ├── certs/                       # [憑證與金鑰目錄] 存放台新 .pfx 憑證與 Google sheetbot.json (列入 .gitignore 嚴禁版控)
 ├── finmind_scanner.json         # [掃描設定檔] 掃描市場/產業、排除清單、API 速率限制、19:00 / 21:30 / 22:00 排程開關設定
 ├── deploy/                      # [systemd 部署] Linux 常駐與定時排程設定檔
-│   ├── taishin-morning-brief.service # 08:15 台新盤前交割預警、隔夜美股與嚴選持股開盤作戰晨報服務
-│   ├── taishin-morning-brief.timer   # 週一至週五 08:15 定時器
+│   ├── taishin-morning-brief.service # 07:30 台新盤前交割預警、隔夜美股與嚴選持股開盤作戰晨報服務 (Vertex Batch)
+│   ├── taishin-morning-brief.timer   # 週一至週五 07:30 定時器
 │   ├── taishin-dca-0050.service      # 13:15 0050 智慧尋底定投評估服務
 │   ├── taishin-dca-0050.timer        # 週一至週五 13:15 定時器
 │   ├── finmind-scan.service          # 19:00 均線掃描服務
@@ -156,7 +156,7 @@ GEMINI_API_KEY=你的_Gemini_API_Key
 # 2-1. AI 模型分級設定（全系統統一 3 級：Base / 中級 / 高級）
 # - AI_MODEL_BASE：基礎輕量（/ai 萬用問答、Stage 0 產業分類 TAXONOMY）
 # - AI_MODEL_MID ：中級主力（/stock_ai 單股診斷/追問/比較、AI #1 單股財報、22:45 持股健診）
-# - AI_MODEL_HIGH：高級旗艦（AI #2 績優選拔、AI #3 戰略低接、08:15 開盤作戰晨報）
+# - AI_MODEL_HIGH：高級旗艦（AI #2 績優選拔、AI #3 戰略低接、07:30 開盤作戰晨報）
 AI_MODEL_BASE=gemini-flash-lite-latest
 AI_MODEL_MID=gemini-3.8-flash
 AI_MODEL_HIGH=gemini-4-argon
@@ -171,15 +171,16 @@ VERTEX_LOCATION=global
 BQ_LOCATION=us-central1
 VERTEX_API_KEY=你的_Vertex_API_Key
 
-# Vertex AI Batch 與 GCS 設定（SASD v5.3.0：21:30 / 22:00 AI 選股離線批次，50% 折扣）
+# Vertex AI Batch 與 BigQuery 設定（SASD v5.3.0 / v6.5.1：07:30 晨報、21:30 / 22:00 AI 選股離線批次，享 50% 折扣）
 VERTEX_BATCH_ENABLED=true
 # Vertex AI 思考等級（Online 與 Batch 共用；Gemini 4 支援 LOW/MEDIUM/HIGH，設 auto 可恢復模型預設動態思考）
 VERTEX_MID_THINKING_LEVEL=LOW
 VERTEX_HIGH_THINKING_LEVEL=MEDIUM
 GCS_BUCKET_NAME=nickchung_bucket
 GCS_BATCH_PREFIX=vertex_batch
-VERTEX_BATCH_POLL_SECONDS=60             # Vertex Batch 狀態輪詢秒數（預設 60s）
-VERTEX_BATCH_TIMEOUT_SECONDS=7200         # Vertex Batch 單次輪詢超時秒數（預設 7200s = 2 小時）
+VERTEX_BATCH_POLL_SECONDS=60                      # Vertex Batch 狀態輪詢秒數（預設 60s）
+VERTEX_BATCH_TIMEOUT_SECONDS=7200                 # Vertex Batch 單次輪詢超時秒數（預設 7200s = 2 小時）
+MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600   # 07:30 晨報專用 Vertex Batch 輪詢上限（預設 3600s = 60 分鐘；逾時自動降級 Online 確保 09:00 前送達）
 
 # 3. FinMind 台股數據 API 設定
 FINMIND_API_TOKEN=你的_FinMind_API_Token
@@ -214,7 +215,7 @@ TAISHIN_ALERT_CHANNEL_ID=
 # 交易安全開關與 0050 每週不定期定額設定 (預設 false 僅推播訊號不真下單)
 TAISHIN_ENABLE_TRADING=false
 DCA_0050_WEEKLY_BUDGET_TWD=10000
-# 選填：若台新非分戶帳導致 API 無法查交割餘額 (OA0022)，可手動填入目前手頭可用現金（新台幣）供 08:15 晨報 AI 評估資金水位
+# 選填：若台新非分戶帳導致 API 無法查交割餘額 (OA0022)，可手動填入目前手頭可用現金（新台幣）供 07:30 晨報 AI 評估資金水位
 TAISHIN_AVAILABLE_CASH_TWD=
 
 # 7. MY_STOCK 私人加密戰情指揮中心設定 (SASD v6.3.0，模式 B 端到端加密)
@@ -324,10 +325,12 @@ uv run python taishin_portfolio_service.py sync-memory --dry-run
 uv run python taishin_portfolio_service.py sync-memory
 uv run python taishin_portfolio_service.py sync-memory --no-discord  # 僅寫入 Sheet，不發送新綁定/減碼/平倉快訊
 
-# 5. 【週一至週五 08:15 排程主任務】隔夜美股國際盤 + AI_MODEL_HIGH 嚴選記憶持股開盤作戰晨報
+# 5. 【週一至週五 07:30 排程主任務】隔夜美股國際盤 + AI_MODEL_HIGH 嚴選記憶持股開盤作戰晨報（預設走 Vertex AI Batch，異常自動降級 Online）
 uv run python taishin_portfolio_service.py morning-brief --dry-run
 uv run python taishin_portfolio_service.py morning-brief --dump-prompt-only  # 0-Token 匯出完整 Stage 1 Prompt (.md)，不呼叫 AI、不寫 Sheet/Discord
 uv run python taishin_portfolio_service.py morning-brief
+uv run python taishin_portfolio_service.py morning-brief --batch      # 強制走 Vertex AI Batch
+uv run python taishin_portfolio_service.py morning-brief --no-batch   # 強制改走即時 Vertex AI Online API
 uv run python taishin_portfolio_service.py morning-brief --no-ai      # 純 Python 快報（不呼叫 AI）
 uv run python taishin_portfolio_service.py morning-brief --no-discord # 僅寫入 Sheet，不推播 Discord
 
@@ -362,7 +365,7 @@ uv run python -m services.news_intel_service --macro --stocks "2006:東和鋼鐵
 sudo systemctl disable --now taishin-statement.timer || true
 sudo rm -f /etc/systemd/system/taishin-statement.service /etc/systemd/system/taishin-statement.timer
 
-# 1. 部署 08:15 開盤作戰晨報、13:15 0050 智慧定投、19:00 均線掃描、21:30 AI 順勢選股、22:00 型態 A 反彈與 22:45 建倉記憶歸因排程
+# 1. 部署 07:30 開盤作戰晨報、13:15 0050 智慧定投、19:00 均線掃描、21:30 AI 順勢選股、22:00 型態 A 反彈與 22:45 建倉記憶歸因排程
 sudo cp ~/Discord_Service/deploy/taishin-morning-brief.service /etc/systemd/system/
 sudo cp ~/Discord_Service/deploy/taishin-morning-brief.timer /etc/systemd/system/
 sudo cp ~/Discord_Service/deploy/taishin-dca-0050.service /etc/systemd/system/
