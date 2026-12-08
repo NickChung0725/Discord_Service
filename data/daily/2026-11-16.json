@@ -1,6 +1,6 @@
 {
   "date": "2026-11-16",
-  "last_verified_date": "2026-12-07",
+  "last_verified_date": "2026-12-08",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -404,6 +404,8 @@
           "outlook_verdict": "高度可信",
           "allocation_weight_pct": null,
           "tactical_type": "🎯 短中期波段 (5~20日)（依附189MA分批低接）",
+          "execution_playbook": "STYLE_B_PULLBACK_LIMIT",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3017/technical-chart",
             "war_room": "charts/3017_fund.html"
@@ -412,6 +414,7 @@
             "close_at_pick": 2740.0,
             "chase_limit": 2600.0,
             "weighted_avg_entry": 2740.0,
+            "tranches": [],
             "tier1": {
               "price": null,
               "text": ""
@@ -434,7 +437,8 @@
           },
           "details": {
             "bull_thesis": "【賣壓歸因】屬大盤系統性修正與外資20日提款8,712張之流動性錯殺，非基本面惡化。2026Q3毛利率33.86%、營益率28.53%三率齊揚，單季FCF達57.83億；2026-10營收YoY+34.35%達Q3之37.4%強勢超前。投信20日逆勢鎖碼7,838張且融資20日減820張，前瞻PE僅18.7x低於同業，具W底右腳反彈價值。",
-            "invalidation_rule": "同業站上17MA僅4.5%孤軍深入。If論壇後外資續倒貨且投信單日轉賣>300張（或連3日淨賣超），Then放棄加碼；若帶量灌破前波左腳硬停損2,295元則無條件退場。"
+            "invalidation_rule": "同業站上17MA僅4.5%孤軍深入。If論壇後外資續倒貨且投信單日轉賣>300張（或連3日淨賣超），Then放棄加碼；若帶量灌破前波左腳硬停損2,295元則無條件退場。",
+            "committee_debate": ""
           }
         }
       ],

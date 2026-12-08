@@ -1,6 +1,6 @@
 {
   "date": "2026-11-18",
-  "last_verified_date": "2026-12-07",
+  "last_verified_date": "2026-12-08",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -46,6 +46,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 30.0,
           "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
             "war_room": "charts/3293_fund.html"
@@ -54,6 +56,7 @@
             "close_at_pick": 799.0,
             "chase_limit": 800.0,
             "weighted_avg_entry": 778.8,
+            "tranches": [],
             "tier1": {
               "price": 788.0,
               "text": "【第1批 30% 試單】785.00~788.00元｜回測MA3、黃金分割0.236(788)與外資20日成本(787)，量縮不破50RSI觸發。"
@@ -92,7 +95,8 @@
           },
           "details": {
             "bull_thesis": "2026Q3毛利率高達97.60%、營益率61.65%（YoY+4.12%），ROE達76.50%，TTM EPS創45.84元歷史新高。本業年化前瞻PE僅17.3x低於同業中位數(20.0x)。單季FCF達7.70億元且零有息負債，10月營收YoY+18.73%，合約負債連3季遞增至3.29億元，高殖利率4.51%攻守兼備。｜籌碼底氣：外資與投信近20日同步大買4,541張與365張，三大法人5日買超812.6張，融資近20日大減590張（使用率僅2.22%），呈現標準法人長線鎖碼、散戶退場之強勢結構。｜技術與支撐定位：五線均線全數多頭排列向上，MACD柱翻紅且KD金叉向上，惟近兩日站上790元後連留上影線，K9達80.7短線過熱。外資與投信20日大買鎖碼、融資大減590張至1563張，769~787元具法人成本與季線雙重鐵板支撐。",
-            "invalidation_rule": "帶量長黑跌破733元且3日內無法站回MA117(749.5元)，或外資與投信連續3日同步大舉調節逾千張即停損退場。"
+            "invalidation_rule": "帶量長黑跌破733元且3日內無法站回MA117(749.5元)，或外資與投信連續3日同步大舉調節逾千張即停損退場。",
+            "committee_debate": ""
           }
         },
         {
@@ -104,6 +108,8 @@
           "outlook_verdict": "高度可信",
           "allocation_weight_pct": 25.0,
           "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3617/technical-chart",
             "war_room": "charts/3617_fund.html"
@@ -112,6 +118,7 @@
             "close_at_pick": 262.0,
             "chase_limit": 264.0,
             "weighted_avg_entry": 251.0,
+            "tranches": [],
             "tier1": {
               "price": 258.0,
               "text": "【第1批 30% 試單】254.00~258.00元｜回測11/17低點(254)與下檔大量區#2上緣，量縮止穩且RSI守50之上觸發。"
@@ -150,7 +157,8 @@
           },
           "details": {
             "bull_thesis": "展現MARGIN_TRIPLE_EXPANSION硬實力，2026Q3毛利率59.12%（YoY+3.63%）、營益率25.45%（YoY+3.50%），ROE達20.21%，TTM EPS升至22.05元，歷史PE僅11.88倍嚴重低估。單季FCF達7.63億元（OCF/NI 102.44%），10月營收大增51.71%驗證菲律賓新廠擴產效益。｜籌碼底氣：外資與投信近20日分別買超423.1張與312.0張，三大法人5日買超465張；融資20日減少478張，使用率僅4.91%，土洋法人同步鎖碼且籌碼安定度極高。｜技術與支撐定位：11/10跳空長紅確立多頭，五線多頭排列，11/18回測251元留長下影線收262元，MACD紅柱延續。外資與投信20日同步買超、融資續降，下檔241~254元累積逾43%之60日最大量能支撐區與突破缺口。",
-            "invalidation_rule": "收盤跌破230元完全回補11/9多方突破缺口，或單日爆量逾1,500張長黑摜破季線結構即無條件退場。"
+            "invalidation_rule": "收盤跌破230元完全回補11/9多方突破缺口，或單日爆量逾1,500張長黑摜破季線結構即無條件退場。",
+            "committee_debate": ""
           }
         },
         {
@@ -162,6 +170,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 15.0,
           "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/8464/technical-chart",
             "war_room": "charts/8464_fund.html"
@@ -170,6 +180,7 @@
             "close_at_pick": 366.5,
             "chase_limit": 369.0,
             "weighted_avg_entry": 361.25,
+            "tranches": [],
             "tier1": {
               "price": 365.5,
               "text": "【第1批 30% 試單】362.50~365.50元｜回測外資20日成本(365.5)、0.500位(363.5)與大量區#2，量縮止跌觸發。"
@@ -208,7 +219,8 @@
           },
           "details": {
             "bull_thesis": "客製化窗簾具備強大定價權護城河，2026Q3毛利率衝上60.83%創歷史新高，前三季累計EPS達16.75元。連續8季自由現金流為正（Q3 FCF達5.01億元），10月合併營收27.95億元（YoY+8.46%）維持穩健擴張，且具備4.37%高殖利率保護。｜籌碼底氣：千張大戶持股高達77.32%，外資總持股達40.77%且近5日回補100.9張，融資使用率僅0.06%（餘額42張），籌碼高度集中於長線機構與大戶手中。｜技術與支撐定位：近4日自343元拉升至372.5元後量縮回測366.5元，站穩MA17/MA117/MA189之上，KD金叉且MACD柱翻正。千張大戶持股77.3%、融資僅42張極度乾淨，359.5~367.5元為高密度籌碼換手支撐區。",
-            "invalidation_rule": "實體長黑跌破339元創波段新低，或外資連5日大舉出脫導致MA117半年線反轉下彎即停損退場。"
+            "invalidation_rule": "實體長黑跌破339元創波段新低，或外資連5日大舉出脫導致MA117半年線反轉下彎即停損退場。",
+            "committee_debate": ""
           }
         },
         {
@@ -220,6 +232,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 15.0,
           "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
             "war_room": "charts/1216_fund.html"
@@ -228,6 +242,7 @@
             "close_at_pick": 78.8,
             "chase_limit": 79.5,
             "weighted_avg_entry": 77.32,
+            "tranches": [],
             "tier1": {
               "price": 78.3,
               "text": "【第1批 30% 試單】77.80~78.30元｜回測投信20日成本(78.2)、11/17爆量低點(78.1)與0.500位(77.8)量縮觸發。"
@@ -266,7 +281,8 @@
           },
           "details": {
             "bull_thesis": "內需食品與通路絕對龍頭，2026Q2毛利率33.98%、ROE達16.73%，合約負債高達207.55億元。現金轉換週期僅11.05天，單季FCF高達121.75億元（OCF/NI達231.64%），現金流創造能力頂尖，具備3.81%殖利率與穿越景氣週期之抗跌韌性。｜籌碼底氣：投信近5日強力大買19,146張（20日買超7,462張），完全吸收外資短線調節賣壓，三大法人5日淨買超14,634張；千張大戶持股86.85%、融資使用率僅0.05%，屬良性土洋換手。｜技術與支撐定位：股價於78.8元貼近MA3與MA17震盪，中長均線MA45/117/189穩健多頭排列，KD金叉向上。投信近5日狂買19,146張強力鎖碼（20日成本78.2元），完美承接外資調節，下檔76.95元季線與77.3元POC支撐強勁。",
-            "invalidation_rule": "跌破74.00元且投信由連買轉為連續3日大額砍倉逾5,000張，代表內資護盤結構成立失效即退場。"
+            "invalidation_rule": "跌破74.00元且投信由連買轉為連續3日大額砍倉逾5,000張，代表內資護盤結構成立失效即退場。",
+            "committee_debate": ""
           }
         },
         {
@@ -278,6 +294,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 15.0,
           "tactical_type": "🎯 強勢股拉回三階低接（依附17MA/45MA與大量區）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2453/technical-chart",
             "war_room": "charts/2453_fund.html"
@@ -286,6 +304,7 @@
             "close_at_pick": 57.1,
             "chase_limit": 58.0,
             "weighted_avg_entry": 55.54,
+            "tranches": [],
             "tier1": {
               "price": 56.8,
               "text": "【第1批 30% 試單】56.00~56.80元｜回測11/12爆量紅K低點(56.5)與外資60日成本(56.4)，量縮止穩觸發。"
@@ -324,7 +343,8 @@
           },
           "details": {
             "bull_thesis": "受惠金融資訊系統整合與AI智慧服務機器人需求，2026年10月營收達8.27億元，大幅年增30.78%展現強勁成長動能。2026Q3隨專案進入驗收期，單季FCF已由負轉正至0.19億元，且配息穩定、近一年現金殖利率達4.90%，下檔防禦力極佳。｜籌碼底氣：外資近20日大舉買超3,131張（近5日急買2,344.8張），外資持股比例顯著拉升2.77%至8.27%，搭配近5日融資減少81張，外資主導鎖碼態勢明確。｜技術與支撐定位：11/16創62.8元高點後連3日量縮回檔至57.1元，正好回測外資20日成本(57.3元)，MA17/45/117/189呈多頭排列。外資近5日急買2,345張、近3日融資連減，下檔54.4~55.6元具23.4%大量支撐與均線保護。",
-            "invalidation_rule": "帶量跌破51.80元年線支撐，或外資連3日反手倒貨逾1,500張導致MACD柱翻負發散即停損退場。"
+            "invalidation_rule": "帶量跌破51.80元年線支撐，或外資連3日反手倒貨逾1,500張導致MACD柱翻負發散即停損退場。",
+            "committee_debate": ""
           }
         }
       ],
@@ -479,6 +499,8 @@
           "outlook_verdict": "高度可信",
           "allocation_weight_pct": 40.0,
           "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6526/technical-chart",
             "war_room": "charts/6526_fund.html"
@@ -487,6 +509,7 @@
             "close_at_pick": 673.0,
             "chase_limit": 685.0,
             "weighted_avg_entry": 650.2,
+            "tranches": [],
             "tier1": {
               "price": 673.0,
               "text": "【第1批 30% 試單】665.00~673.00元。回測117MA(669.4)與W底右腳支撐區，搭配日KD金叉(K9>D9)且MACD綠柱收斂止穩時進場。"
@@ -525,7 +548,8 @@
           },
           "details": {
             "bull_thesis": "2026Q3營益率攀升至16.33%創8季新高，ROE達16.56%，零有息負債且單季FCF正流入11.88億元（OCF/NI達124.6%）。10月營收創歷史新高、YoY加速成長至55.96%，Q4首月達成率33.9%超前。光通訊與網通晶片能見度上修，法說展望完全兌現，護城河極深。｜籌碼底氣：股價回踩半年線屬系統性修正，外資與投信近20日同步買超逾1,600張，近5日融資續減276張，呈現標準「法人逆勢鎖碼、散戶退場」之安定籌碼結構。｜技術與支撐定位：11/18回測617元(189MA)留長下影線收673元站回117MA(669.44)。K9(51.6)>D9(51.1)金叉且MACD綠柱收斂至-5.58。近20日外資投信同買逾1600張(成本725~729元)，融資連減至1338張，643~670元具最大量支撐POC#1。",
-            "invalidation_rule": "若帶量長黑灌破前波左腳595元且收盤無法站回590元，或投信轉為連續大舉棄守，無條件停損退場。"
+            "invalidation_rule": "若帶量長黑灌破前波左腳595元且收盤無法站回590元，或投信轉為連續大舉棄守，無條件停損退場。",
+            "committee_debate": ""
           }
         },
         {
@@ -537,6 +561,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 35.0,
           "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3711/technical-chart",
             "war_room": "charts/3711_fund.html"
@@ -545,6 +571,7 @@
             "close_at_pick": 548.0,
             "chase_limit": 561.0,
             "weighted_avg_entry": 535.3,
+            "tranches": [],
             "tier1": {
               "price": 550.0,
               "text": "【第1批 30% 試單】542.00~550.00元。鎖定189MA(548)長均線右腳支撐，搭配RSI止跌回升至40且MACD綠柱收斂時掛單試單。"
@@ -583,7 +610,8 @@
           },
           "details": {
             "bull_thesis": "受惠先進封裝強勁需求，2026Q3毛利率22.10%（YoY+4.97%）、營益率13.57%（YoY+5.74%）展現三率三升與規模經濟，ROE高達18.94%。單季CapEx擴大至1,259.58億元屬良性戰略擴產（OCF/NI達186.94%）。10月營收YoY+47.13%，Q4首月達成率36.3%強勢季增，前瞻PE僅23倍估值合理。｜籌碼底氣：近期急跌回測189MA主因外資短線提款，惟投信近20日逆勢狂買48,461張力挺長線基本面，且近5日融資減少951張清洗浮額，屬典型土洋換手之流動性錯殺。｜技術與支撐定位：11/18回測519元留長下影線收548元精準守住189MA(547.95)。RSI回升至40、MACD綠柱收斂至-8.10。投信20日狂買4.8萬張(成本629元)對抗外資提款，528~549元為下檔最大量支撐POC#1。",
-            "invalidation_rule": "若帶量實體長黑跌破506元左腳低點與492元防線，或投信由買轉為連續大賣超棄守，立即執行硬停損。"
+            "invalidation_rule": "若帶量實體長黑跌破506元左腳低點與492元防線，或投信由買轉為連續大賣超棄守，立即執行硬停損。",
+            "committee_debate": ""
           }
         },
         {
@@ -595,6 +623,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": 25.0,
           "tactical_type": "🎯 型態A長均線三階低接（右腳止穩＋破線洗盤承接）",
+          "execution_playbook": "STRATEGIC_3TIER_PULLBACK",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/4938/technical-chart",
             "war_room": "charts/4938_fund.html"
@@ -603,6 +633,7 @@
             "close_at_pick": 85.4,
             "chase_limit": 87.0,
             "weighted_avg_entry": 83.74,
+            "tranches": [],
             "tier1": {
               "price": 85.4,
               "text": "【第1批 30% 試單】84.00~85.40元。鎖定189MA(84.04)與下檔POC#1支撐區，搭配低檔K9勾頭向上且MACD綠柱收斂止穩時進場。"
@@ -641,7 +672,8 @@
           },
           "details": {
             "bull_thesis": "2026Q3毛利率4.50%、營益率2.07%創近8季新高，合約負債達43.01億元。10月營收YoY高達59.62%，Q4首月達成率達Q3之48.3%，本季確定強勢季增。本業年化前瞻PE僅6.6倍（遠低於同業20倍），且PB僅1.03倍、殖利率4.69%，兼具AI伺服器轉機與高息低估值安全邊際。｜籌碼底氣：外資與投信近20日分別買超12,034張與8,867張，中長線底氣穩固；近20日融資大減2,460張（使用率僅0.51%），千張大戶持股逾76%，籌碼高度集中且乾淨。｜技術與支撐定位：11/18下探81.1元爆量1.75萬張留長下影線收85.4元，強勢站回189MA(84.04)。K9回升至17.3、MACD綠柱收斂至-2.09。20日融資大減2460張至3384張極乾淨，83.8~86.6元具大量支撐POC#1。",
-            "invalidation_rule": "若帶量長黑跌破81.1元低點並失守78.6元硬停損價，或Q4伺服器出貨動能不如預期導致法人連賣，無條件退場。"
+            "invalidation_rule": "若帶量長黑跌破81.1元低點並失守78.6元硬停損價，或Q4伺服器出貨動能不如預期導致法人連賣，無條件退場。",
+            "committee_debate": ""
           }
         }
       ],

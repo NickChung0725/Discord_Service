@@ -1,6 +1,6 @@
 {
   "date": "2026-11-12",
-  "last_verified_date": "2026-12-07",
+  "last_verified_date": "2026-12-08",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -46,6 +46,8 @@
           "outlook_verdict": "無資料",
           "allocation_weight_pct": null,
           "tactical_type": "🎯 短中期波段 (5~20日)（依附 17MA 1,232.65元 與 45MA 1,223.44元）",
+          "execution_playbook": "STYLE_B_PULLBACK_LIMIT",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6446/technical-chart",
             "war_room": "charts/6446_fund.html"
@@ -54,6 +56,7 @@
             "close_at_pick": 1365.0,
             "chase_limit": 1412.77,
             "weighted_avg_entry": 1365.0,
+            "tranches": [],
             "tier1": {
               "price": null,
               "text": ""
@@ -92,7 +95,8 @@
           },
           "details": {
             "bull_thesis": "2026Q2毛利率94.23%(QoQ+6.36%, YoY+6.73%)、營益率46.03%(QoQ+5.28%, YoY+15.62%)呈三率擴張，TTM EPS達19.89元，ROE 21.41%。單季FCF達20.69億、淨負債比-66.35%現金流充沛。2026-10營收YoY+102.02%高速成長，外資與投信近20日逆勢同買4,805.3張，17MA剛金叉45MA且與電子大盤連動低。",
-            "invalidation_rule": "紅燈防禦期高PE(68.63倍)且殖利率僅0.11%易受流動性收縮影響，且11/12投顧喊價新聞見光後留上影線、原點位風報比僅1.68。若收盤跌破60日POC 1297.07元或三大法人連2日賣超逾500張則退場。"
+            "invalidation_rule": "紅燈防禦期高PE(68.63倍)且殖利率僅0.11%易受流動性收縮影響，且11/12投顧喊價新聞見光後留上影線、原點位風報比僅1.68。若收盤跌破60日POC 1297.07元或三大法人連2日賣超逾500張則退場。",
+            "committee_debate": ""
           }
         }
       ],

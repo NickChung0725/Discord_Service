@@ -1,6 +1,6 @@
 {
   "date": "2026-11-13",
-  "last_verified_date": "2026-12-07",
+  "last_verified_date": "2026-12-08",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -46,6 +46,8 @@
           "outlook_verdict": "高度可信",
           "allocation_weight_pct": null,
           "tactical_type": "🎯 短中期波段 (5~20日)（依附17MA與60日POC支撐）",
+          "execution_playbook": "STYLE_B_PULLBACK_LIMIT",
+          "execution_playbook_label": "",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6446/technical-chart",
             "war_room": "charts/6446_fund.html"
@@ -54,6 +56,7 @@
             "close_at_pick": 1380.0,
             "chase_limit": 1428.3,
             "weighted_avg_entry": 1380.0,
+            "tranches": [],
             "tier1": {
               "price": null,
               "text": ""
@@ -92,7 +95,8 @@
           },
           "details": {
             "bull_thesis": "2026Q2毛利率94.23%（YoY+6.73%）、營益率46.03%（YoY+15.62%）呈三率連續擴張，單季FCF達20.69億元且淨負債比-66.35%，現金流極度充沛。2026-10月營收YoY+102.02%續創高，法說報喜帶量長紅表態。近20日外資買2569張、投信買2025張逆勢鎖碼，具低相關防禦價值。",
-            "invalidation_rule": "現價距17MA正乖離+10.87%且留長上影線，現價直接買進風報比僅1.66。若帶量長黑跌破60日量POC(1297.07元)且3日內無法站回，或法人連續3日大舉賣超即無條件退場。"
+            "invalidation_rule": "現價距17MA正乖離+10.87%且留長上影線，現價直接買進風報比僅1.66。若帶量長黑跌破60日量POC(1297.07元)且3日內無法站回，或法人連續3日大舉賣超即無條件退場。",
+            "committee_debate": ""
           }
         }
       ],
