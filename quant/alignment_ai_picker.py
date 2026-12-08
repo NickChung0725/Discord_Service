@@ -609,18 +609,36 @@ def build_dossier(index: int, row: Mapping[str, object], snapshot: str, summary:
         f"｜45MA防守={_num(ma45_val)}｜收盤-4%停損={stop_minus_4}"
     )
 
-    return "\n".join(
-        [
-            f"### 【候選標的 #{index}】{row['stock_id']} {row.get('stock_name', '')}"
-            f"（{row.get('market', '')}｜{row.get('industry_category', '')}）",
-            "- [A. 均線訊號、位階動態與量能結構]",
-            *tech_lines,
-            "- [B. 核心量化財務與領先指標（系統自 Google Sheets 精確提取）]",
-            snapshot,
-            "- [C. 單股 AI 財報診斷與法說展望交叉驗證 (ai_summary_json)]",
-            f"  {summary}",
-        ]
-    )
+    handoff_lines: list[str] = []
+    try:
+        s1_obj = json.loads(summary) if summary else {}
+    except (json.JSONDecodeError, ValueError):
+        s1_obj = {}
+    if isinstance(s1_obj, Mapping) and isinstance(s1_obj.get("handoff_for_committee"), Mapping):
+        hf = s1_obj["handoff_for_committee"]
+        cat_t = str(hf.get("catalyst_timeline") or "").strip()
+        val_b = str(hf.get("valuation_band_twd") or "").strip()
+        flags = hf.get("red_flags_to_verify") or []
+        if cat_t:
+            handoff_lines.append(f"  - 催化劑時程：{cat_t}")
+        if val_b:
+            handoff_lines.append(f"  - 基本面估值帶：{val_b}")
+        if isinstance(flags, list) and flags:
+            handoff_lines.append("  - 交棒必查疑點：" + "；".join(str(x) for x in flags if str(x).strip()))
+
+    parts = [
+        f"### 【候選標的 #{index}】{row['stock_id']} {row.get('stock_name', '')}"
+        f"（{row.get('market', '')}｜{row.get('industry_category', '')}）",
+        "- [A. 均線訊號、位階動態與量能結構]",
+        *tech_lines,
+        "- [B. 核心量化財務與領先指標（系統自 Google Sheets 精確提取）]",
+        snapshot,
+        "- [C. 單股 AI 財報診斷與法說展望交叉驗證 (ai_summary_json)]",
+        f"  {summary}",
+    ]
+    if handoff_lines:
+        parts.extend(["- [C2. Agent 1 交棒投委會重點摘要]", *handoff_lines])
+    return "\n".join(parts)
 
 
 def _supported_kwargs(fn: object, extra: Mapping[str, object]) -> dict[str, object]:
@@ -2239,11 +2257,15 @@ def apply_audit_to_decision(
 
 
 def format_audit_lines(pick: Mapping[str, object]) -> list[str]:
+    from ai_committee_schemas import PLAYBOOK_LABELS
+
     audit = pick.get("audit")
     if not isinstance(audit, Mapping):
         return []
+    pb_code = str(audit.get("Execution_Playbook") or audit.get("Execution_Tactic") or "")
+    pb_label = PLAYBOOK_LABELS.get(pb_code, pb_code)
     lines = [
-        f"審計：{audit.get('Audit_Grade')}｜戰術：{audit.get('Execution_Tactic')}"
+        f"審計：{audit.get('Audit_Grade')}｜劇本：{pb_label}"
         + (
             f"｜建議資金權重 {audit.get('Allocation_Weight_Pct')}%"
             if audit.get("Allocation_Weight_Pct") not in (None, "")
@@ -2252,8 +2274,6 @@ def format_audit_lines(pick: Mapping[str, object]) -> list[str]:
         + f"｜追價上限 {audit.get('Chase_Limit_Price')}"
         + f"｜建倉參考 {audit.get('Ideal_Buy_Or_Ref')}"
     ]
-    if audit.get("Swap_Banner"):
-        lines.insert(0, str(audit["Swap_Banner"]))
     t1 = str(audit.get("Tier1_Entry_Plan") or "").strip()
     t2 = str(audit.get("Tier2_Entry_Plan") or "").strip()
     t3 = str(audit.get("Tier3_Entry_Plan") or "").strip()
@@ -2264,6 +2284,8 @@ def format_audit_lines(pick: Mapping[str, object]) -> list[str]:
             lines.append(f"🛡️ {t2}")
         if t3:
             lines.append(f"💎 {t3}")
+    if audit.get("Committee_Debate_Summary"):
+        lines.append(f"🗣️ 投委會辯證：{audit['Committee_Debate_Summary']}")
     if audit.get("Bear_Case_Warning"):
         lines.append(f"頭號風險：{audit['Bear_Case_Warning']}")
     triggers = audit.get("Invalidation_Triggers") or []
@@ -2273,16 +2295,16 @@ def format_audit_lines(pick: Mapping[str, object]) -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# SASD v6.1：三階段專職分工（AI#2 跨股績優股選拔 ➔ AI#3 戰略低接點位與雙層籌碼分配）
+# SASD v7.0：4-Agent 投委會（Agent 1 審計 ➔ Agent 2 研究 ➔ Agent 3 紅軍 ➔ Agent 4 CIO）
 # --------------------------------------------------------------------------- #
 _QUALITY_LENS_TREND = (
     "1. 【21:30 順勢強勢股視角 — 成長動能真實性驗證】：本批候選股處於均線多頭排列，請優先檢驗股價轉強背後是否有『實質本業三率擴張、前瞻 EPS 爆發與訂單能見度』支撐，剔除無業績支撐之純題材炒作股。\n"
-    "2. 【選股與擇時解耦】：完全豁免今日短線正乖離偏大、現價風報比偏低或大盤紅黃燈，只要公司基本面與未來性頂尖，必須選入 `quality_picks`，交由下一關 AI #3 計算回測均線與大量支撐區之三階低接掛單價！"
+    "2. 【選股與擇時解耦】：勿因短線正乖離偏大或大盤紅黃燈誤殺頂級好公司，請選出基本面與產業催化最紮實之標的，並明確寫出 `assumptions_for_red_team` 交棒給下一棒獨立紅軍（Agent 3）與 CIO（Agent 4）決定最適合的作戰劇本！"
 )
 
 _QUALITY_LENS_REBOUND = (
-    "1. 【22:00 型態 A 反彈視角 — 急跌賣壓歸因（錯殺 vs 基本面崩壞）】：本批候選股剛從高點急跌 10~30% 回踩長均線（45/117/189MA），請優先辨識是否為『大盤系統性修正或外資短線提款造成之流動性錯殺（且投信或千張大戶逆勢鎖碼）』，剔除掉單或毛利崩跌之價值陷阱。\n"
-    "2. 【豁免 17MA 下彎與戰略擴產負 FCF】：回踩長均線之反彈股 17MA 必為下彎，且高成長股投入 CapEx 擴產（`STRATEGIC_CAPEX_EXPANSION`）屬良性資本支出，只要公司基本面與未來性頂尖，必須選入 `quality_picks`，交由下一關 AI #3 規劃長均線右腳與破線洗盤三階低接價！"
+    "1. 【22:00 型態 A 反彈視角 — 急跌賣壓歸因（錯殺 vs 基本面崩壞）】：本批候選股已通過 v6.5.2 篩選，從高點急跌 10~30% 回踩長均線（`117MA / 189MA` 機構支撐牆），請優先辨識是否為『大盤系統性修正或外資短線提款造成之流動性錯殺（且投信或千張大戶逆勢鎖碼）』，剔除掉單或毛利崩跌之價值陷阱。\n"
+    "2. 【豁免 17MA 下彎與戰略擴產負 FCF】：回踩長均線之反彈股 17MA 必為下彎，且高成長股投入 CapEx 擴產（`STRATEGIC_CAPEX_EXPANSION`）屬良性資本支出，請選出基本面最硬的錯殺真龍頭，交棒給獨立紅軍（Agent 3）與 CIO（Agent 4）決定右腳卡位或分批低接劇本！"
 )
 
 
@@ -2342,6 +2364,13 @@ def parse_quality_selection_json(raw: str, valid_ids: set[str], max_top: int) ->
                         "chip_and_institutional_backing": str(
                             item.get("chip_and_institutional_backing") or ""
                         ).strip(),
+                        "assumptions_for_red_team": [
+                            str(a).strip()
+                            for a in (item.get("assumptions_for_red_team") or [])
+                            if str(a).strip()
+                        ]
+                        if isinstance(item.get("assumptions_for_red_team"), list)
+                        else [],
                         "fundamental_invalidation": str(
                             item.get("fundamental_invalidation") or item.get("bear_case_and_invalidation") or ""
                         ).strip(),
@@ -2393,46 +2422,218 @@ async def run_quality_selection(
     max_top: int,
     model: str | None = None,
     selection_mode: str = "trend",
+    market_regime: Mapping[str, object] | None = None,
     use_vertex_batch: bool = True,
     poll_interval: float = DEFAULT_BATCH_POLL_SECONDS,
     timeout_seconds: float | None = None,
     task_type: str = "AI_PICK_QUALITY_SELECT",
 ) -> object:
-    """SASD v6.1 AI #2：跨股績優股選拔委員會（選股與擇時解耦，挑出 Top 3~5 真績優股）。"""
+    """SASD v7.0 Agent 2：跨股產業研究總監（原生 response_schema + 大盤摘要感知）。"""
+    from ai_committee_schemas import QualitySelectionResponse
+
     lens = _QUALITY_LENS_REBOUND if (selection_mode or "").strip().lower() == "rebound" else _QUALITY_LENS_TREND
+    regime_brief = (
+        str(market_regime.get("summary") or market_regime.get("light") or "🟡黃燈（無詳細大盤摘要）")
+        if isinstance(market_regime, Mapping)
+        else "🟡黃燈（無詳細大盤摘要）"
+    )
     prompt = (
         PROMPT_TEMPLATES["quality_selection"]
         .replace("{max_top}", str(max_top))
         .replace("{MODE_SPECIFIC_LENS}", lens)
+        .replace("{MARKET_REGIME_BRIEF}", regime_brief)
         + "\n\n==================================================\n"
         + f"【今日候選基本面與籌碼資料卡（共 {len(dossiers)} 檔）】\n\n"
         + "\n\n".join(dossiers)
     )
     resolved_model = model or (get_vertex_batch_stage2_model() if use_vertex_batch else get_vertex_stage2_model())
+    agent2_thinking = (os.getenv("AI_AGENT2_THINKING_LEVEL") or "").strip().upper() or None
     if use_vertex_batch:
+        batch_kwargs: dict[str, object] = {
+            "model": resolved_model,
+            "job_prefix": "stage2_quality_select",
+            "poll_interval_seconds": poll_interval,
+            "tag": "quality_select_batch",
+            "task_type": task_type,
+            "stock_ids": {"QUALITY_SELECT_STAGE2": "PORTFOLIO"},
+            "timeout_seconds": timeout_seconds,
+            "response_schema": QualitySelectionResponse,
+        }
+        if agent2_thinking:
+            batch_kwargs["thinking_level"] = agent2_thinking
         batch_res = await run_vertex_batch_requests(
             {"QUALITY_SELECT_STAGE2": prompt},
-            model=resolved_model,
-            job_prefix="stage2_quality_select",
-            poll_interval_seconds=poll_interval,
-            tag="quality_select_batch",
-            task_type=task_type,
-            stock_ids={"QUALITY_SELECT_STAGE2": "PORTFOLIO"},
-            timeout_seconds=timeout_seconds,
+            **_supported_kwargs(run_vertex_batch_requests, batch_kwargs),
         )
         meta = batch_res.get("QUALITY_SELECT_STAGE2")
         if meta is None:
             raise RuntimeError("Vertex Batch 未回傳 AI #2 績優股選拔結果")
         return meta
+    online_kwargs: dict[str, object] = {
+        "model": resolved_model,
+        "tag": "quality_select",
+        "task_type": task_type,
+        "stock_id": "PORTFOLIO",
+        "custom_id": f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+        "blocking_bq_log": True,
+        "response_schema": QualitySelectionResponse,
+    }
+    if agent2_thinking:
+        online_kwargs["thinking_level"] = agent2_thinking
     return await ask_vertex_ai_with_meta(
         prompt,
-        model=resolved_model,
-        tag="quality_select",
-        task_type=task_type,
-        stock_id="PORTFOLIO",
-        custom_id=f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-        blocking_bq_log=True,
+        **_supported_kwargs(ask_vertex_ai_with_meta, online_kwargs),
     )
+
+
+def parse_red_team_challenge_json(raw: str, valid_ids: set[str]) -> dict[str, Any] | None:
+    """解析 SASD v7.0 Agent 3 獨立紅軍風控官回傳之結構化 JSON。"""
+    text = _extract_json_text((raw or "").strip())
+    data: dict | None = None
+    try:
+        loaded = json.loads(text)
+        if isinstance(loaded, dict):
+            data = loaded
+    except json.JSONDecodeError:
+        repaired = re.sub(r",(\s*[\]}])", r"\1", text)
+        try:
+            loaded = json.loads(repaired)
+            if isinstance(loaded, dict):
+                data = loaded
+        except json.JSONDecodeError:
+            data = None
+    if data is None:
+        return None
+    by_sid: dict[str, dict[str, Any]] = {}
+    for it in data.get("stock_challenges") or []:
+        if not isinstance(it, dict):
+            continue
+        sid = str(it.get("stock_id") or "").strip()
+        if not sid or (valid_ids and sid not in valid_ids) or sid in by_sid:
+            continue
+        by_sid[sid] = {
+            "stock_id": sid,
+            "stock_name": str(it.get("stock_name") or "").strip(),
+            "assumption_stress_test": str(it.get("assumption_stress_test") or "").strip(),
+            "key_objections": [str(x).strip() for x in (it.get("key_objections") or []) if str(x).strip()]
+            if isinstance(it.get("key_objections"), list)
+            else [],
+            "timing_and_unfilled_diagnosis": str(it.get("timing_and_unfilled_diagnosis") or "").strip(),
+            "timing_regime": str(it.get("timing_regime") or "").strip(),
+            "recommended_playbook_challenge": str(it.get("recommended_playbook_challenge") or "").strip(),
+            "kill_switch_severity": str(it.get("kill_switch_severity") or "MEDIUM").strip().upper(),
+        }
+    return {
+        "macro_risk_assessment": str(data.get("macro_risk_assessment") or "").strip(),
+        "by_sid": by_sid,
+    }
+
+
+async def run_red_team_challenge(
+    strategic_blocks: list[str],
+    *,
+    cross_stock_pk_reasoning: str = "",
+    market_regime: Mapping[str, object] | None = None,
+    macro_block: str = "",
+    market_daily_block: str = "",
+    calibration_memo: str = "",
+    selection_mode: str = "trend",
+    use_vertex_batch: bool = True,
+    poll_interval: float = DEFAULT_BATCH_POLL_SECONDS,
+    task_type: str = "AI_PICK_RED_TEAM",
+) -> object | None:
+    """SASD v7.0 Agent 3：獨立紅軍風控與節奏質疑官（方案 A2 預設走 AI_MODEL_MID Batch 50% off，30分逾時降級 Online）。"""
+    from ai_committee_schemas import RedTeamChallengeResponse
+
+    mode = (os.getenv("AI_RED_TEAM_MODE") or "batch").strip().lower()
+    if mode in ("off", "false", "0", "disabled"):
+        return None
+
+    market_light_str = (
+        str(market_regime.get("summary") or market_regime.get("light") or "🟡黃燈")
+        if market_regime
+        else "🟡黃燈"
+    )
+    prompt_parts = [
+        PROMPT_TEMPLATES["red_team_challenge"],
+        "\n==================================================",
+        "【一、台美股總經與大盤融資背景】",
+        f"- 大盤即時狀態：{market_light_str}",
+        macro_block.strip() or "（無國際盤快取資料）",
+        market_daily_block.strip() or "",
+    ]
+    if calibration_memo.strip():
+        prompt_parts.extend(
+            [
+                "\n==================================================",
+                "【二、近 30 日實戰結算校準備忘錄（0-Token 歷史回饋）】",
+                calibration_memo.strip(),
+            ]
+        )
+    if cross_stock_pk_reasoning.strip():
+        prompt_parts.extend(
+            [
+                "\n==================================================",
+                "【三、Agent 2 跨股研究總監 PK 推理交棒】",
+                cross_stock_pk_reasoning.strip(),
+            ]
+        )
+    prompt_parts.extend(
+        [
+            "\n==================================================",
+            f"【四、待審查之 Top 候選股（共 {len(strategic_blocks)} 檔，策略模式：{selection_mode}）】",
+            "\n\n---\n\n".join(strategic_blocks),
+        ]
+    )
+    full_prompt = "\n".join(p for p in prompt_parts if p)
+    mid_model = get_vertex_batch_stage1_model()
+    rt_timeout = float(os.getenv("AI_RED_TEAM_BATCH_TIMEOUT_SECONDS") or "1800")
+
+    if mode == "batch" and use_vertex_batch:
+        try:
+            batch_res = await run_vertex_batch_requests(
+                {"RED_TEAM_STAGE3": full_prompt},
+                **_supported_kwargs(
+                    run_vertex_batch_requests,
+                    {
+                        "model": mid_model,
+                        "job_prefix": "stage3_red_team",
+                        "poll_interval_seconds": poll_interval,
+                        "tag": "red_team_batch",
+                        "task_type": task_type,
+                        "stock_ids": {"RED_TEAM_STAGE3": "PORTFOLIO"},
+                        "timeout_seconds": rt_timeout,
+                        "thinking_level": "LOW",
+                        "response_schema": RedTeamChallengeResponse,
+                    },
+                ),
+            )
+            meta = batch_res.get("RED_TEAM_STAGE3")
+            if meta is not None and str(getattr(meta, "text", "") or "").strip():
+                return meta
+        except Exception as exc:  # noqa: BLE001
+            print(f"[warn] Agent 3 紅軍 Vertex Batch 逾時或失敗，自動降級 MID Online 保底：{exc}")
+
+    try:
+        return await ask_vertex_ai_with_meta(
+            full_prompt,
+            **_supported_kwargs(
+                ask_vertex_ai_with_meta,
+                {
+                    "model": mid_model,
+                    "tag": "red_team_online",
+                    "task_type": task_type,
+                    "stock_id": "PORTFOLIO",
+                    "custom_id": f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+                    "blocking_bq_log": True,
+                    "thinking_level": "LOW",
+                    "response_schema": RedTeamChallengeResponse,
+                },
+            ),
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"[warn] Agent 3 紅軍執行失敗（略過，由 CIO 直接終審）：{exc}")
+        return None
 
 
 def parse_strategic_layout_json(raw: str, valid_ids: set[str], max_top: int) -> dict | None:
@@ -2510,19 +2711,29 @@ def parse_strategic_layout_json(raw: str, valid_ids: set[str], max_top: int) -> 
                         "sector": str(item.get("sector", "")).strip(),
                         "score": raw_score if raw_score is not None else 85,
                         "action": action_val,
+                        "execution_playbook": str(item.get("execution_playbook") or "").strip().upper(),
+                        "playbook_rationale": str(item.get("playbook_rationale") or "").strip(),
+                        "debate_resolution": item.get("debate_resolution") if isinstance(item.get("debate_resolution"), dict) else {},
+                        "entry_tranches": item.get("entry_tranches") if isinstance(item.get("entry_tranches"), list) else [],
+                        "veto_target_bucket": str(item.get("veto_target_bucket") or "watchlist").strip().lower(),
                         "allocation_weight_pct": w_val,
-                        "tactical_type": str(item.get("tactical_type") or "🎯 績優股三階回檔低接").strip(),
+                        "tactical_type": str(item.get("tactical_type") or "🎯 績優股動態作戰計畫").strip(),
                         "current_tech_and_chip_diagnosis": str(
-                            item.get("current_tech_and_chip_diagnosis") or ""
+                            item.get("public_tech_and_chip_diagnosis")
+                            or item.get("current_tech_and_chip_diagnosis")
+                            or ""
                         ).strip(),
                         "tier1_entry": str(item.get("tier1_entry") or "").strip(),
                         "tier2_entry": str(item.get("tier2_entry") or "").strip(),
                         "tier3_entry": str(item.get("tier3_entry") or "").strip(),
                         "weighted_avg_entry_price": str(item.get("weighted_avg_entry_price") or "").strip(),
-                        "chase_limit_price": str(item.get("chase_limit_price") or "").strip(),
-                        "target_price_1": str(item.get("target_price_1") or "").strip(),
-                        "target_price_2": str(item.get("target_price_2") or "").strip(),
-                        "stop_loss_price": str(item.get("stop_loss_price") or "").strip(),
+                        "chase_limit_price": item.get("chase_limit_price") if item.get("chase_limit_price") not in (None, "") else "",
+                        "target_price_1": item.get("target_price_1") if item.get("target_price_1") not in (None, "") else "",
+                        "target_price_1_basis": str(item.get("target_price_1_basis") or "").strip(),
+                        "target_price_2": item.get("target_price_2") if item.get("target_price_2") not in (None, "") else "",
+                        "target_price_2_basis": str(item.get("target_price_2_basis") or "").strip(),
+                        "stop_loss_price": item.get("stop_loss_price") if item.get("stop_loss_price") not in (None, "") else "",
+                        "stop_loss_basis": str(item.get("stop_loss_basis") or "").strip(),
                         "invalidation_rule": str(item.get("invalidation_rule") or "").strip(),
                         "rr_math_and_sizing_rationale": str(item.get("rr_math_and_sizing_rationale") or "").strip(),
                         "sizing_note": sizing_note,
@@ -2558,13 +2769,19 @@ async def run_strategic_entry_planner(
     market_regime: Mapping[str, object] | None = None,
     macro_block: str = "",
     market_daily_block: str = "",
+    cross_stock_pk_reasoning: str = "",
+    selection_summary: str = "",
+    red_team_block: str = "",
+    calibration_memo: str = "",
     selection_mode: str = "trend",
     use_vertex_batch: bool = True,
     poll_interval: float = DEFAULT_BATCH_POLL_SECONDS,
     timeout_seconds: float | None = None,
     task_type: str = "AI_PICK_STRATEGIC_LAYOUT",
 ) -> object:
-    """SASD v6.1 AI #3：專職針對入選之 Top 3~5 績優股，結合 20日逐日價量均線指標籌碼表、大量支撐定位器、台股與美股多指數，規劃三階回檔低接點位與雙層資金配置。"""
+    """SASD v7.0 Agent 4 CIO：匯流 Agent 1/2/3 交棒情報、20日量價籌碼與台美總經，以原生 response_schema 拍板 5 種動態作戰劇本。"""
+    from ai_committee_schemas import CIOExecutionResponse
+
     template_key = (
         "strategic_layout_rebound"
         if (selection_mode or "").strip().lower() == "rebound"
@@ -2575,43 +2792,85 @@ async def run_strategic_entry_planner(
         if market_regime
         else "🟡黃燈"
     )
-    prompt = (
-        PROMPT_TEMPLATES[template_key]
-        + "\n\n==================================================\n"
-        + "【一、隔夜美股與國際總經環境（費半 SOX / 那指 IXIC / 標普 GSPC / 台積電 ADR / NVDA / VIX / 台幣匯率）】\n"
-        + (macro_block.strip() or "（無國際盤快取資料）")
-        + "\n\n==================================================\n"
-        + "【二、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢】\n"
-        + f"- 大盤即時狀態：{market_light_str}\n"
-        + (market_daily_block.strip() or "")
-        + "\n\n==================================================\n"
-        + f"【三、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 三大大量支撐定位器】\n\n"
-        + "\n\n---\n\n".join(strategic_blocks)
+    sections = [
+        PROMPT_TEMPLATES[template_key],
+        "\n==================================================",
+        "【一、隔夜美股與國際總經環境（費半 SOX / 那指 IXIC / 標普 GSPC / 台積電 ADR / NVDA / VIX / 台幣匯率）】",
+        macro_block.strip() or "（無國際盤快取資料）",
+        "\n==================================================",
+        "【二、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢】",
+        f"- 大盤即時狀態：{market_light_str}",
+        market_daily_block.strip() or "",
+    ]
+    if calibration_memo.strip():
+        sections.extend(
+            [
+                "\n==================================================",
+                "【三、近 30 日實戰結算校準備忘錄（0-Token 歷史回饋）】",
+                calibration_memo.strip(),
+            ]
+        )
+    if cross_stock_pk_reasoning.strip() or selection_summary.strip():
+        sections.extend(
+            [
+                "\n==================================================",
+                "【四、Agent 2 產業研究總監跨股 PK 推理與總評交棒】",
+                f"- 跨股 PK 推理：{cross_stock_pk_reasoning.strip()}" if cross_stock_pk_reasoning.strip() else "",
+                f"- 產業趨勢總評：{selection_summary.strip()}" if selection_summary.strip() else "",
+            ]
+        )
+    if red_team_block.strip():
+        sections.extend(
+            [
+                "\n==================================================",
+                "【五、Agent 3 獨立紅軍風控官逐檔質詢與進場節奏診斷】",
+                red_team_block.strip(),
+            ]
+        )
+    sections.extend(
+        [
+            "\n==================================================",
+            f"【六、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 三大大量支撐定位器】",
+            "\n\n---\n\n".join(strategic_blocks),
+        ]
     )
+    prompt = "\n".join(s for s in sections if s)
     resolved_model = model or (get_vertex_batch_stage2_model() if use_vertex_batch else get_vertex_stage2_model())
     if use_vertex_batch:
         batch_res = await run_vertex_batch_requests(
             {"STRATEGIC_LAYOUT_STAGE3": prompt},
-            model=resolved_model,
-            job_prefix="stage3_strategic_layout",
-            poll_interval_seconds=poll_interval,
-            tag="strategic_layout_batch",
-            task_type=task_type,
-            stock_ids={"STRATEGIC_LAYOUT_STAGE3": "PORTFOLIO"},
-            timeout_seconds=timeout_seconds,
+            **_supported_kwargs(
+                run_vertex_batch_requests,
+                {
+                    "model": resolved_model,
+                    "job_prefix": "stage3_strategic_layout",
+                    "poll_interval_seconds": poll_interval,
+                    "tag": "strategic_layout_batch",
+                    "task_type": task_type,
+                    "stock_ids": {"STRATEGIC_LAYOUT_STAGE3": "PORTFOLIO"},
+                    "timeout_seconds": timeout_seconds,
+                    "response_schema": CIOExecutionResponse,
+                },
+            ),
         )
         meta = batch_res.get("STRATEGIC_LAYOUT_STAGE3")
         if meta is None:
-            raise RuntimeError("Vertex Batch 未回傳 AI #3 戰略進場布局結果")
+            raise RuntimeError("Vertex Batch 未回傳 AI #4 CIO 戰略作戰計畫結果")
         return meta
     return await ask_vertex_ai_with_meta(
         prompt,
-        model=resolved_model,
-        tag="strategic_layout",
-        task_type=task_type,
-        stock_id="PORTFOLIO",
-        custom_id=f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-        blocking_bq_log=True,
+        **_supported_kwargs(
+            ask_vertex_ai_with_meta,
+            {
+                "model": resolved_model,
+                "tag": "strategic_layout",
+                "task_type": task_type,
+                "stock_id": "PORTFOLIO",
+                "custom_id": f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+                "blocking_bq_log": True,
+                "response_schema": CIOExecutionResponse,
+            },
+        ),
     )
 
 
@@ -2719,21 +2978,89 @@ async def execute_v61_quality_and_strategic_pipeline(
         quality_dossiers.append(dossier)
 
     valid_ids = set(analyzed["stock_id"].astype(str))
-    q_meta = await run_quality_selection(
-        quality_dossiers,
-        max_top=max_top,
-        model=model,
-        selection_mode=selection_mode,
-        use_vertex_batch=use_vertex_batch,
-        poll_interval=poll_interval,
-        timeout_seconds=timeout_seconds,
-        task_type=q_task_type,
-    )
-    q_raw = str(getattr(q_meta, "text", "") or "")
-    q_model_ver = str(getattr(q_meta, "model_version", "") or "")
-    q_parsed = parse_quality_selection_json(q_raw, valid_ids, max_top)
+    q_raw = ""
+    q_model_ver = ""
+    q_parsed: dict | None = None
+
+    # SASD v7.0 帶 Stage 1 體質門檻之單股快速通道（len == 1 省去一次 AI_MODEL_HIGH 跨股 PK）
+    enable_single_fastpath = (os.getenv("AI_SINGLE_CANDIDATE_FASTPATH", "true").strip().lower() not in ("0", "false", "no", "off"))
+    if len(analyzed) == 1 and enable_single_fastpath:
+        only_row = analyzed.to_dict("records")[0]
+        only_sid = str(only_row["stock_id"])
+        only_sname = str(only_row.get("stock_name") or only_sid)
+        only_sec = str(only_row.get("sub_industry") or only_row.get("industry_category") or "")
+        s1_raw_str = str(stage1_results.get(only_sid, {}).get("summary") or "").strip()
+        try:
+            s1_obj = json.loads(s1_raw_str) if s1_raw_str else {}
+        except (json.JSONDecodeError, ValueError):
+            s1_obj = {}
+        s1_score = _parse_optional_num(s1_obj.get("score")) if isinstance(s1_obj, Mapping) else None
+        s1_tp = s1_obj.get("trade_plan") if isinstance(s1_obj, Mapping) and isinstance(s1_obj.get("trade_plan"), Mapping) else {}
+        s1_tactic = str(s1_tp.get("tactical_type") or "")
+        s1_reactions = stock_intel_by_sid.get(only_sid, (None, []))[1]
+        has_dist_news = any("利多出貨" in str(r.get("reaction_tag") or "") for r in (s1_reactions or []))
+        if (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic) or has_dist_news:
+            reason_fp = (
+                "單股前置門檻攔截："
+                + (f"Stage 1 體質分 {int(s1_score)} < 70" if (s1_score is not None and s1_score < 70) else "")
+                + ("｜疑似利多出貨" if has_dist_news else "")
+                + ("｜Stage 1 評定觀望避開" if "觀望避開" in s1_tactic else "")
+            ).strip("｜")
+            q_parsed = {
+                "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔）：{reason_fp}",
+                "selection_summary": reason_fp,
+                "quality_picks": [],
+                "watchlist": [] if has_dist_news else [{"stock_id": only_sid, "stock_name": only_sname, "reason": reason_fp}],
+                "avoid": [{"stock_id": only_sid, "stock_name": only_sname, "reason": reason_fp}] if has_dist_news else [],
+            }
+            q_model_ver = "single-fastpath-gate"
+        elif s1_score is not None and s1_score >= 70:
+            hf = s1_obj.get("handoff_for_committee") if isinstance(s1_obj.get("handoff_for_committee"), Mapping) else {}
+            flags = [str(x).strip() for x in (hf.get("red_flags_to_verify") or []) if str(x).strip()] if isinstance(hf.get("red_flags_to_verify"), list) else []
+            if not flags and isinstance(s1_obj.get("risks"), list):
+                flags = [str(x).strip() for x in s1_obj["risks"][:2] if str(x).strip()]
+            g_dict = s1_obj.get("guidance") if isinstance(s1_obj.get("guidance"), Mapping) else {}
+            q_parsed = {
+                "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔，Stage 1 體質分 {int(s1_score)} >= 70 通過門檻，直接交棒獨立紅軍與 CIO 深度審查）。",
+                "selection_summary": str(s1_obj.get("verdict") or f"{only_sid} {only_sname} 通過 Stage 1 體質門檻"),
+                "quality_picks": [
+                    {
+                        "rank": 1,
+                        "stock_id": only_sid,
+                        "stock_name": only_sname,
+                        "sector": only_sec,
+                        "bear_case_and_rebuttal": "；".join(flags) or "請獨立紅軍檢核近期量價籌碼與大盤共振風險",
+                        "quality_score": int(s1_score),
+                        "quality_grade": "S_TIER_CORE" if s1_score >= 82 else "A_TIER_GROWTH",
+                        "outlook_verdict": str(g_dict.get("verdict") or "待驗證"),
+                        "fundamental_moat_and_catalysts": str(s1_obj.get("verdict") or "") + "｜" + str(s1_obj.get("fcf_and_roe") or ""),
+                        "chip_and_institutional_backing": str(s1_obj.get("chip_and_dividend") or ""),
+                        "assumptions_for_red_team": flags,
+                        "fundamental_invalidation": str(s1_tp.get("invalidation") or ""),
+                    }
+                ],
+                "watchlist": [],
+                "avoid": [],
+            }
+            q_model_ver = "single-fastpath-pass"
+
     if q_parsed is None:
-        return None, {}, q_raw, q_model_ver
+        q_meta = await run_quality_selection(
+            quality_dossiers,
+            max_top=max_top,
+            model=model,
+            selection_mode=selection_mode,
+            market_regime=market_regime,
+            use_vertex_batch=use_vertex_batch,
+            poll_interval=poll_interval,
+            timeout_seconds=timeout_seconds,
+            task_type=q_task_type,
+        )
+        q_raw = str(getattr(q_meta, "text", "") or "")
+        q_model_ver = str(getattr(q_meta, "model_version", "") or "")
+        q_parsed = parse_quality_selection_json(q_raw, valid_ids, max_top)
+        if q_parsed is None:
+            return None, {}, q_raw, q_model_ver
 
     # 同產業最多 2 檔控管
     temp_dec = {
@@ -2923,33 +3250,89 @@ async def execute_v61_quality_and_strategic_pipeline(
         exp_status = _exposure_field(exposure, "exposure_status", "OPEN")
 
         block_lines = [
-            f"### 🏆 【入選績優股 #{q_item['rank']}】{sid} {sname}（{sub_ind}｜AI#2 體質評級：{q_item['quality_grade']}｜體質分：{q_item['quality_score']}｜法說展望：{q_item['outlook_verdict']}）",
-            f"- **AI #2 績優選拔核心理由**：{q_item['fundamental_moat_and_catalysts']}",
-            f"- **AI #2 法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
+            f"### 🏆 【入選績優股 #{q_item['rank']}】{sid} {sname}（{sub_ind}｜Agent 2 體質評級：{q_item['quality_grade']}｜體質分：{q_item['quality_score']}｜法說展望：{q_item['outlook_verdict']}）",
+            f"- **Agent 2 研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
+            f"- **Agent 2 法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
         ]
         if q_item.get("bear_case_and_rebuttal"):
-            block_lines.append(f"- **AI #2 反方風險與豁免辯證**：{q_item['bear_case_and_rebuttal']}")
+            block_lines.append(f"- **Agent 2 自評風險與反方重點**：{q_item['bear_case_and_rebuttal']}")
+        rt_assumptions = q_item.get("assumptions_for_red_team") or []
+        if isinstance(rt_assumptions, list) and rt_assumptions:
+            block_lines.append("- **Agent 2 交棒紅軍必查假設**：" + "；".join(str(a) for a in rt_assumptions))
         if sid in stock_intel_by_sid:
             s_card, s_reactions = stock_intel_by_sid[sid]
-            block_lines.append(
-                "- **近期新聞催化劑、機構共識與事件日曆**：\n"
-                + render_cross_stock_block(s_card, aligned_reactions=s_reactions)
-            )
+            news_txt = render_cross_stock_block(s_card, aligned_reactions=s_reactions)
+            if news_txt.strip():
+                block_lines.append("- **近期重大事件日曆與量價反應（精煉版）**：\n" + news_txt[:450])
+        from ai_committee_schemas import anonymize_exposure_for_prompt
+
         block_lines.extend(
             [
-                f"- **台新帳戶庫存共伴曝險**：{exp_status}（同產業持股：{list(_exposure_field(exposure, 'same_sector_holdings', []) or [])}｜最高相關持股：{_exposure_field(exposure, 'max_corr_holding_id')} 相關係數 {_exposure_field(exposure, 'max_corr_value', 0.0)}）",
+                f"- **投資組合集中度與相關性風險（匿名化）**：{anonymize_exposure_for_prompt(exposure)}",
                 str(pkg.get("prompt_block") or ""),
             ]
         )
         strategic_blocks.append("\n".join(block_lines))
 
-    # Step 3: 呼叫 AI #3 (`run_strategic_entry_planner`) 產出雙層資金權重與三階回檔低接點位
+    # Step 2.5: 0-Token 近 30 日戰績校準備忘錄 ＋ Agent 3 獨立紅軍風控官（方案 A2：AI_MODEL_MID Vertex Batch）
+    from signal_audit_service import build_recent_audit_calibration_memo
+
+    strategy_id_str = "rebound_2200" if is_rebound else "alignment_2130"
+    calibration_memo = build_recent_audit_calibration_memo(
+        _resolve_audit_db_path(config, daily_dir.parent),
+        strategy_id=strategy_id_str,
+        lookback_days=30,
+    )
+    qp_ids = {str(it["stock_id"]) for it in quality_picks}
+    rt_task_type = "REBOUND_RED_TEAM" if is_rebound else "AI_PICK_RED_TEAM"
+    rt_meta = await run_red_team_challenge(
+        strategic_blocks,
+        cross_stock_pk_reasoning=str(q_parsed.get("cross_stock_pk_reasoning") or ""),
+        market_regime=market_regime,
+        macro_block=macro_block,
+        market_daily_block=market_daily_block,
+        calibration_memo=calibration_memo,
+        selection_mode=selection_mode,
+        use_vertex_batch=use_vertex_batch,
+        poll_interval=poll_interval,
+        task_type=rt_task_type,
+    )
+    rt_parsed = (
+        parse_red_team_challenge_json(str(getattr(rt_meta, "text", "") or ""), qp_ids)
+        if rt_meta is not None
+        else None
+    )
+    rt_by_sid = (rt_parsed or {}).get("by_sid") or {}
+    rt_lines: list[str] = []
+    if rt_parsed and rt_parsed.get("macro_risk_assessment"):
+        rt_lines.append(f"- **紅軍總經風險視角**：{rt_parsed['macro_risk_assessment']}")
+    for q_item in quality_picks:
+        sid_rt = str(q_item["stock_id"])
+        ch = rt_by_sid.get(sid_rt)
+        if not ch:
+            continue
+        objs = "；".join(ch.get("key_objections") or []) or "無重大致命破綻"
+        rt_lines.append(
+            f"- **[{sid_rt} {ch.get('stock_name') or q_item.get('stock_name')}] "
+            f"風險級別 `{ch.get('kill_switch_severity')}`｜節奏 `{ch.get('timing_regime')}`｜"
+            f"紅軍建議劇本 `{ch.get('recommended_playbook_challenge')}`**：\n"
+            f"  * 假設壓力測試：{ch.get('assumption_stress_test')}\n"
+            f"  * 核心反對理由：{objs}\n"
+            f"  * 踏空 vs 接刀診斷：{ch.get('timing_and_unfilled_diagnosis')}"
+        )
+    red_team_block = "\n".join(rt_lines)
+
+    # Step 3: 呼叫 Agent 4 CIO (`run_strategic_entry_planner`) 匯流所有情報拍板 5 種動態劇本
     s_meta = await run_strategic_entry_planner(
         strategic_blocks,
         model=model,
         market_regime=market_regime,
         macro_block=macro_block,
         market_daily_block=market_daily_block,
+        cross_stock_pk_reasoning=str(q_parsed.get("cross_stock_pk_reasoning") or ""),
+        selection_summary=str(q_parsed.get("selection_summary") or ""),
+        red_team_block=red_team_block,
+        calibration_memo=calibration_memo,
         selection_mode=selection_mode,
         use_vertex_batch=use_vertex_batch,
         poll_interval=poll_interval,
@@ -2958,17 +3341,35 @@ async def execute_v61_quality_and_strategic_pipeline(
     )
     s_raw = str(getattr(s_meta, "text", "") or "")
     s_model_ver = str(getattr(s_meta, "model_version", "") or q_model_ver)
-    qp_ids = {str(it["stock_id"]) for it in quality_picks}
     s_parsed = parse_strategic_layout_json(s_raw, qp_ids, max_top)
 
-    q_by_sid = {str(it["stock_id"]): it for it in quality_picks}
     s_by_sid = (
         {str(it["stock_id"]): it for it in s_parsed.get("strategic_picks", [])}
         if isinstance(s_parsed, dict)
         else {}
     )
 
+    from ai_committee_schemas import (
+        PLAYBOOK_LABELS,
+        evaluate_preopen_direct_entry_gate,
+        sanitize_public_text,
+        validate_and_normalize_cio_plan,
+    )
+    from signal_audit_service import parse_plan_price
+
+    resolved_light = (
+        str(s_parsed.get("market_light") or "") if isinstance(s_parsed, dict) else ""
+    ) or str((market_regime or {}).get("light", "🟡黃燈"))
+    meltdown_check = evaluate_preopen_direct_entry_gate(
+        macro_ctx if "macro_ctx" in locals() and isinstance(macro_ctx, Mapping) else None,
+        sox_drop_threshold_pct=-5.0,
+        tsm_adr_drop_threshold_pct=-5.0,
+        vix_threshold=30.0,
+    )
+    extreme_meltdown = bool(meltdown_check.get("triggered"))
+
     top_picks_final: list[dict] = []
+    cio_veto_items: list[dict] = []
     audit_records: dict[str, dict[str, object]] = {}
     default_w = round(100.0 / max(1, len(quality_picks)), 0)
 
@@ -2977,110 +3378,218 @@ async def execute_v61_quality_and_strategic_pipeline(
         s_item = s_by_sid.get(sid) or {}
         pkg = tech_packages.get(sid) or {}
         exposure = exposures_by_sid.get(sid)
+        rt_ch = rt_by_sid.get(sid) or {}
         swap = _exposure_field(exposure, "exposure_status") == "SECTOR_OR_CORR_FULL_SWAP_ONLY"
+        close_ref = _parse_optional_num(pkg.get("close_t")) or _parse_optional_num(row_map.get(sid, {}).get("close")) or 0.0
 
         w_pct = s_item.get("allocation_weight_pct")
         if w_pct is None or w_pct == "":
             w_pct = default_w
-        t1_plan = str(s_item.get("tier1_entry") or f"【第1批 30% 試單】{pkg.get('tier1_default', '')}").strip()
-        t2_plan = str(s_item.get("tier2_entry") or f"【第2批 40% 核心】{pkg.get('tier2_default', '')}").strip()
-        t3_plan = str(s_item.get("tier3_entry") or f"【第3批 30% 黃金坑】{pkg.get('tier3_default', '')}").strip()
-        avg_entry = str(s_item.get("weighted_avg_entry_price") or pkg.get("close_t") or "").strip()
-        chase_lim = s_item.get("chase_limit_price") or pkg.get("chase_limit_price") or ""
-        tp1_str = str(s_item.get("target_price_1") or f"{pkg.get('tp1_price', '')}（Python 確定性目標）").strip()
-        tp2_str = str(s_item.get("target_price_2") or "").strip()
-        sl_str = str(s_item.get("stop_loss_price") or f"{pkg.get('hard_stop_loss', '')}（Python 結構硬停損）").strip()
-        tech_diag = str(s_item.get("current_tech_and_chip_diagnosis") or "").strip()
-        inv_rule = str(s_item.get("invalidation_rule") or q_item.get("fundamental_invalidation") or "").strip()
+        tech_diag = sanitize_public_text(s_item.get("current_tech_and_chip_diagnosis") or "")
+        inv_rule = sanitize_public_text(s_item.get("invalidation_rule") or q_item.get("fundamental_invalidation") or "")
+        q_bear = sanitize_public_text(q_item.get("bear_case_and_rebuttal") or "")
+        rr_rationale = sanitize_public_text(s_item.get("rr_math_and_sizing_rationale") or "")
+        sizing_note = sanitize_public_text(s_item.get("sizing_note") or "")
+        rr_rationale_full = (
+            f"{rr_rationale}｜配資裁決：{sizing_note}"
+            if (sizing_note and rr_rationale and sizing_note not in rr_rationale)
+            else (rr_rationale or sizing_note)
+        )
 
-        ideal_summary = f"預估均價 {avg_entry}（權重 {w_pct}%）" if avg_entry else f"權重 {w_pct}% 三階低接"
-        tactic_code = "PORTFOLIO_SWAP_ONLY" if swap else "STRATEGIC_3TIER_PULLBACK"
+        # Build 3-way committee debate summary
+        debate_res = s_item.get("debate_resolution") if isinstance(s_item.get("debate_resolution"), Mapping) else {}
+        debate_parts: list[str] = []
+        if rt_ch:
+            objs_short = "；".join(rt_ch.get("key_objections") or [])
+            debate_parts.append(f"紅軍({rt_ch.get('kill_switch_severity')}/{rt_ch.get('timing_regime')}): {objs_short or rt_ch.get('timing_and_unfilled_diagnosis', '')}")
+        if debate_res.get("cio_ruling"):
+            debate_parts.append(f"CIO({debate_res.get('red_team_stance', 'RULING')}): {sanitize_public_text(debate_res['cio_ruling'])}")
+        committee_debate_summary = sanitize_public_text(" ｜ ".join(p for p in debate_parts if p))
 
-        from signal_audit_service import parse_plan_price
+        is_v70_structured = bool(s_item.get("execution_playbook"))
+        if is_v70_structured:
+            # SASD v7.0 Structured Single-Price Playbook Path
+            val_res = validate_and_normalize_cio_plan(
+                s_item,
+                close_ref=close_ref,
+                selection_mode=selection_mode,
+                market_light=resolved_light,
+                ai_allocation_weight_pct=float(_parse_optional_num(w_pct) or 0.0),
+                extreme_macro_meltdown=extreme_meltdown,
+            )
+            if val_res["demoted"]:
+                demote_entry = {
+                    "stock_id": sid,
+                    "stock_name": str(q_item.get("stock_name") or ""),
+                    "reason": f"【CIO/投委會否決降級】{val_res['demote_reason']}"
+                    + (f"｜{committee_debate_summary}" if committee_debate_summary else ""),
+                }
+                if val_res["demote_bucket"] == "avoid":
+                    avoid_items.append(demote_entry)
+                else:
+                    watchlist_items.append(demote_entry)
+                cio_veto_items.append(
+                    {
+                        **demote_entry,
+                        "sector": str(q_item.get("sector") or ""),
+                        "red_team_severity": str(rt_ch.get("kill_switch_severity") or ""),
+                        "timing_regime": str(rt_ch.get("timing_regime") or ""),
+                    }
+                )
+                continue
 
-        close_ref = _parse_optional_num(pkg.get("close_t")) or _parse_optional_num(row_map.get(sid, {}).get("close"))
-        t1_fallback = _parse_optional_num(pkg.get("tier1_price")) or parse_plan_price(
-            pkg.get("tier1_default"), close_ref=close_ref
-        )
-        t2_fallback = _parse_optional_num(pkg.get("tier2_price")) or parse_plan_price(
-            pkg.get("tier2_default"), close_ref=close_ref
-        )
-        t3_fallback = _parse_optional_num(pkg.get("tier3_price")) or parse_plan_price(
-            pkg.get("tier3_default"), close_ref=close_ref
-        )
-        t1_num = parse_plan_price(t1_plan, close_ref=close_ref, fallback=t1_fallback)
-        t2_num = parse_plan_price(t2_plan, close_ref=close_ref, fallback=t2_fallback)
-        t3_num = parse_plan_price(t3_plan, close_ref=close_ref, fallback=t3_fallback)
-        # 最後一道數值單調性防呆：確保三階掛單嚴格遞減 (t1 > t2 > t3) 且不倒掛
-        valid_tiers = [v for v in (t1_num, t2_num, t3_num) if v is not None and v > 0]
-        if len(valid_tiers) == 3 and not (t1_num > t2_num > t3_num):  # type: ignore[operator]
-            desc_tiers = sorted(valid_tiers, reverse=True)
-            t1_num, t2_num, t3_num = desc_tiers[0], desc_tiers[1], desc_tiers[2]
-            if t2_num >= t1_num and t2_fallback and t2_fallback < t1_num:
-                t2_num = t2_fallback
-            if t3_num >= t2_num and t3_fallback and t3_fallback < t2_num:
-                t3_num = t3_fallback
-        tp1_num = parse_plan_price(tp1_str, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("tp1_price")))
-        tp2_num = parse_plan_price(tp2_str, close_ref=close_ref, fallback=None)
-        if tp1_num is not None and tp2_num is not None and tp2_num <= tp1_num:
-            tp2_num = None
-        sl_num = parse_plan_price(
-            sl_str, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("hard_stop_loss")), pick="low"
-        )
-        chase_num = parse_plan_price(
-            chase_lim, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("chase_limit_price"))
-        )
-        if t1_num and t2_num and t3_num:
-            entry_for_rr = round(0.3 * t1_num + 0.4 * t2_num + 0.3 * t3_num, 2)
+            norm_tranches = val_res["entry_tranches"]
+            playbook_code = val_res["execution_playbook"]
+            pb_label = PLAYBOOK_LABELS.get(playbook_code, playbook_code)
+            w_pct = val_res["allocation_weight_pct"]
+            t1_num = norm_tranches[0]["limit_price_twd"] if len(norm_tranches) >= 1 else None
+            t2_num = norm_tranches[1]["limit_price_twd"] if len(norm_tranches) >= 2 else None
+            t3_num = norm_tranches[2]["limit_price_twd"] if len(norm_tranches) >= 3 else None
+
+            def _fmt_tr(idx_0: int) -> str:
+                if idx_0 >= len(norm_tranches):
+                    return ""
+                tr = norm_tranches[idx_0]
+                ot_lbl = "開盤限價" if tr["order_type"] == "OPEN_OR_LIMIT" else "拉回限價"
+                ord_info = tr.get("orderability_today") or {}
+                defer_tag = " [⏳低於今日跌停待後續交易日]" if ord_info.get("status") == "DEFERRED_BELOW_LIMIT_DOWN" else ""
+                return f"【第{tr['tranche_no']}批 {tr['weight_pct']}% {ot_lbl}】{tr['limit_price_twd']:.2f}元{defer_tag}（{tr.get('trigger_rationale') or ''}）"
+
+            t1_plan, t2_plan, t3_plan = _fmt_tr(0), _fmt_tr(1), _fmt_tr(2)
+            avg_entry = f"{val_res['weighted_avg_entry']:.2f}" if val_res["weighted_avg_entry"] else ""
+            chase_num = val_res["chase_limit_price"]
+            chase_lim = f"{chase_num:.2f}"
+            tp1_num = val_res["tp1_price"]
+            tp2_num = val_res["tp2_price"]
+            sl_num = val_res["stop_loss_price"]
+            tp1_basis = sanitize_public_text(s_item.get("target_price_1_basis") or "")
+            tp2_basis = sanitize_public_text(s_item.get("target_price_2_basis") or "")
+            sl_basis = sanitize_public_text(s_item.get("stop_loss_basis") or "")
+            tp1_str = f"{tp1_num:.2f}元" + (f"（{tp1_basis}）" if tp1_basis else "")
+            tp2_str = (f"{tp2_num:.2f}元" + (f"（{tp2_basis}）" if tp2_basis else "")) if tp2_num else ""
+            sl_str = f"{sl_num:.2f}元" + (f"（{sl_basis}）" if sl_basis else "")
+            rr_val = val_res["rr_tp1"]
+            tactic_code = playbook_code
+            ideal_summary = f"{pb_label}｜均價 {avg_entry}（權重 {w_pct}%）"
+            audit_rec = {
+                "Audit_Grade": str(q_item.get("quality_grade") or "S_TIER_CORE"),
+                "Execution_Tactic": tactic_code,
+                "Execution_Playbook": playbook_code,
+                "Playbook_Rationale": sanitize_public_text(s_item.get("playbook_rationale") or ""),
+                "Allocation_Weight_Pct": w_pct,
+                "Entry_Tranches": norm_tranches,
+                "Tier1_Entry_Plan": t1_plan,
+                "Tier2_Entry_Plan": t2_plan,
+                "Tier3_Entry_Plan": t3_plan,
+                "Tier1_Entry_Price": t1_num,
+                "Tier2_Entry_Price": t2_num,
+                "Tier3_Entry_Price": t3_num,
+                "Ideal_Buy_Or_Ref": ideal_summary,
+                "Chase_Limit_Price": chase_num,
+                "Hard_Stop_Loss": sl_num,
+                "TP1_Target_Or_POC": tp1_num,
+                "TP2_Target_Price": tp2_num,
+                "Deterministic_RR": rr_val,
+                "RR_TP1": rr_val,
+                "RR_Blended": val_res["rr_blended"],
+                "SL_Distance_Pct": val_res["sl_distance_pct"],
+                "Guard_Notes": val_res["guard_notes"],
+                "Committee_Debate_Summary": committee_debate_summary,
+                "Red_Team_Severity": str(rt_ch.get("kill_switch_severity") or ""),
+                "Timing_Regime": str(rt_ch.get("timing_regime") or ""),
+                "RR_Math_Rationale": rr_rationale_full,
+                "Sizing_Note": sizing_note,
+                "Bear_Case_Warning": q_bear or tech_diag,
+                "Invalidation_Triggers": [inv_rule] if inv_rule else [],
+                "Exposure_Status": _exposure_field(exposure, "exposure_status", "OPEN"),
+            }
         else:
-            entry_for_rr = t1_num or close_ref or 0.0
-        rr_val: float | str = ""
-        if tp1_num and sl_num and entry_for_rr > sl_num:
-            rr_val = round((tp1_num - entry_for_rr) / (entry_for_rr - sl_num), 2)
+            # Backward-compatible v6.1 legacy text-range parser path (for legacy mocks/tests)
+            t1_plan = str(s_item.get("tier1_entry") or f"【第1批 30% 試單】{pkg.get('tier1_default', '')}").strip()
+            t2_plan = str(s_item.get("tier2_entry") or f"【第2批 40% 核心】{pkg.get('tier2_default', '')}").strip()
+            t3_plan = str(s_item.get("tier3_entry") or f"【第3批 30% 黃金坑】{pkg.get('tier3_default', '')}").strip()
+            avg_entry = str(s_item.get("weighted_avg_entry_price") or pkg.get("close_t") or "").strip()
+            chase_lim = s_item.get("chase_limit_price") or pkg.get("chase_limit_price") or ""
+            tp1_str = str(s_item.get("target_price_1") or f"{pkg.get('tp1_price', '')}（Python 確定性目標）").strip()
+            tp2_str = str(s_item.get("target_price_2") or "").strip()
+            sl_str = str(s_item.get("stop_loss_price") or f"{pkg.get('hard_stop_loss', '')}（Python 結構硬停損）").strip()
+            ideal_summary = f"預估均價 {avg_entry}（權重 {w_pct}%）" if avg_entry else f"權重 {w_pct}% 三階低接"
+            tactic_code = "PORTFOLIO_SWAP_ONLY" if swap else "STRATEGIC_3TIER_PULLBACK"
 
-        ai_action = str(s_item.get("action") or "").strip().upper()
-        w_pct_num = _parse_optional_num(w_pct)
-        is_wait_observe = (
-            ai_action == "WAIT_OBSERVE"
-            or (w_pct_num is not None and w_pct_num <= 0.0)
-            or (isinstance(rr_val, float) and rr_val < 1.5)
-        )
-        if is_wait_observe:
-            w_pct = 0
-            if not swap:
-                tactic_code = "WAIT_OBSERVE"
-            ideal_summary = f"🛡️ 保留現金觀望（權重 0%｜R/R {rr_val if rr_val != '' else 'N/A'}）"
+            t1_fallback = _parse_optional_num(pkg.get("tier1_price")) or parse_plan_price(
+                pkg.get("tier1_default"), close_ref=close_ref
+            )
+            t2_fallback = _parse_optional_num(pkg.get("tier2_price")) or parse_plan_price(
+                pkg.get("tier2_default"), close_ref=close_ref
+            )
+            t3_fallback = _parse_optional_num(pkg.get("tier3_price")) or parse_plan_price(
+                pkg.get("tier3_default"), close_ref=close_ref
+            )
+            t1_num = parse_plan_price(t1_plan, close_ref=close_ref, fallback=t1_fallback)
+            t2_num = parse_plan_price(t2_plan, close_ref=close_ref, fallback=t2_fallback)
+            t3_num = parse_plan_price(t3_plan, close_ref=close_ref, fallback=t3_fallback)
+            valid_tiers = [v for v in (t1_num, t2_num, t3_num) if v is not None and v > 0]
+            if len(valid_tiers) == 3 and not (t1_num > t2_num > t3_num):  # type: ignore[operator]
+                desc_tiers = sorted(valid_tiers, reverse=True)
+                t1_num, t2_num, t3_num = desc_tiers[0], desc_tiers[1], desc_tiers[2]
+                if t2_num >= t1_num and t2_fallback and t2_fallback < t1_num:
+                    t2_num = t2_fallback
+                if t3_num >= t2_num and t3_fallback and t3_fallback < t2_num:
+                    t3_num = t3_fallback
+            tp1_num = parse_plan_price(tp1_str, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("tp1_price")))
+            tp2_num = parse_plan_price(tp2_str, close_ref=close_ref, fallback=None)
+            if tp1_num is not None and tp2_num is not None and tp2_num <= tp1_num:
+                tp2_num = None
+            sl_num = parse_plan_price(
+                sl_str, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("hard_stop_loss")), pick="low"
+            )
+            chase_num = parse_plan_price(
+                chase_lim, close_ref=close_ref, fallback=_parse_optional_num(pkg.get("chase_limit_price"))
+            )
+            if t1_num and t2_num and t3_num:
+                entry_for_rr = round(0.3 * t1_num + 0.4 * t2_num + 0.3 * t3_num, 2)
+            else:
+                entry_for_rr = t1_num or close_ref or 0.0
+            rr_val: float | str = ""
+            if tp1_num and sl_num and entry_for_rr > sl_num:
+                rr_val = round((tp1_num - entry_for_rr) / (entry_for_rr - sl_num), 2)
 
-        q_bear = str(q_item.get("bear_case_and_rebuttal") or "").strip()
-        rr_rationale = str(s_item.get("rr_math_and_sizing_rationale") or "").strip()
-        sizing_note = str(s_item.get("sizing_note") or "").strip()
-        if sizing_note and rr_rationale and sizing_note not in rr_rationale:
-            rr_rationale_full = f"{rr_rationale}｜配資裁決：{sizing_note}"
-        else:
-            rr_rationale_full = rr_rationale or sizing_note
-        audit_rec = {
-            "Audit_Grade": str(q_item.get("quality_grade") or "S_TIER_CORE"),
-            "Execution_Tactic": tactic_code,
-            "Allocation_Weight_Pct": w_pct,
-            "Tier1_Entry_Plan": t1_plan,
-            "Tier2_Entry_Plan": t2_plan,
-            "Tier3_Entry_Plan": t3_plan,
-            "Tier1_Entry_Price": t1_num,
-            "Tier2_Entry_Price": t2_num,
-            "Tier3_Entry_Price": t3_num,
-            "Ideal_Buy_Or_Ref": ideal_summary,
-            "Chase_Limit_Price": chase_num if chase_num is not None else chase_lim,
-            "Hard_Stop_Loss": sl_num if sl_num is not None else (pkg.get("hard_stop_loss") or sl_str),
-            "TP1_Target_Or_POC": tp1_num if tp1_num is not None else (pkg.get("tp1_price") or tp1_str),
-            "TP2_Target_Price": tp2_num,
-            "Deterministic_RR": rr_val,
-            "RR_Math_Rationale": rr_rationale_full,
-            "Sizing_Note": sizing_note,
-            "Bear_Case_Warning": q_bear or tech_diag,
-            "Invalidation_Triggers": [inv_rule] if inv_rule else [],
-            "Exposure_Status": _exposure_field(exposure, "exposure_status", "OPEN"),
-            "Swap_Banner": format_swap_banner(exposure) if swap else "",
-        }
+            ai_action = str(s_item.get("action") or "").strip().upper()
+            w_pct_num = _parse_optional_num(w_pct)
+            is_wait_observe = (
+                ai_action == "WAIT_OBSERVE"
+                or (w_pct_num is not None and w_pct_num <= 0.0)
+                or (isinstance(rr_val, float) and rr_val < 1.5)
+            )
+            if is_wait_observe:
+                w_pct = 0
+                if not swap:
+                    tactic_code = "WAIT_OBSERVE"
+                ideal_summary = f"🛡️ 保留現金觀望（權重 0%｜R/R {rr_val if rr_val != '' else 'N/A'}）"
+            audit_rec = {
+                "Audit_Grade": str(q_item.get("quality_grade") or "S_TIER_CORE"),
+                "Execution_Tactic": tactic_code,
+                "Allocation_Weight_Pct": w_pct,
+                "Tier1_Entry_Plan": t1_plan,
+                "Tier2_Entry_Plan": t2_plan,
+                "Tier3_Entry_Plan": t3_plan,
+                "Tier1_Entry_Price": t1_num,
+                "Tier2_Entry_Price": t2_num,
+                "Tier3_Entry_Price": t3_num,
+                "Ideal_Buy_Or_Ref": ideal_summary,
+                "Chase_Limit_Price": chase_num if chase_num is not None else chase_lim,
+                "Hard_Stop_Loss": sl_num if sl_num is not None else (pkg.get("hard_stop_loss") or sl_str),
+                "TP1_Target_Or_POC": tp1_num if tp1_num is not None else (pkg.get("tp1_price") or tp1_str),
+                "TP2_Target_Price": tp2_num,
+                "Deterministic_RR": rr_val,
+                "RR_Math_Rationale": rr_rationale_full,
+                "Sizing_Note": sizing_note,
+                "Bear_Case_Warning": q_bear or tech_diag,
+                "Invalidation_Triggers": [inv_rule] if inv_rule else [],
+                "Exposure_Status": _exposure_field(exposure, "exposure_status", "OPEN"),
+                "Swap_Banner": format_swap_banner(exposure) if swap else "",
+            }
+
         audit_records[sid] = audit_rec
 
         bull_combined = q_item.get("fundamental_moat_and_catalysts", "")
@@ -3088,8 +3597,11 @@ async def execute_v61_quality_and_strategic_pipeline(
             bull_combined += f"｜籌碼底氣：{q_item['chip_and_institutional_backing']}"
         if tech_diag:
             bull_combined += f"｜技術與支撐定位：{tech_diag}"
+        bull_combined = sanitize_public_text(bull_combined)
 
-        bear_combined = f"{q_bear}｜失效退場：{inv_rule}" if (q_bear and inv_rule) else (q_bear or inv_rule)
+        bear_combined = sanitize_public_text(
+            f"{q_bear}｜失效退場：{inv_rule}" if (q_bear and inv_rule) else (q_bear or inv_rule)
+        )
         entry_combined = f"資金權重 {w_pct}%｜預估加權成本 {avg_entry}｜嚴禁追高上限 {chase_lim}"
         top_picks_final.append(
             {
@@ -3098,7 +3610,7 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "stock_name": str(q_item.get("stock_name") or ""),
                 "sector": str(q_item.get("sector") or ""),
                 "score": int(_parse_optional_num(s_item.get("score") or q_item.get("quality_score")) or 85),
-                "tactical_type": str(s_item.get("tactical_type") or "🎯 績優股三階回檔低接"),
+                "tactical_type": str(s_item.get("tactical_type") or "🎯 績優股動態作戰計畫"),
                 "entry_zone_and_trigger": entry_combined,
                 "target_price_1": tp1_str,
                 "target_price_2": tp2_str,
@@ -3148,7 +3660,7 @@ async def execute_v61_quality_and_strategic_pipeline(
         "avoid": avoid_items,
     }
 
-    # 訊號留痕寫入 signal_audit.db（SASD v6.2.0：修復鍵名並同步寫入 Top Picks / Watchlist / Avoid）
+    # 訊號留痕寫入 signal_audit.db（SASD v7.0：支援彈性劇本、反事實結算與 CIO_VETO 獨立追蹤）
     if bool(_cfg(config, "enable_signal_audit", False)) and not dry_run:
         _record_v62_decision_signals(
             config=config,
@@ -3159,6 +3671,7 @@ async def execute_v61_quality_and_strategic_pipeline(
             top_picks=top_picks_final,
             watchlist=watchlist_items,
             avoid=avoid_items,
+            cio_veto=cio_veto_items,
             row_map=row_map,
             close_map=close_map,
             tech_packages=tech_packages,
@@ -3166,6 +3679,9 @@ async def execute_v61_quality_and_strategic_pipeline(
         )
 
     return final_decision, audit_records, s_raw or q_raw, s_model_ver
+
+
+execute_v70_committee_pipeline = execute_v61_quality_and_strategic_pipeline
 
 
 def _resolve_regime_state_code(market_regime: Mapping[str, object] | None) -> str:
@@ -3194,14 +3710,16 @@ def _record_v62_decision_signals(
     watchlist: Sequence[Mapping[str, object]],
     avoid: Sequence[Mapping[str, object]],
     row_map: Mapping[str, Mapping[str, object]],
+    cio_veto: Sequence[Mapping[str, object]] = (),
     close_map: Mapping[str, float] | None = None,
     tech_packages: Mapping[str, Mapping[str, object]] | None = None,
     audit_records: Mapping[str, Mapping[str, object]] | None = None,
 ) -> int:
-    """將 Top Picks / Watchlist / Avoid 留痕寫入 `signal_audit.db`（SASD v6.2.0）。"""
+    """將 Top Picks / CIO_VETO / Watchlist / Avoid 留痕寫入 `signal_audit.db`（SASD v7.0）。"""
     try:
         from signal_audit_service import (
             CATEGORY_AVOID,
+            CATEGORY_CIO_VETO,
             CATEGORY_TOP_PICK,
             CATEGORY_WATCHLIST,
             GRADE_REJECT_TRAP,
@@ -3302,6 +3820,19 @@ def _record_v62_decision_signals(
             if rr_num is None and entry_ref > sl_p:
                 rr_num = round((tp1_p - entry_ref) / (entry_ref - sl_p), 2)
 
+            tranches_raw = aud.get("Entry_Tranches")
+            tranches_json_str = (
+                json.dumps(tranches_raw, ensure_ascii=False)
+                if isinstance(tranches_raw, list) and tranches_raw
+                else None
+            )
+            pb_code = str(aud.get("Execution_Playbook") or aud.get("Execution_Tactic") or "THREE_TIER_LADDER")
+            sig_type = (
+                SIGNAL_RIGHT_BREAKOUT
+                if pb_code == "DIRECT_MARKET_ENTRY"
+                else SIGNAL_STYLE_B_PULLBACK
+            )
+
             store.record_signal(
                 {
                     "signal_date": sig_date_str,
@@ -3311,9 +3842,13 @@ def _record_v62_decision_signals(
                     "stock_name": sname,
                     "sector_name": sector,
                     "regime_state": regime_str,
-                    "scanner_signal_type": SIGNAL_STYLE_B_PULLBACK,
+                    "scanner_signal_type": sig_type,
                     "ai_verdict_grade": str(aud.get("Audit_Grade") or "S_TIER_CORE"),
-                    "execution_strategy_type": str(aud.get("Execution_Tactic") or "STRATEGIC_3TIER_PULLBACK"),
+                    "execution_strategy_type": str(aud.get("Execution_Tactic") or pb_code),
+                    "execution_playbook": pb_code,
+                    "entry_tranches_json": tranches_json_str,
+                    "red_team_severity": str(aud.get("Red_Team_Severity") or "") or None,
+                    "timing_regime": str(aud.get("Timing_Regime") or "") or None,
                     "close_t": close_v,
                     "tier1_entry_price": t1_p,
                     "tier2_entry_price": t2_p,
@@ -3325,6 +3860,39 @@ def _record_v62_decision_signals(
                     "tp1_price": tp1_p,
                     "tp2_price": tp2_p,
                     "deterministic_rr_ratio": rr_num or 0.0,
+                }
+            )
+            seen_sids.add(sid)
+            recorded += 1
+
+        for v_it in cio_veto:
+            sid = str(v_it.get("stock_id") or "").strip()
+            if not sid or sid in seen_sids:
+                continue
+            close_v = _lookup_close(sid)
+            if close_v <= 0:
+                continue
+            sname, sector = _lookup_name_sector(sid, v_it)
+            store.record_signal(
+                {
+                    "signal_date": sig_date_str,
+                    "strategy_id": strategy_id,
+                    "pick_category": CATEGORY_CIO_VETO,
+                    "stock_id": sid,
+                    "stock_name": sname,
+                    "sector_name": sector,
+                    "regime_state": regime_str,
+                    "scanner_signal_type": SIGNAL_RIGHT_BREAKOUT,
+                    "ai_verdict_grade": "CIO_VETO",
+                    "execution_strategy_type": "VETO_DEMOTE",
+                    "execution_playbook": "VETO_DEMOTE",
+                    "red_team_severity": str(v_it.get("red_team_severity") or "") or None,
+                    "timing_regime": str(v_it.get("timing_regime") or "") or None,
+                    "close_t": close_v,
+                    "chase_limit_price": round(close_v, 2),
+                    "hard_stop_loss": round(close_v * 0.92, 2),
+                    "tp1_price": round(close_v * 1.10, 2),
+                    "deterministic_rr_ratio": 0.0,
                 }
             )
             seen_sids.add(sid)
@@ -3880,8 +4448,10 @@ def build_pick_rows(
         return _stage1_summary_dict(stock_id).get("score", "")
 
     def entry_thesis(item: Mapping[str, object]) -> str:
-        bull = str(item.get("bull_thesis") or item.get("thesis") or item.get("reason") or "")
-        entry = str(item.get("entry_zone_and_trigger", "") or "").strip()
+        from ai_committee_schemas import sanitize_public_text
+
+        bull = sanitize_public_text(item.get("bull_thesis") or item.get("thesis") or item.get("reason") or "")
+        entry = sanitize_public_text(item.get("entry_zone_and_trigger", "") or "")
         return f"【進場】{entry}｜{bull}" if entry else bull
 
     def build(category: str, rank: object, item: Mapping[str, object]) -> dict[str, object]:
@@ -4961,11 +5531,13 @@ def dump_strategic_layout_prompt_only(
         )
         exp_status = _exposure_field(exposure, "exposure_status", "OPEN")
 
+        from ai_committee_schemas import anonymize_exposure_for_prompt
+
         block_lines = [
             f"### 🏆 【入選績優股 #{rank_i}】{sid} {sname}（{sub_ind}｜AI#2 體質評級：PREVIEW_0_TOKEN｜體質分：N/A｜法說展望：PREVIEW）",
             "- **AI #2 績優選拔核心理由**：（--dump-prompt-only 0-Token 預覽模式：未呼叫 AI #2）",
             "- **AI #2 法人與大戶底氣**：（--dump-prompt-only 0-Token 預覽模式：未呼叫 AI #2）",
-            f"- **台新帳戶庫存共伴曝險**：{exp_status}（同產業持股：{list(_exposure_field(exposure, 'same_sector_holdings', []) or [])}｜最高相關持股：{_exposure_field(exposure, 'max_corr_holding_id')} 相關係數 {_exposure_field(exposure, 'max_corr_value', 0.0)}）",
+            f"- **投資組合集中度與相關性風險（匿名化）**：{anonymize_exposure_for_prompt(exposure)}",
             str(pkg.get("prompt_block") or ""),
         ]
         strategic_blocks.append("\n".join(block_lines))

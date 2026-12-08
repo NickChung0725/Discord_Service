@@ -4,6 +4,27 @@
 
 ---
 
+## [v7.0.0] - 2026-12-08
+### ✨ 新增功能 & 🔧 架構重構 — 多 Agent 投委會協作協定（4-Agent）× 5 種動態作戰劇本 × 單一限價一鍵掛單就緒 × 全三通道隱私防線
+* **強型別投委會 Schema、源頭去識別化隱私防線與客觀結構護欄（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`services/portal_publisher.py`](/services/portal_publisher.py)、[`services/ai_service.py`](/services/ai_service.py)）**：
+  * 新增 Pydantic v2 強型別結構化輸出模型（`QualitySelectionResponse`、`RedTeamChallengeResponse`、`CIOExecutionResponse`），依防偏誤自回歸順序宣告欄位（原生透過 `google.genai` `t_schema` 遞迴輸出 `propertyOrdering`）。
+  * **三通道隱私徹底阻斷**：公開選股管線 Prompt 源頭改採 `anonymize_exposure_for_prompt()`（不再將個人持股代號送進 LLM），並於 `alignment_ai_picker.py`（公用 `AI_Daily_Picks`／報表）與 `portal_publisher.py`（公開 GitHub Pages）疊加 `sanitize_public_text()` 雙重淨化。
+  * **台股零股與未來 `MY_STOCK` 一鍵掛單就緒**：所有買進批次皆輸出單一精確浮點限價 `limit_price_twd`（對齊合法 Tick），且「AI 波段規劃層（下檔不受 `-10%` 跌停限制，允許連跌多日深支撐）」與「當日券商執行層（`classify_orderability_today()` 依今日漲跌停區分 `READY_TO_ORDER` 與 `DEFERRED_BELOW_LIMIT_DOWN`）」徹底分離。
+  * **策略分層停損上限與風險反推倉位**：依 2 年資料湖 7,791 筆實證回測，設定 19:00 順勢停損上限 `-12%`、22:00 反彈停損上限 `-8%`、明確最低風報比底線（`RR_TP1 >= 1.30`，或順勢帶 `TP2` 時 `>= 1.15` 且混合 `>= 1.60`）與風險預算權重上限；未達標者實質轉為 `VETO_DEMOTE` 移出 `top_picks`，根治 `0% WAIT_OBSERVE` 殭屍卡。
+  * **`thought_tokens` 本地＋BigQuery 全鏈路帳單透明化**：`services/ai_service.py` 於 `_ai_calls.log` 與 stdout 補印 `thought_tokens` 與 `total_tokens`，並同步於 `discord_service.ai_prompt_logs` 永久日誌表新增 `thought_tokens`（`INTEGER`、`NULLABLE`）欄位；`save_to_permanent_logs()` 啟用 `SchemaUpdateOption.ALLOW_FIELD_ADDITION`，Batch 與 Online 寫入皆會自動擴欄歸檔（無需手動 `ALTER TABLE`，歷史紀錄自動為 `NULL`）。
+* **4-Agent 投委會協作與 5 種動態作戰劇本（[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`.env.example`](/.env.example)）**：
+  * **Agent 1 (`full_diagnosis`)**：新增可選 `handoff_for_committee`（催化時程、估值帶、必查疑點），保留 `trade_plan` 且舊週快取優雅降級不擊穿。
+  * **Agent 2 (`quality_selection`)**：注入大盤摘要並新增 `assumptions_for_red_team` 與帶 Stage 1 `score >= 70` 前置門檻之單股快速通道（`AI_SINGLE_CANDIDATE_FASTPATH=true`），完整將 `cross_stock_pk_reasoning` 交棒下游。
+  * **Agent 3 (`red_team_challenge`，方案 A2)**：獨立紅軍風控與節奏質疑官，預設走 `AI_MODEL_MID` Vertex Batch 50% off（30 分鐘逾時自動降級 `MID Online`；支援 `AI_RED_TEAM_MODE=batch|online|off`），破除確認偏誤並診斷「踏空風險 vs 接刀風險」。
+  * **Agent 4 CIO (`strategic_layout_trend` / `strategic_layout_rebound`)**：拒絕死板 IF-ELSE，匯流三棒情報自主擇優於 5 種劇本（`DIRECT_MARKET_ENTRY` / `SINGLE_SNIPER_PULLBACK` / `TWO_TIER_CORE` / `THREE_TIER_LADDER` / `VETO_DEMOTE`），並同步修正反彈 Prompt 殘留之 `45MA` 文案。
+* **彈性批次結算、0-Token 反事實對照、戰情室升級與 07:30 隔夜閘門（[`quant/signal_audit_service.py`](/quant/signal_audit_service.py)、[`services/portal_publisher.py`](/services/portal_publisher.py)、[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)、[`web/index.html`](/web/index.html)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：
+  * `signal_audit_service.py` 無痛遷移支援彈性 1~3 批與自訂權重、`CATEGORY_CIO_VETO` 獨立追蹤、0-Token 反事實結算（`cf_direct_return_10d_pct` / `cf_3tier_return_10d_pct`）以及含樣本數警示（`n < 15`）之 `build_recent_audit_calibration_memo()`。
+  * 公開戰情室 `web/index.html` 升級動態批次表、作戰劇本徽章與「🗣️ 投委會多 Agent 辯證紀要」；`my_stock_publisher.py` 於加密 `opportunity_pool` 匯出 `execution_playbook` 與含 `orderability_today` 之 `order_tranches`。
+  * `taishin_portfolio_service.py` 07:30 晨報新增 `evaluate_preopen_direct_entry_gate()` 隔夜美股開盤前閘門（SOX <= -2.5% / TSM ADR <= -3.0% / VIX >= 25 自動降級直接進場）與 TP1 出半保本停損紀律提示。
+* **單元測試補齊（[`tests/test_ai_committee_v70.py`](/tests/test_ai_committee_v70.py)）**：涵蓋 `propertyOrdering` 鎖定、隱私去識別化與淨化、多日深支撐不誤卡 `-10%`、`2026-12-04` 單價回歸、策略分層停損與風險權重上限、紅燈禁直買、07:30 隔夜閘門、彈性批次＋反事實結算與 30 日校準備忘錄。
+
+---
+
 ## [v6.5.2] - 2026-12-08
 ### 🔧 實證校準與優化 — 2 年全市場資料湖（484 交易日／92 萬筆日線）錯殺健檢、7 項量化濾網修復與戰情總部完整公式說明上線
 * **四級價位流動性 AND 護欄與量額雙軌 Stage 0（[`finmind_scanner.json`](/finmind_scanner.json)、[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：

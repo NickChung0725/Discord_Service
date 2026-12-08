@@ -1,7 +1,7 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v6.5.2 (Single Source of Truth)
+* **版本**：v7.0.0 (Single Source of Truth — 4-Agent 投委會與動態 5 劇本架構)
 * **最後更新日期**：2026-12-08
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
@@ -68,7 +68,7 @@
 * **NFR-01 成本最佳化**：盤後批次選股必須支援 GCP Vertex AI Batch API（享標準定價 50% 折扣），並透過本地與雲端多級快取減少重複呼叫。
 * **NFR-02 容錯與高可用性**：當外部 API（FinMind、Google Sheets、Vertex AI、台新 API）發生瞬斷時，需具備指數退避重試（Exponential Backoff）與降級（Fallback）機制。
 * **NFR-03 結構化輸出保證**：所有 AI 診斷結果必須通過嚴格的 JSON Schema 驗證與正規表達式修復，確保後續數值計算與表單寫入不中斷。
-* **NFR-04 可觀測性與稽核**：所有 AI 請求與回應（含 Prompt 長度、Token 消耗、模型名稱、耗時）必須完整寫入本地 `finmind_reports/logs/YYYY-MM-DD_ai_calls.log` 並歸檔至 BigQuery `discord_service.ai_prompt_logs`。
+* **NFR-04 可觀測性與稽核**：所有 AI 請求與回應（含 Prompt 長度、Token 消耗含 `thought_tokens`／`total_tokens`、模型名稱、耗時）必須完整寫入本地 `finmind_reports/logs/YYYY-MM-DD_ai_calls.log` 並以 14 欄位 Schema（啟用 `ALLOW_FIELD_ADDITION` 自動擴欄）歸檔至 BigQuery `discord_service.ai_prompt_logs`。
 
 ---
 

@@ -26,7 +26,8 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
                 "duration_sec": 1.23,
                 "prompt_tokens": 100,
                 "completion_tokens": 50,
-                "total_tokens": 150,
+                "thought_tokens": 25,
+                "total_tokens": 175,
                 "prompt_text": "hello",
                 "response_text": "world",
                 "response_raw": "{}",
@@ -39,13 +40,18 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
         args, kwargs = mock_bq_client.load_table_from_json.call_args
         job_config = kwargs.get("job_config")
         self.assertIsNotNone(job_config)
-        self.assertEqual(len(job_config.schema), 13)
+        from google.cloud import bigquery
+
+        self.assertEqual(len(job_config.schema), 14)
         schema_by_name = {field.name: field for field in job_config.schema}
         self.assertIn("custom_id", schema_by_name)
         self.assertIn("task_type", schema_by_name)
         self.assertIn("stock_id", schema_by_name)
+        self.assertIn("thought_tokens", schema_by_name)
+        self.assertEqual(schema_by_name["thought_tokens"].field_type, "INTEGER")
         self.assertEqual(schema_by_name["created_at"].field_type, "TIMESTAMP")
         self.assertTrue(all(field.mode == "NULLABLE" for field in job_config.schema))
+        self.assertIn(bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION, job_config.schema_update_options)
 
     def test_ask_gemini_generates_and_archives(self) -> None:
         fake_meta = ai_service.AIResponse(
@@ -205,6 +211,7 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
         rec = captured[0]
         self.assertEqual(rec["prompt_tokens"], 1000)
         self.assertEqual(rec["completion_tokens"], 400)
+        self.assertEqual(rec["thought_tokens"], 1200)
         self.assertEqual(rec["total_tokens"], 2600)
         raw_usage = json.loads(rec["response_raw"])["usageMetadata"]
         self.assertEqual(raw_usage["thoughtsTokenCount"], 1200)

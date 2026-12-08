@@ -11,6 +11,7 @@ SASD v6.2.0：
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -83,6 +84,7 @@ STRATEGY_REBOUND_2200 = "rebound_2200"
 CATEGORY_TOP_PICK = "TOP_PICK"
 CATEGORY_WATCHLIST = "WATCHLIST"
 CATEGORY_AVOID = "AVOID"
+CATEGORY_CIO_VETO = "CIO_VETO"
 
 SIGNAL_RIGHT_BREAKOUT = "RIGHT_BREAKOUT"
 SIGNAL_STYLE_B_PULLBACK = "STYLE_B_PULLBACK"
@@ -141,6 +143,12 @@ _SIGNAL_AUDIT_TABLE_DEF = """
   , mae_10d_pct REAL
   , is_whipsawed INTEGER DEFAULT 0
   , is_false_negative_miss INTEGER DEFAULT 0
+  , execution_playbook TEXT
+  , entry_tranches_json TEXT
+  , red_team_severity TEXT
+  , timing_regime TEXT
+  , cf_direct_return_10d_pct REAL
+  , cf_3tier_return_10d_pct REAL
   , created_at TEXT NOT NULL
   , updated_at TEXT NOT NULL
   , UNIQUE (signal_date, strategy_id, stock_id)
@@ -170,6 +178,12 @@ _EXPECTED_NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("period_low_price", "REAL"),
     ("latest_close_price", "REAL"),
     ("bars_elapsed", "INTEGER DEFAULT 0"),
+    ("execution_playbook", "TEXT"),
+    ("entry_tranches_json", "TEXT"),
+    ("red_team_severity", "TEXT"),
+    ("timing_regime", "TEXT"),
+    ("cf_direct_return_10d_pct", "REAL"),
+    ("cf_3tier_return_10d_pct", "REAL"),
 )
 
 _RE_BRACKET_PREFIX = re.compile(r"【[^】]*】")
@@ -323,6 +337,105 @@ def _format_filled_tiers_text(filled_tiers: Sequence[tuple[int, float, float]]) 
     return f"第{nums}批({total_pct}%)"
 
 
+def _parse_entry_tranches_json(raw: Any) -> list[dict[str, Any]]:
+    if not raw:
+        return []
+    if isinstance(raw, list):
+        items = raw
+    elif isinstance(raw, str):
+        try:
+            loaded = json.loads(raw)
+            items = loaded if isinstance(loaded, list) else []
+        except (json.JSONDecodeError, ValueError):
+            return []
+    else:
+        return []
+    out: list[dict[str, Any]] = []
+    for idx, it in enumerate(items[:3], start=1):
+        if not isinstance(it, Mapping):
+            continue
+        px = _f(it.get("limit_price_twd") or it.get("price"))
+        wt = _f(it.get("weight_pct"))
+        if px is None or px <= 0 or wt is None or wt <= 0:
+            continue
+        out.append(
+            {
+                "tranche_no": int(it.get("tranche_no") or idx),
+                "order_type": str(it.get("order_type") or "LIMIT_PULLBACK").strip().upper(),
+                "limit_price_twd": px,
+                "weight": wt / 100.0 if wt > 1.0 else wt,
+            }
+        )
+    return out
+
+
+def _compute_counterfactual_returns(
+    bars: Sequence[Mapping[str, Any]],
+    *,
+    open_t1: float,
+    close_t: float,
+    chase_limit: float,
+    hard_stop: float,
+    tp1: float,
+    tp2: float | None,
+    legacy_tiers: Sequence[tuple[int, float, float]],
+) -> tuple[float | None, float | None]:
+    """0-Token Counterfactual Settlement: compute (cf_direct_10d, cf_3tier_10d) with identical SL/TP1/TP2."""
+    if not bars or open_t1 <= 0 or hard_stop <= 0 or tp1 <= 0:
+        return (None, None)
+    cf_direct: float | None = None
+    eff_chase = max(chase_limit, round(close_t * 1.015, 2)) if close_t > 0 else chase_limit
+    if open_t1 <= eff_chase:
+        d_entry = round(open_t1 * FRICTION_MULTIPLIER, 2)
+    elif float(bars[0]["low"]) <= eff_chase:
+        d_entry = round(eff_chase * FRICTION_MULTIPLIER, 2)
+    else:
+        d_entry = None
+    if d_entry is not None and d_entry > hard_stop:
+        w = _walk_path(bars, d_entry, hard_stop, tp1, bars_before_entry=0, tp2=tp2)
+        if w["exit_price"] is not None and (w["outcome"] != OUTCOME_TIME_EXIT or len(bars) >= HORIZON_BARS):
+            cf_direct = _ret_pct(w["exit_price"], d_entry)
+
+    cf_3tier: float | None = None
+    tiers = list(legacy_tiers)
+    if not tiers and close_t > 0:
+        tiers = [
+            (1, 0.30, round(close_t * 0.985, 2)),
+            (2, 0.40, round(close_t * 0.96, 2)),
+            (3, 0.30, round(close_t * 0.935, 2)),
+        ]
+    filled: dict[int, tuple[float, float]] = {}
+    first_idx: int | None = None
+    ex_p: float | None = None
+    oc = OUTCOME_TIME_EXIT
+    for idx, bar in enumerate(bars):
+        op, hi, lo = float(bar["open"]), float(bar["high"]), float(bar["low"])
+        if idx < PULLBACK_FILL_WINDOW:
+            for t_no, w_t, lim_p in tiers:
+                if t_no not in filled and lo <= lim_p:
+                    filled[t_no] = (w_t, min(op, lim_p))
+                    if first_idx is None:
+                        first_idx = idx
+        if first_idx is None:
+            continue
+        if lo <= hard_stop:
+            ex_p = hard_stop
+            oc = OUTCOME_STOP
+            break
+        if hi >= tp1:
+            ex_p = tp1
+            oc = OUTCOME_TP1
+            break
+    if first_idx is not None and filled:
+        w_sum = sum(v[0] for v in filled.values())
+        e_p = round(sum(v[0] * v[1] for v in filled.values()) / w_sum * FRICTION_MULTIPLIER, 2)
+        if ex_p is None and len(bars) >= HORIZON_BARS:
+            ex_p = float(bars[-1]["close"])
+        if ex_p is not None and (oc != OUTCOME_TIME_EXIT or len(bars) >= HORIZON_BARS):
+            cf_3tier = _ret_pct(ex_p, e_p)
+    return (cf_direct, cf_3tier)
+
+
 def evaluate_forward_path(
     signal: Mapping[str, Any],
     forward_bars: Sequence[Mapping[str, Any]],
@@ -350,6 +463,8 @@ def evaluate_forward_path(
         "mae_10d_pct": None,
         "is_whipsawed": 0,
         "is_false_negative_miss": 0,
+        "cf_direct_return_10d_pct": None,
+        "cf_3tier_return_10d_pct": None,
     }
     if not bars:
         return result
@@ -369,7 +484,9 @@ def evaluate_forward_path(
     tp2 = _f(signal.get("tp2_price"))
     if tp2 is not None and tp2 <= tp1:
         tp2 = None
-    is_reject = grade == GRADE_REJECT_TRAP or category == CATEGORY_AVOID
+    is_reject = grade == GRADE_REJECT_TRAP or category in (CATEGORY_AVOID, CATEGORY_CIO_VETO)
+    playbook = str(signal.get("execution_playbook") or signal.get("execution_strategy_type") or "").strip().upper()
+    custom_tranches = _parse_entry_tranches_json(signal.get("entry_tranches_json"))
 
     tier_defs: list[tuple[int, float, float]] = []
     for tier_no, weight in TIER_WEIGHTS:
@@ -377,16 +494,56 @@ def evaluate_forward_path(
         if tp_val is not None and tp_val > 0:
             tier_defs.append((tier_no, weight, tp_val))
 
+    if not is_reject and category in ("", CATEGORY_TOP_PICK):
+        cf_dir, cf_3t = _compute_counterfactual_returns(
+            bars,
+            open_t1=open_t1,
+            close_t=_f(signal.get("close_t")) or open_t1,
+            chase_limit=chase_limit,
+            hard_stop=hard_stop,
+            tp1=tp1,
+            tp2=tp2,
+            legacy_tiers=tier_defs,
+        )
+        result["cf_direct_return_10d_pct"] = cf_dir
+        result["cf_3tier_return_10d_pct"] = cf_3t
+
     entry_idx: int | None = None
     entry_price: float | None = None
 
     if is_reject:
-        # 鐵律 3：淘汰股以 Open_{T+1} * 1.005 為假設成本
+        # 鐵律 3：淘汰/CIO否決股以 Open_{T+1} * 1.005 為假設成本追蹤錯殺
         entry_idx = 0
         entry_price = round(open_t1 * FRICTION_MULTIPLIER, 2)
         result["entry_fill_status"] = FILL_T1
-    elif signal_type == SIGNAL_STYLE_B_PULLBACK and tier_defs:
-        # SASD v6.2.0：5 交易日三批低接各自判定與加權成本計算
+    elif playbook == "DIRECT_MARKET_ENTRY":
+        eff_lim = custom_tranches[0]["limit_price_twd"] if custom_tranches else chase_limit
+        if open_t1 <= eff_lim:
+            entry_idx = 0
+            entry_price = round(open_t1 * FRICTION_MULTIPLIER, 2)
+            result["entry_fill_status"] = FILL_T1
+            result["was_buy_zone_filled"] = 1
+            result["filled_tiers_text"] = f"T1({round(open_t1, 2)})"
+        elif float(bars[0]["low"]) <= eff_lim:
+            entry_idx = 0
+            entry_price = round(eff_lim * FRICTION_MULTIPLIER, 2)
+            result["entry_fill_status"] = FILL_T1
+            result["was_buy_zone_filled"] = 1
+            result["filled_tiers_text"] = f"T1({round(eff_lim, 2)})"
+        else:
+            result["entry_fill_status"] = FILL_SKIPPED
+            result["outcome_status_10d"] = OUTCOME_UNFILLED
+            return result
+    elif custom_tranches or (signal_type == SIGNAL_STYLE_B_PULLBACK and tier_defs):
+        # SASD v6.2 / v7.0：彈性 1~3 批（支援自訂權重與首批 OPEN_OR_LIMIT ＋ 後續 LIMIT_PULLBACK）
+        active_tranches: list[tuple[int, float, float, str]] = (
+            [
+                (tr["tranche_no"], tr["weight"], tr["limit_price_twd"], tr["order_type"])
+                for tr in custom_tranches
+            ]
+            if custom_tranches
+            else [(t_no, w, lim_p, "LIMIT_PULLBACK") for t_no, w, lim_p in tier_defs]
+        )
         filled_map: dict[int, tuple[int, float, float]] = {}  # tier_no -> (tier_no, weight, fill_price)
         outcome = OUTCOME_TIME_EXIT
         exit_price: float | None = None
@@ -403,8 +560,19 @@ def evaluate_forward_path(
 
             # T+1 ~ T+5 檢查未成交批次是否觸價成交
             if idx < PULLBACK_FILL_WINDOW:
-                for tier_no, weight, limit_p in tier_defs:
-                    if tier_no not in filled_map and low_p <= limit_p:
+                for tier_no, weight, limit_p, order_type in active_tranches:
+                    if tier_no in filled_map:
+                        continue
+                    if order_type == "OPEN_OR_LIMIT" and idx == 0:
+                        if open_p <= limit_p:
+                            filled_map[tier_no] = (tier_no, weight, open_p)
+                            if entry_idx is None:
+                                entry_idx = idx
+                        elif low_p <= limit_p:
+                            filled_map[tier_no] = (tier_no, weight, limit_p)
+                            if entry_idx is None:
+                                entry_idx = idx
+                    elif low_p <= limit_p:
                         fill_p = min(open_p, limit_p)
                         filled_map[tier_no] = (tier_no, weight, fill_p)
                         if entry_idx is None:
@@ -575,6 +743,8 @@ _UPDATE_COLUMNS = (
     "mae_10d_pct",
     "is_whipsawed",
     "is_false_negative_miss",
+    "cf_direct_return_10d_pct",
+    "cf_3tier_return_10d_pct",
 )
 
 
@@ -754,9 +924,13 @@ class SignalAuditStore:
                     , tp1_price
                     , tp2_price
                     , deterministic_rr_ratio
+                    , execution_playbook
+                    , entry_tranches_json
+                    , red_team_severity
+                    , timing_regime
                     , created_at
                     , updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (signal_date, strategy_id, stock_id) DO UPDATE SET
                     pick_category = excluded.pick_category
                     , stock_name = excluded.stock_name
@@ -776,6 +950,10 @@ class SignalAuditStore:
                     , tp1_price = excluded.tp1_price
                     , tp2_price = COALESCE(excluded.tp2_price, signal_audit_log.tp2_price)
                     , deterministic_rr_ratio = excluded.deterministic_rr_ratio
+                    , execution_playbook = COALESCE(excluded.execution_playbook, signal_audit_log.execution_playbook)
+                    , entry_tranches_json = COALESCE(excluded.entry_tranches_json, signal_audit_log.entry_tranches_json)
+                    , red_team_severity = COALESCE(excluded.red_team_severity, signal_audit_log.red_team_severity)
+                    , timing_regime = COALESCE(excluded.timing_regime, signal_audit_log.timing_regime)
                     , updated_at = excluded.updated_at
                 """,
                 (
@@ -800,6 +978,10 @@ class SignalAuditStore:
                     float(signal["tp1_price"]),
                     _f(signal.get("tp2_price")),
                     float(_f(signal.get("deterministic_rr_ratio")) or 0.0),
+                    signal.get("execution_playbook"),
+                    signal.get("entry_tranches_json"),
+                    signal.get("red_team_severity"),
+                    signal.get("timing_regime"),
                     now,
                     now,
                 ),
@@ -1084,6 +1266,72 @@ def build_local_and_finmind_bars_fetcher(
         return bars
 
     return _fetch
+
+
+def build_recent_audit_calibration_memo(
+    db_path: Path | str,
+    *,
+    strategy_id: str,
+    lookback_days: int = 30,
+) -> str:
+    """0-Token 閉環學習：萃取近 30 日真實結算統計供投委會（Agent 3/4）自我校準。
+
+    強制標註樣本數 `n`；若 `n < 15` 則明示樣本不足僅供微弱參考，防範近期偏誤。
+    """
+    p = Path(db_path)
+    if not p.exists():
+        return "（尚無近 30 日實戰結算紀錄，請依當前數據客觀研判。）"
+    cutoff = (datetime.now() - timedelta(days=max(7, int(lookback_days)))).strftime("%Y-%m-%d")
+    try:
+        conn = sqlite3.connect(str(p))
+        conn.row_factory = sqlite3.Row
+        with closing(conn):
+            rows = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT pick_category, outcome_status_10d, net_return_10d_pct, is_whipsawed,
+                           is_false_negative_miss, execution_playbook, cf_direct_return_10d_pct, cf_3tier_return_10d_pct
+                    FROM signal_audit_log
+                    WHERE strategy_id = ? AND signal_date >= ? AND outcome_status_10d != ?
+                    """,
+                    (strategy_id, cutoff, OUTCOME_PENDING),
+                ).fetchall()
+            ]
+    except Exception:  # noqa: BLE001
+        return "（近 30 日結算資料庫讀取失敗，略過校準備忘錄。）"
+
+    top_rows = [r for r in rows if str(r.get("pick_category") or "").upper() in ("", CATEGORY_TOP_PICK)]
+    veto_rows = [r for r in rows if str(r.get("pick_category") or "").upper() == CATEGORY_CIO_VETO]
+    n_tot = len(top_rows)
+    if n_tot == 0:
+        return f"（策略 `{strategy_id}` 近 {lookback_days} 日尚無已結算 TOP_PICK 樣本 n=0。）"
+
+    n_win = sum(1 for r in top_rows if r.get("outcome_status_10d") in (OUTCOME_TP1, OUTCOME_TP2))
+    n_sl = sum(1 for r in top_rows if r.get("outcome_status_10d") == OUTCOME_STOP)
+    n_unf = sum(1 for r in top_rows if r.get("outcome_status_10d") == OUTCOME_UNFILLED)
+    n_whip = sum(1 for r in top_rows if int(r.get("is_whipsawed") or 0) == 1)
+    filled_rets = [
+        float(r["net_return_10d_pct"])
+        for r in top_rows
+        if r.get("outcome_status_10d") != OUTCOME_UNFILLED and r.get("net_return_10d_pct") is not None
+    ]
+    avg_ret = sum(filled_rets) / len(filled_rets) if filled_rets else 0.0
+    n_filled = max(1, n_tot - n_unf)
+
+    warn_line = (
+        f"⚠️ 樣本數不足 (n={n_tot} < 15)，以下統計僅供微弱參考，嚴禁據此盲目改變作戰劇本！"
+        if n_tot < 15
+        else f"統計樣本 n={n_tot}（近 {lookback_days} 日已結算）"
+    )
+    parts = [
+        f"- **近 {lookback_days} 日實戰校準 (`{strategy_id}`)**：{warn_line}",
+        f"  - TOP_PICK 成交 {n_tot - n_unf}/{n_tot} 筆（踏空率 {n_unf / n_tot * 100:.0f}%）｜停利勝率 {n_win / n_filled * 100:.0f}% ({n_win}勝/{n_sl}停損)｜成交均報酬 {avg_ret:+.2f}%｜洗盤被掃 {n_whip} 筆",
+    ]
+    if veto_rows:
+        veto_fn = sum(1 for r in veto_rows if int(r.get("is_false_negative_miss") or 0) == 1)
+        parts.append(f"  - CIO 否決股追蹤：共 {len(veto_rows)} 檔，其中事後大漲 >=8% 錯殺 {veto_fn} 檔")
+    return "\n".join(parts)
 
 
 class _noclose:

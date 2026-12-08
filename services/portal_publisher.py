@@ -34,6 +34,8 @@ for _sub in (_ROOT, _ROOT / "services", _ROOT / "quant", _ROOT / "taishin"):
     if str(_sub) not in sys.path:
         sys.path.insert(0, str(_sub))
 
+from ai_committee_schemas import PLAYBOOK_LABELS as _PLAYBOOK_LABELS
+from ai_committee_schemas import sanitize_public_text as _sanitize_public_field
 from github_uploader import get_github_pages_base_url, sync_portal_batch
 from signal_audit_service import (
     CATEGORY_AVOID,
@@ -600,16 +602,49 @@ def _build_strategy_from_rec_json(
             or parse_plan_price(audit_rec.get("Hard_Stop_Loss"), close_ref=close_at_pick, pick="low")
             or parse_plan_price(pick.get("stop_loss_price"), close_ref=close_at_pick, pick="low")
         )
-        tiers_weighted = [
-            (w, p)
-            for w, p in ((0.30, t1_price), (0.40, t2_price), (0.30, t3_price))
-            if p is not None and p > 0
-        ]
-        weighted_avg_entry = (
-            round(sum(w * p for w, p in tiers_weighted) / sum(w for w, _ in tiers_weighted), 2)
-            if tiers_weighted
-            else close_at_pick
-        )
+        raw_tranches = audit_rec.get("Entry_Tranches") if isinstance(audit_rec.get("Entry_Tranches"), list) else []
+        entry_tranches_out: list[dict[str, Any]] = []
+        if raw_tranches:
+            for idx_tr, tr in enumerate(raw_tranches[:3], start=1):
+                if not isinstance(tr, Mapping):
+                    continue
+                px_tr = _safe_float(tr.get("limit_price_twd") or tr.get("price"))
+                wt_tr = _safe_float(tr.get("weight_pct"))
+                if px_tr and px_tr > 0 and wt_tr and wt_tr > 0:
+                    entry_tranches_out.append(
+                        {
+                            "tranche_no": _safe_int(tr.get("tranche_no"), idx_tr),
+                            "order_type": str(tr.get("order_type") or "LIMIT_PULLBACK"),
+                            "price": px_tr,
+                            "weight_pct": round(wt_tr, 1),
+                            "text": _sanitize_public_field(tr.get("trigger_rationale") or ""),
+                        }
+                    )
+        if entry_tranches_out:
+            weighted_avg_entry = round(
+                sum(tr["price"] * tr["weight_pct"] for tr in entry_tranches_out)
+                / sum(tr["weight_pct"] for tr in entry_tranches_out),
+                2,
+            )
+        else:
+            tiers_weighted = [
+                (w, p)
+                for w, p in ((0.30, t1_price), (0.40, t2_price), (0.30, t3_price))
+                if p is not None and p > 0
+            ]
+            weighted_avg_entry = (
+                round(sum(w * p for w, p in tiers_weighted) / sum(w for w, _ in tiers_weighted), 2)
+                if tiers_weighted
+                else close_at_pick
+            )
+
+        playbook_code = str(
+            audit_rec.get("Execution_Playbook")
+            or audit_rec.get("Execution_Tactic")
+            or "THREE_TIER_LADDER"
+        ).strip()
+        playbook_label = _PLAYBOOK_LABELS.get(playbook_code, "")
+        committee_debate = _sanitize_public_field(audit_rec.get("Committee_Debate_Summary") or "")
 
         verdict = str(pick.get("outlook_verdict") or "無資料")
         top_picks_out.append(
@@ -622,14 +657,17 @@ def _build_strategy_from_rec_json(
                 "outlook_verdict": verdict,
                 "allocation_weight_pct": _safe_float(audit_rec.get("Allocation_Weight_Pct")),
                 "tactical_type": str(pick.get("tactical_type") or ""),
+                "execution_playbook": playbook_code,
+                "execution_playbook_label": playbook_label,
                 "links": _stock_links(sid),
                 "predicted_plan": {
                     "close_at_pick": close_at_pick,
                     "chase_limit": chase_limit,
                     "weighted_avg_entry": weighted_avg_entry,
-                    "tier1": {"price": t1_price, "text": t1_text},
-                    "tier2": {"price": t2_price, "text": t2_text},
-                    "tier3": {"price": t3_price, "text": t3_text},
+                    "tranches": entry_tranches_out,
+                    "tier1": {"price": t1_price, "text": _sanitize_public_field(t1_text)},
+                    "tier2": {"price": t2_price, "text": _sanitize_public_field(t2_text)},
+                    "tier3": {"price": t3_price, "text": _sanitize_public_field(t3_text)},
                     "tp1": tp1,
                     "tp2": tp2,
                     "stop_loss": stop_loss,
@@ -641,8 +679,9 @@ def _build_strategy_from_rec_json(
                     tier1_price=t1_price,
                 ),
                 "details": {
-                    "bull_thesis": str(pick.get("bull_thesis") or pick.get("thesis") or ""),
-                    "invalidation_rule": str(pick.get("bear_case_and_invalidation") or pick.get("risk") or ""),
+                    "bull_thesis": _sanitize_public_field(pick.get("bull_thesis") or pick.get("thesis") or ""),
+                    "invalidation_rule": _sanitize_public_field(pick.get("bear_case_and_invalidation") or pick.get("risk") or ""),
+                    "committee_debate": committee_debate,
                 },
             }
         )
@@ -663,7 +702,7 @@ def _build_strategy_from_rec_json(
                 "stock_id": sid,
                 "stock_name": sname,
                 "sector": sector,
-                "reason": str(item.get("reason") or ""),
+                "reason": _sanitize_public_field(item.get("reason") or ""),
                 "close_at_pick": close_at_pick,
                 "actual_verification": _build_actual_verification(
                     db_row,
@@ -690,7 +729,7 @@ def _build_strategy_from_rec_json(
                 "stock_id": sid,
                 "stock_name": sname,
                 "sector": sector,
-                "reason": str(item.get("reason") or ""),
+                "reason": _sanitize_public_field(item.get("reason") or ""),
                 "close_at_pick": close_at_pick,
                 "actual_verification": _build_actual_verification(
                     db_row,

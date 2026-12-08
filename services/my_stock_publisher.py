@@ -1335,6 +1335,43 @@ def _build_exposure_and_opportunities(
         else:
             exp_badge = "🟢 可直接新開倉"
 
+        from ai_committee_schemas import PLAYBOOK_LABELS, classify_orderability_today
+
+        pb_code = str(row.get("Execution_Playbook") or row.get("Execution_Tactic") or "THREE_TIER_LADDER").strip()
+        chase_px = _safe_float_opt(row.get("Chase_Limit_Price")) or close_px
+        raw_tranches = row.get("Entry_Tranches") if isinstance(row.get("Entry_Tranches"), list) else []
+        order_tranches: list[dict[str, Any]] = []
+        if raw_tranches:
+            for idx_tr, tr in enumerate(raw_tranches[:3], start=1):
+                if not isinstance(tr, Mapping):
+                    continue
+                px_tr = _safe_float_opt(tr.get("limit_price_twd") or tr.get("price"))
+                wt_tr = _safe_float_opt(tr.get("weight_pct"))
+                if px_tr and px_tr > 0 and wt_tr and wt_tr > 0:
+                    aligned_px = round_tw_tick(px_tr, stock_id=sid)
+                    order_tranches.append(
+                        {
+                            "tranche_no": _safe_int(tr.get("tranche_no"), idx_tr),
+                            "order_type": str(tr.get("order_type") or "LIMIT_PULLBACK"),
+                            "limit_price_twd": aligned_px,
+                            "weight_pct": round(wt_tr, 1),
+                            "orderability_today": classify_orderability_today(aligned_px, close_px, stock_id=sid),
+                        }
+                    )
+        else:
+            for idx_tr, (px_raw, wt_def) in enumerate(((t1, 30.0), (t2, 40.0), (t3, 30.0)), start=1):
+                if px_raw and px_raw > 0:
+                    aligned_px = round_tw_tick(px_raw, stock_id=sid)
+                    order_tranches.append(
+                        {
+                            "tranche_no": idx_tr,
+                            "order_type": "OPEN_OR_LIMIT" if (idx_tr == 1 and pb_code == "DIRECT_MARKET_ENTRY") else "LIMIT_PULLBACK",
+                            "limit_price_twd": aligned_px,
+                            "weight_pct": wt_def,
+                            "orderability_today": classify_orderability_today(aligned_px, close_px, stock_id=sid),
+                        }
+                    )
+
         opportunity_pool.append(
             {
                 "stock_id": sid,
@@ -1345,6 +1382,10 @@ def _build_exposure_and_opportunities(
                 "sub_industry": sub_ind,
                 "close_price": close_px,
                 "allocation_weight_pct": alloc_w,
+                "execution_playbook": pb_code,
+                "execution_playbook_label": PLAYBOOK_LABELS.get(pb_code, pb_code),
+                "chase_limit_price": round_tw_tick(chase_px, stock_id=sid) if chase_px else None,
+                "order_tranches": order_tranches,
                 "tier1_price": round_tw_tick(t1, stock_id=sid) if t1 else None,
                 "tier2_price": round_tw_tick(t2, stock_id=sid) if t2 else None,
                 "tier3_price": round_tw_tick(t3, stock_id=sid) if t3 else None,

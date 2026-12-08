@@ -294,9 +294,85 @@ class VertexBatchEngineTests(unittest.TestCase):
         self.assertEqual(rec["response_text"], "abc\ndef")
         self.assertEqual(rec["response_raw"], resp)
         self.assertEqual(rec["duration_sec"], 1.23)
-        self.assertEqual((rec["prompt_tokens"], rec["completion_tokens"], rec["total_tokens"]), (10, 5, 15))
+        self.assertEqual((rec["prompt_tokens"], rec["completion_tokens"], rec["thought_tokens"], rec["total_tokens"]), (10, 5, 0, 15))
         self.assertEqual(rec["model_name"], "gemini-test-001")
-        self.assertEqual(len(rec), 13)
+        self.assertEqual(len(rec), 14)
+
+    def test_extract_prompt_log_record_thought_tokens_and_fallback(self) -> None:
+        resp_explicit = json.dumps(
+            {
+                "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+                "modelVersion": "gemini-test-001",
+                "usageMetadata": {
+                    "promptTokenCount": 100,
+                    "candidatesTokenCount": 50,
+                    "thoughtsTokenCount": 320,
+                    "totalTokenCount": 470,
+                },
+            }
+        )
+        rec_explicit = ai_service.extract_prompt_log_record(
+            {"custom_id": "c2", "stock_id": "2330", "task_type": "T", "request": {}, "response": resp_explicit},
+            duration_sec=1.0,
+            created_at=datetime(2026, 12, 8, tzinfo=timezone.utc),
+            default_model="m",
+        )
+        self.assertEqual(rec_explicit["thought_tokens"], 320)
+        self.assertEqual(rec_explicit["total_tokens"], 470)
+
+        resp_fallback = json.dumps(
+            {
+                "candidates": [{"content": {"parts": [{"text": "ok"}]}}],
+                "modelVersion": "gemini-test-001",
+                "usageMetadata": {
+                    "promptTokenCount": 100,
+                    "candidatesTokenCount": 50,
+                    "totalTokenCount": 400,
+                },
+            }
+        )
+        rec_fallback = ai_service.extract_prompt_log_record(
+            {"custom_id": "c3", "stock_id": "2330", "task_type": "T", "request": {}, "response": resp_fallback},
+            duration_sec=1.0,
+            created_at=datetime(2026, 12, 8, tzinfo=timezone.utc),
+            default_model="m",
+        )
+        self.assertEqual(rec_fallback["thought_tokens"], 250)
+        self.assertEqual(rec_fallback["total_tokens"], 400)
+
+    def test_save_to_permanent_logs_adds_thought_tokens_schema_option(self) -> None:
+        from google.cloud import bigquery
+
+        bq_client = MagicMock()
+        bq_client.load_table_from_json.return_value = MagicMock()
+        ai_service.save_to_permanent_logs(
+            bq_client,
+            "proj",
+            [
+                {
+                    "custom_id": "c4",
+                    "created_at": datetime(2026, 12, 8, tzinfo=timezone.utc).isoformat(),
+                    "call_mode": "VERTEX_BATCH",
+                    "task_type": "T",
+                    "stock_id": "2330",
+                    "model_name": "m",
+                    "duration_sec": 1.0,
+                    "prompt_tokens": 10,
+                    "completion_tokens": 5,
+                    "thought_tokens": 20,
+                    "total_tokens": 35,
+                    "prompt_text": "p",
+                    "response_text": "r",
+                    "response_raw": "{}",
+                }
+            ],
+        )
+        job_config = bq_client.load_table_from_json.call_args.kwargs["job_config"]
+        schema_map = {f.name: f for f in job_config.schema}
+        self.assertIn("thought_tokens", schema_map)
+        self.assertEqual(schema_map["thought_tokens"].field_type, "INTEGER")
+        self.assertEqual(schema_map["thought_tokens"].mode, "NULLABLE")
+        self.assertIn(bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION, job_config.schema_update_options)
 
     def test_model_getters_priority(self) -> None:
         with patch.dict(

@@ -415,7 +415,7 @@ class ReboundV6Tests(unittest.TestCase):
             s_args, s_kwargs = mock_s_batch.call_args
             self.assertEqual(s_kwargs["task_type"], "REBOUND_STRATEGIC_LAYOUT")
             prompt_sent = s_args[0]["STRATEGIC_LAYOUT_STAGE3"]
-            self.assertIn("17MA 是上方反壓（TP1），絕非支撐", prompt_sent)
+            self.assertIn("17MA 是上方反壓（TP1）", prompt_sent)
             self.assertIn("SOX +1.5%", prompt_sent)
 
         parsed_s = parse_strategic_layout_json(s_json, {"3017"}, 5)
@@ -521,6 +521,7 @@ class ReboundV6Tests(unittest.TestCase):
 
             with (
                 patch("quant.alignment_ai_picker.run_vertex_batch_requests", side_effect=fake_batch),
+                patch("quant.alignment_ai_picker.run_red_team_challenge", new=AsyncMock(return_value=None)),
                 patch(
                     "taishin.macro_context.fetch_global_macro_context",
                     return_value={"prompt_block": "- 國際盤氣候：🔴 國際逆風警戒"},
@@ -746,7 +747,7 @@ class ReboundV6Tests(unittest.TestCase):
         from datetime import date
         from pathlib import Path
         from types import SimpleNamespace
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock, patch
 
         from quant.alignment_ai_picker import execute_v61_quality_and_strategic_pipeline
 
@@ -809,6 +810,7 @@ class ReboundV6Tests(unittest.TestCase):
 
             with (
                 patch("quant.alignment_ai_picker.run_vertex_batch_requests", side_effect=fake_batch),
+                patch("quant.alignment_ai_picker.run_red_team_challenge", new=AsyncMock(return_value=None)),
                 patch("taishin.macro_context.fetch_global_macro_context", return_value={"prompt_block": ""}),
                 patch("taishin_portfolio_service.load_portfolio_exposure_inputs", return_value=([], {})),
                 patch("finmind_stock_scanner.fetch_or_cache_tdcc_holding", return_value=None),
@@ -844,7 +846,7 @@ class ReboundV6Tests(unittest.TestCase):
         import re
         import tempfile
         from pathlib import Path
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock, patch
 
         from finmind_stock_scanner import build_strategic_tech_and_chip_package
         from quant.alignment_ai_picker import dump_strategic_layout_prompt_only
@@ -900,9 +902,10 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertTrue(out_md.is_file())
             txt = out_md.read_text(encoding="utf-8")
             self.assertIn("### 🏆 【入選績優股 #1】2207", txt)
-            self.assertIn("台新帳戶庫存共伴曝險", txt)
-            self.assertIn("極端股災熔斷", txt)
-            self.assertIn("僅有單週快照", txt)
+            self.assertIn("投資組合集中度與相關性風險（匿名化）", txt)
+            self.assertNotIn("台新帳戶庫存共伴曝險", txt)
+            self.assertIn("極端股災", txt)
+            self.assertIn("單週快照", txt)
 
     def test_ai2_ai3_antibias_prompt_order_and_parser_bugfixes(self) -> None:
         """驗證解法二：AI #2/#3 陣列外統一排名配資、反方辯證接線、WAIT_OBSERVE+0% 保留與最終確定性重排。"""
@@ -912,7 +915,7 @@ class ReboundV6Tests(unittest.TestCase):
         from datetime import date
         from pathlib import Path
         from types import SimpleNamespace
-        from unittest.mock import MagicMock, patch
+        from unittest.mock import AsyncMock, MagicMock, patch
 
         from quant.alignment_ai_picker import (
             execute_v61_quality_and_strategic_pipeline,
@@ -921,26 +924,30 @@ class ReboundV6Tests(unittest.TestCase):
         )
         from quant.fundamental_config import PROMPT_TEMPLATES
 
-        # 1. 驗證 AI #2 Prompt JSON 範本：先跨股 PK 與反方辯證、最後打獨立分數，且各股不填 rank
-        q_json_spec = PROMPT_TEMPLATES["quality_selection"].split("【輸出規定", 1)[1]
-        self.assertLess(q_json_spec.index('"cross_stock_pk_reasoning"'), q_json_spec.index('"quality_picks"'))
-        self.assertLess(q_json_spec.index('"bear_case_and_rebuttal"'), q_json_spec.index('"quality_score"'))
-        self.assertNotIn('"rank"', q_json_spec)
+        # 1. 驗證 v7.0 原生 Pydantic response_schema 防偏誤自回歸欄位順序 (propertyOrdering)
+        from quant.ai_committee_schemas import (
+            CIOExecutionResponse,
+            CIOStrategicPick,
+            QualityPickItem,
+            QualitySelectionResponse,
+        )
 
-        # 2. 驗證 AI #3 (順勢 & 反彈) Prompt JSON 範本：strategic_picks 內不放 rank/allocation_weight_pct，統一移至尾端 final_ranking_and_allocation
-        for key in ("strategic_layout_trend", "strategic_layout_rebound"):
-            s_json_spec = PROMPT_TEMPLATES[key].split("【輸出規定", 1)[1]
-            self.assertLess(s_json_spec.index('"market_comment"'), s_json_spec.index('"recommended_total_exposure_pct"'))
-            self.assertLess(s_json_spec.index('"current_tech_and_chip_diagnosis"'), s_json_spec.index('"tier1_entry"'))
-            self.assertLess(s_json_spec.index('"stop_loss_price"'), s_json_spec.index('"rr_math_and_sizing_rationale"'))
-            self.assertLess(s_json_spec.index('"rr_math_and_sizing_rationale"'), s_json_spec.index('"action"'))
-            self.assertLess(s_json_spec.index('"strategic_picks"'), s_json_spec.index('"final_ranking_and_allocation"'))
-            picks_segment = s_json_spec.split('"strategic_picks"', 1)[1].split('"final_ranking_and_allocation"', 1)[0]
-            self.assertNotIn('"rank"', picks_segment)
-            self.assertNotIn('"allocation_weight_pct"', picks_segment)
-            alloc_segment = s_json_spec.split('"final_ranking_and_allocation"', 1)[1]
-            self.assertIn('"rank"', alloc_segment)
-            self.assertIn('"allocation_weight_pct"', alloc_segment)
+        q_top_fields = list(QualitySelectionResponse.model_fields.keys())
+        self.assertLess(q_top_fields.index("cross_stock_pk_reasoning"), q_top_fields.index("quality_picks"))
+        q_item_fields = list(QualityPickItem.model_fields.keys())
+        self.assertLess(q_item_fields.index("bear_case_and_rebuttal"), q_item_fields.index("quality_score"))
+        self.assertNotIn("rank", q_item_fields)
+
+        # 2. 驗證 Agent 4 CIO Schema：先推演大盤、逐檔先診斷/紅軍裁決/點位/驗算後才打分，尾端統一配重
+        cio_top_fields = list(CIOExecutionResponse.model_fields.keys())
+        self.assertLess(cio_top_fields.index("market_comment"), cio_top_fields.index("recommended_total_exposure_pct"))
+        self.assertLess(cio_top_fields.index("strategic_picks"), cio_top_fields.index("final_ranking_and_allocation"))
+        cio_pick_fields = list(CIOStrategicPick.model_fields.keys())
+        self.assertLess(cio_pick_fields.index("public_tech_and_chip_diagnosis"), cio_pick_fields.index("entry_tranches"))
+        self.assertLess(cio_pick_fields.index("stop_loss_price"), cio_pick_fields.index("rr_math_and_sizing_rationale"))
+        self.assertLess(cio_pick_fields.index("rr_math_and_sizing_rationale"), cio_pick_fields.index("score"))
+        self.assertNotIn("rank", cio_pick_fields)
+        self.assertNotIn("allocation_weight_pct", cio_pick_fields)
 
         # 3. 驗證 parse_quality_selection_json 無 rank 時自動依 quality_score 降冪排序並重編 rank 1..N
         q_raw = json.dumps(
@@ -1128,6 +1135,7 @@ class ReboundV6Tests(unittest.TestCase):
 
             with (
                 patch("quant.alignment_ai_picker.run_vertex_batch_requests", side_effect=fake_batch),
+                patch("quant.alignment_ai_picker.run_red_team_challenge", new=AsyncMock(return_value=None)),
                 patch("taishin.macro_context.fetch_global_macro_context", return_value={"prompt_block": ""}),
                 patch("taishin_portfolio_service.load_portfolio_exposure_inputs", return_value=([], {})),
                 patch("finmind_stock_scanner.fetch_or_cache_tdcc_holding", return_value=None),
@@ -1154,7 +1162,7 @@ class ReboundV6Tests(unittest.TestCase):
                 )
 
             self.assertEqual(len(captured_s3_prompts), 1)
-            self.assertIn("AI #2 反方風險與豁免辯證", captured_s3_prompts[0])
+            self.assertIn("Agent 2 自評風險與反方重點", captured_s3_prompts[0])
             self.assertIn("OCF/NI 降至 23%", captured_s3_prompts[0])
             # 最終榜單重排：可買 60% 的 2207 排 #1，0% 觀望的 3293 排 #2
             self.assertEqual([p["stock_id"] for p in dec["top_picks"]], ["2207", "3293"])

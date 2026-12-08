@@ -1338,7 +1338,7 @@ def build_strategic_tech_and_chip_package(
             + ("；".join(unfilled_up_gaps[-2:] + unfilled_down_gaps[-2:]) if (unfilled_up_gaps or unfilled_down_gaps) else "無未回補缺口")
         ),
         "- **🛡️ 基本面價值鐵底參考**：" + (" ｜ ".join(val_floors) if val_floors else "依長均線與前波低點防守"),
-        f"- **🧭 Python 預設三階回檔低接參考區（禁止現價 {close_t:.2f} 追高）**：第1批(30%) {t1_ref}｜第2批(40%) {t2_ref}｜第3批(30%) {t3_ref}｜硬停損參考 {hard_sl:.2f}｜TP1參考 {tp1_def:.2f}",
+        f"- **🧭 Python 結構化支撐錨點參考（現價 {close_t:.2f}；供 CIO 依盤勢自主擇優劇本，非強制三階）**：支撐#1 {t1_ref}｜支撐#2 {t2_ref}｜支撐#3 {t3_ref}｜結構硬停損參考 {hard_sl:.2f}｜TP1參考 {tp1_def:.2f}",
         f"- **📊 近 {len(w_table)} 個交易日「價、量、五線歷史均線、KD/RSI/MACD、外資與投信、融資」逐日對齊明細表**：",
         "",
         *table_lines,

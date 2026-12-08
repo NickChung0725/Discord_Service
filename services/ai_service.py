@@ -186,6 +186,8 @@ def _fmt_ai_log_block(
     elapsed_ms: int | None,
     attempt_notes: list[str],
     error: BaseException | None,
+    thought_tokens: int | None = None,
+    total_tokens: int | None = None,
 ) -> str:
     now = datetime.now(TAIPEI_TIMEZONE).isoformat(timespec="seconds")
     lines: list[str] = []
@@ -201,6 +203,8 @@ def _fmt_ai_log_block(
                 f"model_version={model_version or '-'}",
                 f"prompt_tokens={prompt_tokens if prompt_tokens is not None else '-'}",
                 f"output_tokens={output_tokens if output_tokens is not None else '-'}",
+                f"thought_tokens={thought_tokens if thought_tokens is not None else '-'}",
+                f"total_tokens={total_tokens if total_tokens is not None else '-'}",
                 f"elapsed_ms={elapsed_ms if elapsed_ms is not None else '-'}",
             )
             if p
@@ -232,14 +236,16 @@ def _print_ai_telemetry(
     output_tokens: int | None,
     elapsed_ms: int,
     status: str,
+    thought_tokens: int | None = None,
 ) -> None:
     # NOTE: Only emit one-line telemetry to stdout (serial console), never dump prompts.
+    thought_part = f" thought={thought_tokens}" if thought_tokens is not None else ""
     print(
         "[ai] "
         f"provider={provider} status={status} tag={tag or '-'} "
         f"model={requested_model} version={model_version or '-'} "
         f"tokens={prompt_tokens if prompt_tokens is not None else '-'}"
-        f"/{output_tokens if output_tokens is not None else '-'} "
+        f"/{output_tokens if output_tokens is not None else '-'}{thought_part} "
         f"latency_ms={elapsed_ms}"
     )
 
@@ -533,6 +539,7 @@ def _generate_with_fallback(prompt: str, model: str | None, fallback_model: str 
             model_version=last_meta.model_version,
             prompt_tokens=last_meta.prompt_tokens,
             output_tokens=last_meta.output_tokens,
+            thought_tokens=last_meta.thought_tokens,
             elapsed_ms=elapsed_ms,
             status="ok",
         )
@@ -546,6 +553,8 @@ def _generate_with_fallback(prompt: str, model: str | None, fallback_model: str 
                 output_text=value,
                 prompt_tokens=last_meta.prompt_tokens,
                 output_tokens=last_meta.output_tokens,
+                thought_tokens=last_meta.thought_tokens,
+                total_tokens=last_meta.total_tokens,
                 elapsed_ms=elapsed_ms,
                 attempt_notes=attempt_notes,
                 error=None,
@@ -1177,6 +1186,7 @@ def _generate_vertex_with_retry(prompt: str, model: str | None = None) -> str:
             model_version=last_meta.model_version,
             prompt_tokens=last_meta.prompt_tokens,
             output_tokens=last_meta.output_tokens,
+            thought_tokens=last_meta.thought_tokens,
             elapsed_ms=elapsed_ms,
             status="ok",
         )
@@ -1190,6 +1200,8 @@ def _generate_vertex_with_retry(prompt: str, model: str | None = None) -> str:
                 output_text=value,
                 prompt_tokens=last_meta.prompt_tokens,
                 output_tokens=last_meta.output_tokens,
+                thought_tokens=last_meta.thought_tokens,
+                total_tokens=last_meta.total_tokens,
                 elapsed_ms=elapsed_ms,
                 attempt_notes=attempt_notes,
                 error=None,
@@ -1316,6 +1328,7 @@ async def ask_vertex_ai_with_meta(
                     model_version=meta.model_version,
                     prompt_tokens=meta.prompt_tokens,
                     output_tokens=meta.output_tokens,
+                    thought_tokens=meta.thought_tokens,
                     elapsed_ms=elapsed_ms,
                     status="ok",
                 )
@@ -1329,6 +1342,8 @@ async def ask_vertex_ai_with_meta(
                         output_text=meta.text,
                         prompt_tokens=meta.prompt_tokens,
                         output_tokens=meta.output_tokens,
+                        thought_tokens=meta.thought_tokens,
+                        total_tokens=meta.total_tokens,
                         elapsed_ms=elapsed_ms,
                         attempt_notes=attempt_notes,
                         error=None,
@@ -1517,7 +1532,7 @@ def extract_prompt_log_record(
     default_model: str,
     call_mode: str = "VERTEX_BATCH",
 ) -> dict:
-    """精準對齊 discord_service.ai_prompt_logs 13 個欄位結構。"""
+    """精準對齊 discord_service.ai_prompt_logs 14 個欄位結構（含 thought_tokens）。"""
     request_raw = row.get("request", {})
     if isinstance(request_raw, str):
         try:
@@ -1567,7 +1582,16 @@ def extract_prompt_log_record(
     usage = response_obj.get("usageMetadata") or {}
     prompt_tokens = int(usage.get("promptTokenCount") or row.get("prompt_tokens") or 0)
     completion_tokens = int(usage.get("candidatesTokenCount") or row.get("completion_tokens") or 0)
-    total_tokens = int(usage.get("totalTokenCount") or (prompt_tokens + completion_tokens))
+    raw_thoughts = usage.get("thoughtsTokenCount")
+    if raw_thoughts is None:
+        raw_thoughts = row.get("thought_tokens")
+    raw_total = usage.get("totalTokenCount")
+    if raw_thoughts is not None:
+        thought_tokens = int(raw_thoughts)
+        total_tokens = int(raw_total) if raw_total is not None else (prompt_tokens + completion_tokens + thought_tokens)
+    else:
+        total_tokens = int(raw_total) if raw_total is not None else (prompt_tokens + completion_tokens)
+        thought_tokens = max(0, total_tokens - prompt_tokens - completion_tokens)
     model_name = str(response_obj.get("modelVersion") or row.get("model_name") or default_model)
 
     return {
@@ -1580,6 +1604,7 @@ def extract_prompt_log_record(
         "duration_sec": round(float(duration_sec), 2),
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
+        "thought_tokens": thought_tokens,
         "total_tokens": total_tokens,
         "prompt_text": prompt_text,
         "response_text": response_text,
@@ -1607,12 +1632,14 @@ def save_to_permanent_logs(bq_client: Any, project_id: str, records: list[dict])
                 bigquery.SchemaField("duration_sec", "FLOAT", mode="NULLABLE"),
                 bigquery.SchemaField("prompt_tokens", "INTEGER", mode="NULLABLE"),
                 bigquery.SchemaField("completion_tokens", "INTEGER", mode="NULLABLE"),
+                bigquery.SchemaField("thought_tokens", "INTEGER", mode="NULLABLE"),
                 bigquery.SchemaField("total_tokens", "INTEGER", mode="NULLABLE"),
                 bigquery.SchemaField("prompt_text", "STRING", mode="NULLABLE"),
                 bigquery.SchemaField("response_text", "STRING", mode="NULLABLE"),
                 bigquery.SchemaField("response_raw", "STRING", mode="NULLABLE"),
             ],
             write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
+            schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION],
         )
         load_job = bq_client.load_table_from_json(records, full_table_id, job_config=job_config)
         load_job.result()
@@ -1680,6 +1707,7 @@ def _archive_online_call_sync(
             "duration_sec": round(float(elapsed_sec), 2),
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
+            "thought_tokens": thought_tokens,
             "total_tokens": total_tokens,
             "prompt_text": prompt,
             "response_text": meta.text,
@@ -2069,6 +2097,23 @@ async def run_vertex_batch_requests(
         full_text = rec["response_text"]
         if not full_text:
             continue
+        batch_thought_tokens: int | None = None
+        raw_resp_str = str(rec.get("response_raw") or "")
+        if raw_resp_str:
+            try:
+                raw_resp_obj = json.loads(raw_resp_str)
+                usage_obj = raw_resp_obj.get("usageMetadata") if isinstance(raw_resp_obj, dict) else None
+                if isinstance(usage_obj, dict) and usage_obj.get("thoughtsTokenCount") is not None:
+                    batch_thought_tokens = _safe_int(usage_obj.get("thoughtsTokenCount"))
+            except Exception:  # noqa: BLE001
+                batch_thought_tokens = None
+        if batch_thought_tokens is None:
+            tot_t = _safe_int(rec.get("total_tokens"))
+            in_t = _safe_int(rec.get("prompt_tokens"))
+            out_t = _safe_int(rec.get("completion_tokens"))
+            if tot_t is not None and in_t is not None and out_t is not None and tot_t > in_t + out_t:
+                batch_thought_tokens = tot_t - in_t - out_t
+
         meta = AIResponse(
             provider="vertex_ai_batch",
             requested_model=target_model,
@@ -2076,6 +2121,8 @@ async def run_vertex_batch_requests(
             text=full_text,
             prompt_tokens=rec["prompt_tokens"],
             output_tokens=rec["completion_tokens"],
+            thought_tokens=batch_thought_tokens,
+            total_tokens=rec.get("total_tokens"),
         )
         results[custom_id] = meta
         elapsed_ms = int(rec["duration_sec"] * 1000)
@@ -2087,6 +2134,7 @@ async def run_vertex_batch_requests(
             model_version=meta.model_version,
             prompt_tokens=meta.prompt_tokens,
             output_tokens=meta.output_tokens,
+            thought_tokens=meta.thought_tokens,
             elapsed_ms=elapsed_ms,
             status="ok",
         )
@@ -2100,6 +2148,8 @@ async def run_vertex_batch_requests(
                 output_text=full_text,
                 prompt_tokens=meta.prompt_tokens,
                 output_tokens=meta.output_tokens,
+                thought_tokens=meta.thought_tokens,
+                total_tokens=meta.total_tokens,
                 elapsed_ms=elapsed_ms,
                 attempt_notes=[f"@@AI_BATCH@@ bigquery task_type={task_type}"],
                 error=None,

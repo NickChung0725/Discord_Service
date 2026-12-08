@@ -712,6 +712,7 @@
                 ${pick.tactical_type ? `<div class="note">策略：${escapeHtml(pick.tactical_type)}</div>` : ""}
               </div>
               <div class="score">
+                ${pick.execution_playbook_label ? `<span class="chip">${escapeHtml(pick.execution_playbook_label)}</span>` : ""}
                 ${pick.score ? `<span class="chip">⭐ 推薦分 <b>${escapeHtml(pick.score)}</b></span>` : ""}
                 ${hasNum(pick.allocation_weight_pct) ? `<span class="chip">⚖️ 建議權重 <b>${escapeHtml(pick.allocation_weight_pct)}%</b></span>` : ""}
                 ${pick.outlook_verdict && pick.outlook_verdict !== "無資料" ? `<span class="chip">🔭 展望 ${escapeHtml(pick.outlook_verdict)}</span>` : ""}
@@ -729,9 +730,13 @@
                 <div class="scroll"><table class="plan">
                   <tr><th>項目</th><th>價位</th><th>${isT0 ? "距收盤" : "距現價"}</th><th>佔比</th></tr>
                   ${row("🚫 嚴禁追高上限", plan.chase_limit)}
-                  ${row("1️⃣ 第 1 批", tiers[0].price, "30%")}
-                  ${row("2️⃣ 第 2 批", tiers[1].price, "40%")}
-                  ${row("3️⃣ 第 3 批", tiers[2].price, "30%")}
+                  ${Array.isArray(plan.tranches) && plan.tranches.length
+                    ? plan.tranches.map((tr, i) => {
+                        const ico = ["1️⃣", "2️⃣", "3️⃣"][i] || "•";
+                        const otTag = tr.order_type === "OPEN_OR_LIMIT" ? "（開盤限價）" : "";
+                        return row(`${ico} 第 ${tr.tranche_no || i + 1} 批${otTag}`, tr.price, `${tr.weight_pct}%`);
+                      }).join("")
+                    : `${row("1️⃣ 第 1 批", tiers[0].price, "30%")}${row("2️⃣ 第 2 批", tiers[1].price, "40%")}${row("3️⃣ 第 3 批", tiers[2].price, "30%")}`}
                   ${row("⚖️ 預估加權均價", plan.weighted_avg_entry)}
                   ${row("🏁 TP1", plan.tp1, "—", "grn")}
                   ${row("🚀 TP2", plan.tp2, "—", "grn")}
@@ -751,7 +756,8 @@
                 ${verifyRow("期間最高浮盈 (MFE)", fmtPct(verify.mfe_pct, 2, true))}
                 ${verifyRow("期間最大套牢 (MAE)", fmtPct(verify.mae_pct, 2, true))}
               </table></details>` : ""}
-            ${tierTexts.length ? `<details ${isT0 ? "open" : ""}><summary>三批掛單條件</summary>${tierTexts.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</details>` : ""}
+            ${tierTexts.length ? `<details ${isT0 ? "open" : ""}><summary>掛單批次與觸發條件</summary>${tierTexts.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</details>` : ""}
+            ${details.committee_debate ? `<details><summary>🗣️ 投委會多 Agent 辯證紀要（紅軍質詢 ➔ CIO 終審）</summary><p>${escapeHtml(details.committee_debate)}</p></details>` : ""}
             ${details.bull_thesis || invalid ? `<details><summary>完整 AI 選拔理由、籌碼與失效條件</summary>
               ${String(details.bull_thesis || "").split("｜").filter(Boolean).map((t) => `<p>${escapeHtml(t)}</p>`).join("")}
               ${invalid.split("｜").filter(Boolean).map((t) => `<p class="red">${escapeHtml(t)}</p>`).join("")}

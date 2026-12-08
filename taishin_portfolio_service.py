@@ -1693,13 +1693,26 @@ def build_fresh_top_picks_block(
     max_picks: int = 3,
     *,
     tracked_stock_ids: set[str] | None = None,
+    macro_ctx: Mapping[str, Any] | None = None,
 ) -> str:
-    """Format latest `AI_Daily_Picks` (TOP_PICK) and AI-selected `Rebound_Watchlist` as opportunity-cost candidates."""
+    """Format latest `AI_Daily_Picks` (TOP_PICK) and AI-selected `Rebound_Watchlist` as opportunity-cost candidates.
+
+    SASD v7.0：針對 `DIRECT_MARKET_ENTRY` 標的執行 07:30 隔夜美股開盤前閘門檢核。
+    """
+    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+
     if not picks_bundle:
         return "- 暫無昨晚最新 AI 嚴選清單快取（以既有部位控管為主）。"
 
+    preopen_gate = evaluate_preopen_direct_entry_gate(macro_ctx)
     held_set = {clean_leading_zero_code(s) for s in (tracked_stock_ids or set()) if clean_leading_zero_code(s)}
     lines: list[str] = []
+    if preopen_gate.get("triggered"):
+        lines.append(
+            "- ⚠️ **【07:30 隔夜美股開盤前閘門觸發】**："
+            + "；".join(preopen_gate.get("reasons") or [])
+            + " ➔ 昨夜所有 `DIRECT_MARKET_ENTRY`（直接開盤進場）標的自動降級為「改掛支撐限價或觀望」，嚴禁開盤追價！"
+        )
     ai_picks = list(picks_bundle.get("ai_daily_picks") or [])
     reb_picks = list(picks_bundle.get("rebound_watchlist") or [])
 
@@ -1723,9 +1736,15 @@ def build_fresh_top_picks_block(
                     rr = _pick_first(row, "Deterministic_RR", default="")
                     rr_str = f"｜風報比 `{rr}`" if rr not in ("", None) else ""
                     thesis = str(_pick_first(row, "entry_thesis", "bull_thesis", default="")).strip()
+                    exec_t = str(row.get("Execution_Tactic") or "").strip().upper()
+                    gate_tag = (
+                        " ⬇️【隔夜美股閘門降級：禁開盤直買，改掛支撐限價】"
+                        if (preopen_gate.get("triggered") and exec_t == "DIRECT_MARKET_ENTRY")
+                        else (f"｜劇本 `{exec_t}`" if exec_t else "")
+                    )
                     held_badge = " 📌【已在您的波段庫存中 — 由下方持股卡片統籌加碼與風控】" if sid in held_set else ""
                     lines.append(
-                        f"  {idx}. **`{sid} {sname}`**{held_badge}（{tactic}｜🎯 TP1 `{tp1}` / 🛡️ SL `{sl}`{rr_str}）：{thesis[:85]}"
+                        f"  {idx}. **`{sid} {sname}`**{held_badge}（{tactic}{gate_tag}｜🎯 TP1 `{tp1}` / 🛡️ SL `{sl}`{rr_str}）：{thesis[:85]}"
                     )
             else:
                 lines.append(f"- 順勢選股 (`{latest_date}`) 無 TOP_PICK 入選（大盤防禦空手觀望中）。")
@@ -4691,12 +4710,13 @@ async def run_morning_battle_ai_review(
             w_hdr = f"（建倉當時建議配置權重：`{alloc_w_orig}%`）" if alloc_w_orig not in ("", None) else ""
             t_parts: list[str] = []
             if t1_orig:
-                t_parts.append(f"     * 原規劃第1批(30%試單)：{t1_orig}")
+                t_parts.append(f"     * 原規劃第1批：{t1_orig}")
             if t2_orig:
-                t_parts.append(f"     * 原規劃第2批(40%核心)：{t2_orig}")
+                t_parts.append(f"     * 原規劃第2批：{t2_orig}")
             if t3_orig:
-                t_parts.append(f"     * 原規劃第3批(30%黃金坑)：{t3_orig}")
-            tier_blueprint_block = f"\n   - 🧭 建倉當時三階低接藍圖{w_hdr}：\n" + "\n".join(t_parts) if t_parts else f"\n   - 🧭 建倉當時建議配置權重：`{alloc_w_orig}%`"
+                t_parts.append(f"     * 原規劃第3批：{t3_orig}")
+            t_parts.append("     * 出場紀律：觸及 TP1 建議先落袋 50%，剩餘 50% 停損上移至成本保本價防獲利回吐")
+            tier_blueprint_block = f"\n   - 🧭 建倉當時作戰藍圖{w_hdr}：\n" + "\n".join(t_parts) if t_parts else f"\n   - 🧭 建倉當時建議配置權重：`{alloc_w_orig}%`"
 
         reselection_line = f"\n   - {reselection['summary_line']}" if reselection else ""
 
@@ -5802,6 +5822,7 @@ def run_morning_brief(
             fresh_top_picks_block = build_fresh_top_picks_block(
                 picks_bundle,
                 tracked_stock_ids=tracked_sids,
+                macro_ctx=macro_context,
             )
             waves_by_sno = compute_holding_waves_from_statements(core["combined_statements"])
             eff_reports_dir = reports_dir or Path(os.getenv("FINMIND_REPORTS_DIR") or "finmind_reports")
