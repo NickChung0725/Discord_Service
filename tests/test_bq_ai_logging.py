@@ -6,7 +6,6 @@ import unittest
 from unittest.mock import Mock, patch
 
 import ai_service
-from quant import alignment_ai_picker
 
 
 class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
@@ -94,84 +93,6 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
             _, kwargs = mock_archive.call_args
             self.assertEqual(kwargs["tag"], "ask_vertex_ai")
             self.assertEqual(kwargs["task_type"], "GENERAL_QA")
-
-    def test_run_portfolio_selection_online_passes_metadata_and_blocking(self) -> None:
-        fake_resp = ai_service.AIResponse(
-            text='{"top_picks": []}',
-            provider="vertex_ai",
-            requested_model="gemini-4-argon",
-            model_version="gemini-4-argon",
-            prompt_tokens=100,
-            output_tokens=20,
-        )
-        with patch.object(alignment_ai_picker, "ask_vertex_ai_with_meta", return_value=fake_resp) as mock_ask:
-            meta = asyncio.run(
-                alignment_ai_picker.run_portfolio_selection(
-                    ["dossier 1"],
-                    max_top=3,
-                    use_vertex_batch=False,
-                )
-            )
-            self.assertEqual(meta, fake_resp)
-            mock_ask.assert_called_once()
-            _, kwargs = mock_ask.call_args
-            self.assertEqual(kwargs["task_type"], "STAGE2_PORTFOLIO")
-            self.assertEqual(kwargs["stock_id"], "PORTFOLIO")
-            self.assertTrue(kwargs["blocking_bq_log"])
-            self.assertTrue(str(kwargs["custom_id"]).startswith("STAGE2_PORTFOLIO_"))
-
-    def test_audit_batch_passes_metadata_and_blocking(self) -> None:
-        fake_resp = ai_service.AIResponse(
-            text='{"audited_stocks": []}',
-            provider="vertex_ai",
-            requested_model="gemini-4-argon",
-            model_version="gemini-4-argon",
-            prompt_tokens=50,
-            output_tokens=15,
-        )
-        with patch.object(alignment_ai_picker, "ask_vertex_ai_with_meta", return_value=fake_resp) as mock_ask:
-            items, missing = asyncio.run(
-                alignment_ai_picker._audit_batch([("2330", "block1"), ("2454", "block2")], model=None)
-            )
-            mock_ask.assert_called_once()
-            _, kwargs = mock_ask.call_args
-            self.assertEqual(kwargs["task_type"], "RED_BLUE_AUDIT")
-            self.assertEqual(kwargs["stock_id"], "2330|2454")
-            self.assertTrue(kwargs["blocking_bq_log"])
-            self.assertTrue(str(kwargs["custom_id"]).startswith("AUDIT_"))
-
-    def test_custom_task_type_overrides_for_pipelines(self) -> None:
-        fake_resp = ai_service.AIResponse(
-            text='{"top_picks": []}',
-            provider="vertex_ai",
-            requested_model="gemini-4-argon",
-            model_version="gemini-4-argon",
-            prompt_tokens=100,
-            output_tokens=20,
-        )
-        with patch.object(alignment_ai_picker, "ask_vertex_ai_with_meta", return_value=fake_resp) as mock_ask:
-            asyncio.run(
-                alignment_ai_picker.run_portfolio_selection(
-                    ["dossier 1"],
-                    max_top=3,
-                    use_vertex_batch=False,
-                    task_type="REBOUND_STAGE2_PORTFOLIO",
-                )
-            )
-            _, kwargs = mock_ask.call_args
-            self.assertEqual(kwargs["task_type"], "REBOUND_STAGE2_PORTFOLIO")
-            self.assertTrue(str(kwargs["custom_id"]).startswith("REBOUND_STAGE2_PORTFOLIO_"))
-
-        with patch.object(alignment_ai_picker, "ask_vertex_ai_with_meta", return_value=fake_resp) as mock_ask:
-            asyncio.run(
-                alignment_ai_picker._audit_batch(
-                    [("2330", "block1")],
-                    model=None,
-                    task_type="AI_PICK_RED_BLUE_AUDIT",
-                )
-            )
-            _, kwargs = mock_ask.call_args
-            self.assertEqual(kwargs["task_type"], "AI_PICK_RED_BLUE_AUDIT")
 
     def test_archive_online_call_preserves_thought_tokens_in_total_and_raw(self) -> None:
         import json

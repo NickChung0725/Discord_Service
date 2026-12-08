@@ -4,6 +4,15 @@
 
 ---
 
+## [v7.0.1] - 2026-12-08
+### 🧹 舊版 v5 死碼清理
+* **移除已停用之 v5 選股與 Pass 1 舊流程（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)）**：
+  * 刪除 `quant/alignment_ai_picker.py` 中 16 個無任何呼叫來源的舊版 v5 函式與類別（`parse_portfolio_json`、`_apply_portfolio_prompt_overrides`、`run_portfolio_selection`、`StockAuditItem`、`BatchAuditResponse`、`_enforce_post_audit_guards`、`enforce_regime_quotas`、`select_audit_survivors`、`build_audit_record`、`build_audit_block`、`parse_audit_response`、`build_audit_prompt`、`_audit_batch`、`run_red_blue_audit`、`run_audit_stage`、`apply_audit_to_decision`）及對應廢棄常數／未使用匯入（共精簡 1,111 行），並嚴格保留現行 v7.0 與下游共用的 `_exposure_field`、`format_swap_banner`、`_extract_json_text`、`_filter_recent_rss_news`、`_resolve_audit_db_path`、`_taxonomy_sector_resolver`、`_load_prices_for_audit`、`format_audit_lines`、`AUDIT_NEWS_MAX_ITEMS` 與 `NO_PICK_MESSAGE`。
+  * 移除 `quant/fundamental_config.py` 中已無呼叫者之舊版 `PROMPT_TEMPLATES["portfolio_selection"]`。
+* **同步修剪對應舊版單元測試（[`tests/test_alignment_ai_picker.py`](/tests/test_alignment_ai_picker.py)、[`tests/test_bq_ai_logging.py`](/tests/test_bq_ai_logging.py)、[`tests/test_phase3_microstructure.py`](/tests/test_phase3_microstructure.py)、[`tests/test_stage_guards.py`](/tests/test_stage_guards.py)、[`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py)）**：移除專測上述廢棄符號的舊測試案例，完整保留現行有效測試。
+
+---
+
 ## [v7.0.0] - 2026-12-08
 ### ✨ 新增功能 & 🔧 架構重構 — 多 Agent 投委會協作協定（4-Agent）× 5 種動態作戰劇本 × 單一限價一鍵掛單就緒 × 全三通道隱私防線
 * **強型別投委會 Schema、源頭去識別化隱私防線與客觀結構護欄（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`services/portal_publisher.py`](/services/portal_publisher.py)、[`services/ai_service.py`](/services/ai_service.py)）**：

@@ -23,10 +23,8 @@ from alignment_ai_picker import (
     limit_stage2_candidates,
     load_alignment_candidates,
     merge_pre_filtered_avoid,
-    parse_portfolio_json,
     post_messages_to_discord,
     prefilter_candidates,
-    run_portfolio_selection,
 )
 from fundamental_analyzer import FundamentalAnalyzer
 
@@ -90,60 +88,6 @@ class CandidateSelectionTests(unittest.TestCase):
             enriched = enrich_with_tracker(frame, Path(tmp), date(2026, 10, 16))
             self.assertTrue(bool(enriched.loc[0, "is_new"]))
             self.assertEqual(int(enriched.loc[0, "streak"]), 1)
-
-
-class PortfolioParsingTests(unittest.TestCase):
-    def test_parse_strips_fences_and_drops_unknown_or_duplicate_ids(self) -> None:
-        raw = "```json\n" + json.dumps(
-            {
-                "market_comment": "ok",
-                "top_picks": [
-                    {"stock_id": "2330", "score": 90, "bull_thesis": "t", "bear_case_and_invalidation": "r"},
-                    {"stock_id": "9999", "score": 80},
-                    {"stock_id": "2330", "score": 70},
-                    {"stock_id": "2317", "score": 60},
-                ],
-                "watchlist": [{"stock_id": "2330", "reason": "dup"}, {"stock_id": "3008", "reason": "w"}],
-                "avoid": [{"stock_id": "2454", "reason": "a"}],
-            }
-        ) + "\n```"
-        decision = parse_portfolio_json(raw, {"2330", "2317", "3008", "2454"}, max_top=2)
-        self.assertEqual([p["stock_id"] for p in decision["top_picks"]], ["2330", "2317"])
-        self.assertEqual([p["rank"] for p in decision["top_picks"]], [1, 2])
-        self.assertEqual([w["stock_id"] for w in decision["watchlist"]], ["3008"])
-        self.assertEqual([a["stock_id"] for a in decision["avoid"]], ["2454"])
-
-    def test_parse_returns_none_on_garbage(self) -> None:
-        self.assertIsNone(parse_portfolio_json("no json here", {"2330"}, 3))
-        self.assertIsNone(parse_portfolio_json("{broken", {"2330"}, 3))
-
-    def test_parse_auto_repairs_trailing_hallucinated_words_and_unclosed_array(self) -> None:
-        # Realistic error: AI omitted closing bracket of avoid array and appended a stray word before closing brace
-        raw = (
-            '{"market_comment": "盤勢震盪", '
-            '"top_picks": [{"rank": 1, "stock_id": "2618", "score": 83, "outlook_verdict": "待驗證", "bull_thesis": "營收成長", "bear_case_and_invalidation": "油價"}], '
-            '"watchlist": [{"stock_id": "6277", "reason": "毛利高"}], '
-            '"avoid": [{"stock_id": "9912", "reason": "虧損"}, {"stock_id": "5450", "reason": "低量"} questionnaires}'
-        )
-        decision = parse_portfolio_json(raw, {"2618", "6277", "9912", "5450"}, max_top=3)
-        self.assertIsNotNone(decision)
-        assert decision is not None
-        self.assertEqual(decision["market_comment"], "盤勢震盪")
-        self.assertEqual([p["stock_id"] for p in decision["top_picks"]], ["2618"])
-        self.assertEqual([w["stock_id"] for w in decision["watchlist"]], ["6277"])
-        self.assertEqual([a["stock_id"] for a in decision["avoid"]], ["9912", "5450"])
-
-    def test_parse_auto_repairs_trailing_commas(self) -> None:
-        raw = (
-            '{"market_comment": "好", '
-            '"top_picks": [{"rank": 1, "stock_id": "2330", "score": 95, "outlook_verdict": "高度可信", "bull_thesis": "強", "bear_case_and_invalidation": "無",},], '
-            '"watchlist": [], '
-            '"avoid": [],}'
-        )
-        decision = parse_portfolio_json(raw, {"2330"}, max_top=1)
-        self.assertIsNotNone(decision)
-        assert decision is not None
-        self.assertEqual([p["stock_id"] for p in decision["top_picks"]], ["2330"])
 
 
 class ReportTests(unittest.TestCase):
@@ -451,38 +395,6 @@ class GeminiFallbackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 asyncio.run(ai_service.ask_gemini("p", model="a", fallback_model="b"))
 
-    def test_portfolio_selection_uses_vertex_ai_and_env_vertex_model(self) -> None:
-        with (
-            patch.dict(
-                "os.environ",
-                {"AI_MODEL_HIGH": "gemini-2.5-pro"},
-                clear=False,
-            ),
-            patch("alignment_ai_picker.ask_vertex_ai_with_meta") as vertex_call,
-        ):
-            vertex_call.return_value = ai_service.AIResponse(
-                provider="vertex_ai",
-                requested_model="gemini-2.5-pro",
-                model_version="gemini-2.5-pro-001",
-                text='{"top_picks":[]}',
-                prompt_tokens=1,
-                output_tokens=2,
-            )
-            model = ai_service.get_vertex_stage2_model()
-            res = asyncio.run(
-                run_portfolio_selection(
-                    ["dossier-1"],
-                    max_top=5,
-                    model=model,
-                    market_regime={"light": "🟢綠燈", "summary": "🟢綠燈"},
-                    selection_mode="trend",
-                )
-            )
-        self.assertEqual(model, "gemini-2.5-pro")
-        self.assertEqual(getattr(res, "text", None), '{"top_picks":[]}')
-        vertex_call.assert_called_once()
-        self.assertEqual(vertex_call.call_args.kwargs["model"], "gemini-2.5-pro")
-
 
 class DiscordPostReplyTests(unittest.TestCase):
     def test_multi_chunk_messages_reply_to_first_message(self) -> None:
@@ -593,36 +505,12 @@ class DiscordPostReplyTests(unittest.TestCase):
 
 
 import numpy as np
-from unittest.mock import AsyncMock
 
-from alignment_ai_picker import (
-    NO_PICK_MESSAGE,
-    BatchAuditResponse,
-    StockAuditItem,
-    _enforce_post_audit_guards,
-    apply_audit_to_decision,
-    build_audit_record,
-    run_red_blue_audit,
-    select_audit_survivors,
-)
 from finmind_stock_scanner import (
     align_news_with_price_action,
     compute_deterministic_trade_setup,
 )
 from taishin_portfolio_service import evaluate_candidate_exposure
-
-
-def _audit_item(stock_id: str = "2330", *, grade: str = "S_TIER_SNIPER", tactic: str = "BREAKOUT_0915_VWAP_OR_1315_CLOSE") -> StockAuditItem:
-    return StockAuditItem(
-        stock_id=stock_id,
-        stock_name="測試",
-        bear_case_flaws=["上方 POC 套牢", "長上影線"],
-        bull_case_catalysts=["投信買超"],
-        conflict_resolution_reasoning="多頭勝出",
-        execution_strategy_type=tactic,
-        thesis_invalidation_triggers=["投信轉賣超", "跌破紅K一半"],
-        verdict_grade=grade,
-    )
 
 
 def _ohlcv(n: int = 70, *, start_close: float = 100.0, step: float = 0.5) -> pd.DataFrame:
@@ -641,38 +529,6 @@ def _ohlcv(n: int = 70, *, start_close: float = 100.0, step: float = 0.5) -> pd.
 
 
 class RedBlueAuditPhase1Test(unittest.TestCase):
-    def test_schema_field_order_enforces_reasoning_before_verdict(self) -> None:
-        keys = list(StockAuditItem.model_json_schema()["properties"].keys())
-        self.assertEqual(keys[2], "bear_case_flaws")
-        self.assertEqual(keys[-1], "verdict_grade")
-
-    def test_zero_pick_veto_when_all_candidates_rejected(self) -> None:
-        items = [_audit_item("2330", grade="REJECT_TRAP", tactic="NO_TRADE"), _audit_item("2317", grade="REJECT_TRAP", tactic="NO_TRADE")]
-        payload = BatchAuditResponse(audited_stocks=items).model_dump_json()
-        blocks = [("2330", "block"), ("2317", "block")]
-        with patch(
-            "alignment_ai_picker.ask_vertex_ai_with_meta",
-            new=AsyncMock(return_value=SimpleNamespace(text=payload)),
-        ):
-            audited, missing = asyncio.run(run_red_blue_audit(blocks))
-        self.assertEqual(missing, [])
-        self.assertEqual(select_audit_survivors(_enforce_post_audit_guards(audited, {}, {})), [])
-
-        decision = {"market_comment": NO_PICK_MESSAGE, "top_picks": [], "watchlist": [], "avoid": []}
-        decision = apply_audit_to_decision(decision, {})
-        messages = format_pick_report(
-            date(2026, 11, 5),
-            decision,
-            "",
-            pd.DataFrame({"stock_id": ["2330", "2317"]}),
-            {},
-            [],
-            total_signals=2,
-            skipped=0,
-            model="m",
-        )
-        self.assertIn("今日無符合高勝率標準之標的，建議空手觀望", "\n".join(messages))
-
     def test_portfolio_correlation_and_sector_guard(self) -> None:
         rng = np.random.RandomState(7)
         base = rng.normal(0, 1, 60)
@@ -716,67 +572,6 @@ class RedBlueAuditPhase1Test(unittest.TestCase):
         self.assertEqual(aligned[0]["vol_ratio_5d"], 2.2)
         self.assertEqual(aligned[0]["upper_shadow_ratio"], 0.6)
 
-    def test_post_audit_guard_downgrades_poor_rr_ratio(self) -> None:
-        breakout = {"signal_type": "RIGHT_BREAKOUT", "deterministic_rr_ratio": 1.35}
-        pullback = {"signal_type": "STYLE_B_PULLBACK", "deterministic_rr_ratio": 1.35}
-        out = _enforce_post_audit_guards(
-            [_audit_item("2330"), _audit_item("2317", tactic="STYLE_B_PULLBACK_LIMIT")],
-            {"2330": breakout, "2317": pullback},
-            {},
-        )
-        by_id = {i.stock_id: i for i in out}
-        # SASD v5.9.0: low R/R is annotated for CIO instead of hard REJECT_TRAP
-        self.assertEqual(by_id["2330"].verdict_grade, "S_TIER_SNIPER")
-        self.assertIn("1.35", by_id["2330"].conflict_resolution_reasoning)
-        self.assertTrue(any("1.35" in f for f in by_id["2330"].bear_case_flaws))
-        self.assertEqual(by_id["2317"].verdict_grade, "S_TIER_SNIPER")
-        self.assertEqual(select_audit_survivors(out), [by_id["2330"], by_id["2317"]])
-
-    def test_apply_audit_to_decision_prevents_tp1_tp2_inversion(self) -> None:
-        from quant.alignment_ai_picker import apply_audit_to_decision
-
-        decision = {
-            "top_picks": [
-                {"stock_id": "2330", "target_price_1": "1050", "target_price_2": "1080", "stop_loss_price": "980"}
-            ],
-            "watchlist": [],
-        }
-        audit_records = {
-            "2330": {"TP1_Target_Or_POC": 1100.0, "Hard_Stop_Loss": 990.0}
-        }
-        updated = apply_audit_to_decision(decision, audit_records)
-        pick = updated["top_picks"][0]
-        self.assertIn("1100.00", pick["target_price_1"])
-        self.assertIn("1188.00", pick["target_price_2"])
-        self.assertIn("990.00", pick["stop_loss_price"])
-
-    def test_enforce_regime_quotas_exempts_one_high_score_breakout_in_red_market(self) -> None:
-        from quant.alignment_ai_picker import enforce_regime_quotas
-
-        decision = {
-            "top_picks": [
-                {"stock_id": "2330", "score": 88, "rank": 1, "audit": {"Execution_Tactic": "BREAKOUT_0915_VWAP_OR_1315_CLOSE"}},
-                {"stock_id": "2317", "score": 82, "rank": 2, "audit": {"Execution_Tactic": "BREAKOUT_0915_VWAP_OR_1315_CLOSE"}},
-            ],
-            "watchlist": [],
-        }
-        red_quota = {"regime_state": "RED_DEFENSIVE", "max_right_breakout_picks": 0, "max_style_b_pullback_picks": 1}
-        enforced = enforce_regime_quotas(decision, {}, red_quota)
-        self.assertEqual([p["stock_id"] for p in enforced["top_picks"]], ["2330"])
-        self.assertEqual([w["stock_id"] for w in enforced["watchlist"]], ["2317"])
-
-    def test_swap_only_exposure_overrides_tactic_and_record_banner(self) -> None:
-        exposure = SimpleNamespace(
-            exposure_status="SECTOR_OR_CORR_FULL_SWAP_ONLY",
-            max_corr_holding_id="2383",
-            weakest_holding_to_swap="2383",
-        )
-        out = _enforce_post_audit_guards([_audit_item("3017", grade="A_TIER_PULLBACK")], {}, {"3017": exposure})
-        self.assertEqual(out[0].execution_strategy_type, "PORTFOLIO_SWAP_ONLY")
-        record = build_audit_record(out[0], None, exposure)
-        self.assertIn("僅限換股", record["Swap_Banner"])
-        self.assertIn("2383", record["Swap_Banner"])
-
     def test_deterministic_trade_setup_breakout_and_pullback(self) -> None:
         prices = _ohlcv()
         breakout = compute_deterministic_trade_setup(prices, "RIGHT_BREAKOUT")
@@ -789,41 +584,6 @@ class RedBlueAuditPhase1Test(unittest.TestCase):
         self.assertEqual(pullback["chase_limit_price"], pullback["ideal_buy_zone_high"])
         self.assertLess(pullback["hard_stop_loss"], pullback["ideal_buy_zone_low"])
         self.assertIsNone(compute_deterministic_trade_setup(prices.head(10)))
-
-    def test_run_red_blue_audit_vertex_batch_uses_stage1_model_and_per_stock_requests(self) -> None:
-        item_json = json.dumps(
-            {
-                "audited_stocks": [
-                    {
-                        "stock_id": "2330",
-                        "stock_name": "台積電",
-                        "bear_case_flaws": ["漲多震盪"],
-                        "bull_case_catalysts": ["AI需求強"],
-                        "conflict_resolution_reasoning": "多頭勝出",
-                        "execution_strategy_type": "STYLE_B_PULLBACK_LIMIT",
-                        "thesis_invalidation_triggers": ["跌破月線"],
-                        "verdict_grade": "S_TIER_SNIPER",
-                    }
-                ]
-            },
-            ensure_ascii=False,
-        )
-        fake_batch_out = {"2330": SimpleNamespace(text=item_json)}
-        with (
-            patch("alignment_ai_picker.get_vertex_batch_stage1_model", return_value="gemini-3.8-flash"),
-            patch("alignment_ai_picker.run_vertex_batch_requests", new=AsyncMock(return_value=fake_batch_out)) as mock_batch,
-        ):
-            items, missing = asyncio.run(
-                run_red_blue_audit([("2330", "block_2330")], use_vertex_batch=True, target_date=date(2026, 11, 16))
-            )
-            mock_batch.assert_awaited_once()
-            _, kwargs = mock_batch.call_args
-            self.assertEqual(kwargs["model"], "gemini-3.8-flash")
-            self.assertEqual(kwargs["task_type"], "RED_BLUE_AUDIT")
-            self.assertEqual(kwargs["stock_ids"], {"2330": "2330"})
-            self.assertEqual(len(items), 1)
-            self.assertEqual(items[0].stock_id, "2330")
-            self.assertEqual(missing, [])
 
 
 if __name__ == "__main__":

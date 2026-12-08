@@ -17,8 +17,6 @@ from fundamental_analyzer import (
     compute_fundamental_features,
 )
 from alignment_ai_picker import (
-    _apply_portfolio_prompt_overrides,
-    apply_audit_to_decision,
     prefilter_rebound_candidates,
 )
 from fundamental_config import PROMPT_TEMPLATES
@@ -197,39 +195,6 @@ class ReboundV6Tests(unittest.TestCase):
         self.assertEqual(len(top_df), 12)
         self.assertEqual(skipped, 3)
         self.assertEqual(top_df.iloc[0]["stock_id"], "1000")
-
-    def test_module4_rebound_prompt_and_audit_preserve_ai_tiers(self) -> None:
-        prompt = _apply_portfolio_prompt_overrides(
-            PROMPT_TEMPLATES["portfolio_selection"],
-            selection_mode="rebound",
-        )
-        self.assertIn("189MA", prompt)
-        self.assertIn("三層結構錨點選單", prompt)
-        self.assertIn("賣壓歸因與錯殺辨識", prompt)
-
-        decision = {
-            "top_picks": [
-                {
-                    "stock_id": "3711",
-                    "target_price_1": "625.00（17MA反壓）",
-                    "target_price_2": "680.00（前波起跌點）",
-                    "stop_loss_price": "512.00（破515左腳低點）",
-                }
-            ],
-            "watchlist": [],
-            "avoid": [],
-        }
-        audit_records = {
-            "3711": {
-                "TP1_Target_Or_POC": 620.0,
-                "Hard_Stop_Loss": 510.0,
-                "Ideal_Buy_Or_Ref": "548.0~552.0",
-            }
-        }
-        updated = apply_audit_to_decision(decision, audit_records, selection_mode="rebound")
-        self.assertEqual(updated["top_picks"][0]["target_price_1"], "625.00（17MA反壓）")
-        self.assertEqual(updated["top_picks"][0]["stop_loss_price"], "512.00（破515左腳低點）")
-        self.assertIn("audit", updated["top_picks"][0])
 
     def test_module4_rebound_watchlist_rows_include_audit_and_deterministic_setup(self) -> None:
         from finmind_stock_scanner import (
