@@ -85,7 +85,6 @@ from taishin_config import (
     STANDARD_FEE_RATE,
     STANDARD_STOCK_TAX_RATE,
     STATEMENT_SHEET_NAME,
-    TAISHIN_MORNING_BATTLE_PROMPT,
     TAISHIN_MORNING_EXTRACT_PROMPT,
     TAISHIN_MORNING_STRATEGY_PROMPT,
     TAISHIN_PORTFOLIO_AI_PROMPT,
@@ -1688,6 +1687,165 @@ def find_latest_pick_reselection(
     return None
 
 
+def _extract_tranche_weight_pct(plan_text: str, default_weight: int = 0) -> int:
+    """Extract tranche weight percentage (e.g. '30%', '50%') from TierX_Entry_Plan text."""
+    m = re.search(r"(\d{1,3})\s*%", str(plan_text or ""))
+    if m:
+        val = int(m.group(1))
+        if 1 <= val <= 100:
+            return val
+    return default_weight
+
+
+def resolve_dynamic_tranches_from_record(rec: Mapping[str, Any]) -> dict[str, Any]:
+    """Resolve v7.0 dynamic playbook & 1~3 entry tranches from a pick or memory record.
+
+    Priority:
+      1. Structured `Entry_Tranches` list or `Entry_Tranches_Json` JSON string.
+      2. `Execution_Playbook` / `Execution_Tactic` + `Tier1~3_Entry_Plan` text parsing.
+      3. Graceful legacy fallback (keeps 3-tier assumption only when no v7.0 clues exist).
+    """
+    from ai_committee_schemas import PLAYBOOK_LABELS
+
+    pb_raw = str(rec.get("Execution_Playbook") or rec.get("execution_playbook") or "").strip().upper()
+    tactic_raw = str(rec.get("Execution_Tactic") or rec.get("execution_tactic") or "").strip().upper()
+    playbook = pb_raw if pb_raw in PLAYBOOK_LABELS else (tactic_raw if tactic_raw in PLAYBOOK_LABELS else "")
+    if not playbook:
+        if tactic_raw in ("STRATEGIC_3TIER_PULLBACK", "STYLE_B_PULLBACK_LIMIT", "PORTFOLIO_SWAP_ONLY"):
+            playbook = "THREE_TIER_LADDER"
+        elif tactic_raw:
+            playbook = tactic_raw
+
+    raw_tranches: list[Any] = []
+    if isinstance(rec.get("Entry_Tranches"), list):
+        raw_tranches = list(rec["Entry_Tranches"])
+    elif isinstance(rec.get("entry_tranches"), list):
+        raw_tranches = list(rec["entry_tranches"])
+    else:
+        raw_json = str(rec.get("Entry_Tranches_Json") or rec.get("entry_tranches_json") or "").strip()
+        if raw_json:
+            try:
+                parsed = json.loads(raw_json)
+                if isinstance(parsed, list):
+                    raw_tranches = parsed
+            except (json.JSONDecodeError, ValueError):
+                raw_tranches = []
+
+    tranches: list[dict[str, Any]] = []
+    for idx, tr in enumerate(raw_tranches[:3], start=1):
+        if not isinstance(tr, Mapping):
+            continue
+        px = _to_float(tr.get("limit_price_twd") or tr.get("price"), 0.0)
+        wt = _to_int(tr.get("weight_pct"), 0)
+        if px <= 0 and wt <= 0:
+            continue
+        ot = str(tr.get("order_type") or "LIMIT_PULLBACK").strip().upper()
+        tr_no = _to_int(tr.get("tranche_no"), idx)
+        rat = str(tr.get("trigger_rationale") or "").strip()
+        plan_fallback = str(rec.get(f"Tier{tr_no}_Entry_Plan") or "").strip()
+        ot_lbl = "開盤限價" if ot == "OPEN_OR_LIMIT" else "拉回限價"
+        tranches.append(
+            {
+                "tranche_no": tr_no,
+                "order_type": ot,
+                "limit_price_twd": round(px, 2) if px > 0 else None,
+                "weight_pct": wt,
+                "label": f"第{tr_no}批 ({wt}% {ot_lbl})" if wt > 0 else f"第{tr_no}批 ({ot_lbl})",
+                "trigger_rationale": rat,
+                "plan_text": plan_fallback or (f"{px:.2f}元（{rat}）" if (px > 0 and rat) else (f"{px:.2f}元" if px > 0 else rat)),
+                "orderability_today": tr.get("orderability_today") if isinstance(tr.get("orderability_today"), Mapping) else None,
+            }
+        )
+
+    if not tranches:
+        t_plans = [
+            (1, str(rec.get("Tier1_Entry_Plan") or "").strip(), _to_float(rec.get("Tier1_Entry_Price"), 0.0)),
+            (2, str(rec.get("Tier2_Entry_Plan") or "").strip(), _to_float(rec.get("Tier2_Entry_Price"), 0.0)),
+            (3, str(rec.get("Tier3_Entry_Plan") or "").strip(), _to_float(rec.get("Tier3_Entry_Price"), 0.0)),
+        ]
+        non_empty = [(n, txt, px) for n, txt, px in t_plans if txt or px > 0]
+        if playbook in ("DIRECT_MARKET_ENTRY", "SINGLE_SNIPER_PULLBACK"):
+            expected_n = 1
+        elif playbook == "TWO_TIER_CORE":
+            expected_n = 2
+        elif non_empty:
+            expected_n = len(non_empty)
+        else:
+            expected_n = 3
+
+        default_weights_map = {1: (100,), 2: (50, 50), 3: (30, 40, 30)}
+        def_weights = default_weights_map.get(expected_n, (30, 40, 30))
+        def_roles_map = {
+            1: ("全倉進場" if playbook == "DIRECT_MARKET_ENTRY" else "單點狙擊",),
+            2: ("核心首倉", "支撐補倉"),
+            3: ("試單", "核心", "黃金坑"),
+        }
+        def_roles = def_roles_map.get(expected_n, ("試單", "核心", "黃金坑"))
+
+        for i in range(expected_n):
+            tr_no, txt, explicit_px = t_plans[i]
+            px = explicit_px if explicit_px > 0 else extract_first_price(txt, 0.0)
+            wt = _extract_tranche_weight_pct(txt, def_weights[i])
+            ot = "OPEN_OR_LIMIT" if (tr_no == 1 and playbook == "DIRECT_MARKET_ENTRY") else "LIMIT_PULLBACK"
+            role_lbl = "開盤限價" if ot == "OPEN_OR_LIMIT" else def_roles[i]
+            tranches.append(
+                {
+                    "tranche_no": tr_no,
+                    "order_type": ot,
+                    "limit_price_twd": round(px, 2) if px > 0 else None,
+                    "weight_pct": wt,
+                    "label": f"第{tr_no}批 ({wt}% {role_lbl})",
+                    "trigger_rationale": "",
+                    "plan_text": txt,
+                    "orderability_today": None,
+                }
+            )
+
+    if not playbook:
+        playbook = {1: "SINGLE_SNIPER_PULLBACK", 2: "TWO_TIER_CORE"}.get(len(tranches), "THREE_TIER_LADDER")
+    pb_label = PLAYBOOK_LABELS.get(playbook, playbook)
+    return {
+        "execution_playbook": playbook,
+        "execution_playbook_label": pb_label,
+        "tranches": tranches,
+        "total_tiers": max(1, len(tranches)),
+    }
+
+
+def _evaluate_overnight_gap_up_warning(macro_ctx: Mapping[str, Any] | None) -> list[str]:
+    """Detect strong overnight US surge that risks gapping past CIO's chase_limit_price at 09:00 open."""
+    if not isinstance(macro_ctx, Mapping):
+        return []
+    sources: list[Mapping[str, Any]] = []
+    for sub_k in ("quotes", "metrics"):
+        sub = macro_ctx.get(sub_k)
+        if isinstance(sub, Mapping):
+            sources.append(sub)
+    sources.append(macro_ctx)
+    reasons: list[str] = []
+
+    def _pct(keys: tuple[str, ...]) -> float | None:
+        for src in sources:
+            for k in keys:
+                v = src.get(k)
+                if isinstance(v, Mapping):
+                    v = v.get("change_pct") if v.get("change_pct") is not None else v.get("pct_chg")
+                if v not in (None, ""):
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        pass
+        return None
+
+    sox = _pct(("sox_change_pct", "SOX", "^SOX"))
+    tsm = _pct(("tsm_adr_change_pct", "TSM", "tsm_change_pct"))
+    if sox is not None and sox >= 2.5:
+        reasons.append(f"隔夜費半 SOX {sox:+.2f}%")
+    if tsm is not None and tsm >= 3.0:
+        reasons.append(f"台積電 ADR {tsm:+.2f}%")
+    return reasons
+
+
 def build_fresh_top_picks_block(
     picks_bundle: Mapping[str, Any] | None,
     max_picks: int = 3,
@@ -1695,16 +1853,20 @@ def build_fresh_top_picks_block(
     tracked_stock_ids: set[str] | None = None,
     macro_ctx: Mapping[str, Any] | None = None,
 ) -> str:
-    """Format latest `AI_Daily_Picks` (TOP_PICK) and AI-selected `Rebound_Watchlist` as opportunity-cost candidates.
+    """Format latest `AI_Daily_Picks` (TOP_PICK) and AI-selected `Rebound_Watchlist` with v7.0 playbooks & 07:30 gate.
 
-    SASD v7.0：針對 `DIRECT_MARKET_ENTRY` 標的執行 07:30 隔夜美股開盤前閘門檢核。
+    SASD v7.0 / Phase 0：
+    - 支援 5 種動態劇本 (`Execution_Playbook`)、1~3 批單價限價 (`Entry_Tranches`) 與今日可掛單狀態。
+    - 針對 `DIRECT_MARKET_ENTRY` 標的執行 07:30 隔夜美股開盤前閘門檢核（無論是否空手皆運作）。
+    - 隔夜美股強漲時主動提醒嚴守各股 `Chase_Limit_Price` 切勿盲目追高。
     """
-    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+    from ai_committee_schemas import PLAYBOOK_LABELS, classify_orderability_today, evaluate_preopen_direct_entry_gate
 
     if not picks_bundle:
         return "- 暫無昨晚最新 AI 嚴選清單快取（以既有部位控管為主）。"
 
     preopen_gate = evaluate_preopen_direct_entry_gate(macro_ctx)
+    gap_up_reasons = _evaluate_overnight_gap_up_warning(macro_ctx)
     held_set = {clean_leading_zero_code(s) for s in (tracked_stock_ids or set()) if clean_leading_zero_code(s)}
     lines: list[str] = []
     if preopen_gate.get("triggered"):
@@ -1713,6 +1875,29 @@ def build_fresh_top_picks_block(
             + "；".join(preopen_gate.get("reasons") or [])
             + " ➔ 昨夜所有 `DIRECT_MARKET_ENTRY`（直接開盤進場）標的自動降級為「改掛支撐限價或觀望」，嚴禁開盤追價！"
         )
+    elif gap_up_reasons:
+        lines.append(
+            "- ⚡ **【07:30 隔夜跳空追價提醒】**："
+            + "；".join(gap_up_reasons)
+            + " ➔ 早盤易跳空開高，新倉切勿追越各股 `追價上限 (Chase Limit)`，拉回支撐限價再承接！"
+        )
+
+    def _fmt_tranches_brief(row: Mapping[str, Any], sid: str, close_ref: float) -> str:
+        dyn = resolve_dynamic_tranches_from_record(row)
+        parts: list[str] = []
+        for tr in dyn["tranches"]:
+            px = tr.get("limit_price_twd")
+            if not px:
+                continue
+            ord_info = tr.get("orderability_today") or (
+                classify_orderability_today(px, close_ref, stock_id=sid) if close_ref > 0 else {}
+            )
+            defer = "⏳低於今日跌停" if ord_info.get("status") == "DEFERRED_BELOW_LIMIT_DOWN" else ""
+            wt = tr.get("weight_pct")
+            wt_s = f"({wt}%)" if wt else ""
+            parts.append(f"T{tr['tranche_no']}{wt_s} {px:.2f}{defer}")
+        return " / ".join(parts)
+
     ai_picks = list(picks_bundle.get("ai_daily_picks") or [])
     reb_picks = list(picks_bundle.get("rebound_watchlist") or [])
 
@@ -1731,20 +1916,26 @@ def build_fresh_top_picks_block(
                     sid = clean_leading_zero_code(row.get("stock_id") or row.get("stock_no") or "")
                     sname = str(row.get("stock_name") or "").strip()
                     tactic = str(row.get("tactical_type") or "波段嚴選").strip()
+                    close_ref = _to_float(row.get("close_price") or row.get("close_at_pick") or row.get("close"), 0.0)
                     tp1 = _pick_first(row, "TP1_Target_Or_POC", "target_price_1", default="N/A")
                     sl = _pick_first(row, "Hard_Stop_Loss", "stop_loss_price", default="N/A")
+                    chase = _pick_first(row, "Chase_Limit_Price", default="")
                     rr = _pick_first(row, "Deterministic_RR", default="")
                     rr_str = f"｜風報比 `{rr}`" if rr not in ("", None) else ""
+                    chase_str = f"｜追上限 `{chase}`" if chase not in ("", None) else ""
                     thesis = str(_pick_first(row, "entry_thesis", "bull_thesis", default="")).strip()
-                    exec_t = str(row.get("Execution_Tactic") or "").strip().upper()
+                    pb_code = str(row.get("Execution_Playbook") or row.get("Execution_Tactic") or "").strip().upper()
+                    pb_lbl = PLAYBOOK_LABELS.get(pb_code, pb_code)
                     gate_tag = (
                         " ⬇️【隔夜美股閘門降級：禁開盤直買，改掛支撐限價】"
-                        if (preopen_gate.get("triggered") and exec_t == "DIRECT_MARKET_ENTRY")
-                        else (f"｜劇本 `{exec_t}`" if exec_t else "")
+                        if (preopen_gate.get("triggered") and pb_code == "DIRECT_MARKET_ENTRY")
+                        else (f"｜{pb_lbl}" if pb_lbl else "")
                     )
+                    tr_brief = _fmt_tranches_brief(row, sid, close_ref)
+                    tr_str = f"｜委託 `{tr_brief}`" if tr_brief else ""
                     held_badge = " 📌【已在您的波段庫存中 — 由下方持股卡片統籌加碼與風控】" if sid in held_set else ""
                     lines.append(
-                        f"  {idx}. **`{sid} {sname}`**{held_badge}（{tactic}{gate_tag}｜🎯 TP1 `{tp1}` / 🛡️ SL `{sl}`{rr_str}）：{thesis[:85]}"
+                        f"  {idx}. **`{sid} {sname}`**{held_badge}（{tactic}{gate_tag}{tr_str}{chase_str}｜🎯 TP1 `{tp1}` / 🛡️ SL `{sl}`{rr_str}）：{thesis[:85]}"
                     )
             else:
                 lines.append(f"- 順勢選股 (`{latest_date}`) 無 TOP_PICK 入選（大盤防禦空手觀望中）。")
@@ -1774,21 +1965,34 @@ def build_fresh_top_picks_block(
                     audit_grade = str(row.get("Audit_Grade") or "").strip()
                     grade_prefix = f"`{audit_grade}`｜" if audit_grade else ""
                     close_p = row.get("close_price", "")
-                    sup_ma = row.get("support_ma", "45/117/189MA")
+                    close_ref = _to_float(close_p, 0.0)
+                    sup_ma = row.get("support_ma", "117/189MA")
                     sup_p = row.get("support_price", "")
                     t_ma17 = row.get("TP1_Target_Or_POC") or row.get("target_ma17", "")
                     pot_ret = row.get("potential_return_pct", "")
                     ideal_buy = str(row.get("Ideal_Buy_Or_Ref") or "").strip()
                     hard_sl = row.get("Hard_Stop_Loss", "")
+                    pb_code = str(row.get("Execution_Playbook") or row.get("Execution_Tactic") or "").strip().upper()
+                    pb_lbl = PLAYBOOK_LABELS.get(pb_code, pb_code)
+                    gate_tag = (
+                        " ⬇️【隔夜美股閘門降級：禁開盤直買，改掛支撐限價】"
+                        if (preopen_gate.get("triggered") and pb_code == "DIRECT_MARKET_ENTRY")
+                        else (f"｜{pb_lbl}" if pb_lbl else "")
+                    )
+                    tr_brief = _fmt_tranches_brief(row, sid, close_ref)
                     extra_setup = (
-                        f"｜🎯 預掛 `{ideal_buy}` / 🛡️ 硬停損 `{hard_sl}`"
-                        if ideal_buy or hard_sl not in ("", None)
-                        else ""
+                        f"｜委託 `{tr_brief}` / 🛡️ 硬停損 `{hard_sl}`"
+                        if tr_brief
+                        else (
+                            f"｜🎯 預掛 `{ideal_buy}` / 🛡️ 硬停損 `{hard_sl}`"
+                            if ideal_buy or hard_sl not in ("", None)
+                            else ""
+                        )
                     )
                     held_badge = " 📌【已在您的波段庫存中 — 由下方持股卡片統籌加碼與風控】" if sid in held_set else ""
                     lines.append(
                         f"  {idx}. **`{sid} {sname}`**{held_badge}（{grade_prefix}收盤 `{close_p}` 回踩 `{sup_ma}` 支撐 `{sup_p}`"
-                        f"｜反彈目標 `{t_ma17}` 空間 `+{pot_ret}%`{extra_setup}）"
+                        f"{gate_tag}｜反彈目標 `{t_ma17}` 空間 `+{pot_ret}%`{extra_setup}）"
                     )
             else:
                 lines.append(f"- 型態 A 反彈 (`{latest_r_date}`) 無通過 AI 戰略布局之嚴選標的（不列入換股建議）。")
@@ -3120,15 +3324,69 @@ def load_public_picks_for_attribution(
         except Exception as err:  # noqa: BLE001
             logger.warning("Failed to read public GSheet picks for attribution: %s", err)
 
-    # Supplement from local `finmind_reports/daily` JSON/CSV if public sheet was empty or unavailable
+    # Supplement & enrich from local `finmind_reports/daily` JSON/CSV (preserves v7.0 Entry_Tranches & Committee Debate)
     root = reports_dir or Path(os.getenv("FINMIND_REPORTS_DIR") or "finmind_reports")
     daily_dir = root / "daily"
     if daily_dir.is_dir():
-        seen_pick_keys = {
-            f"{r.get('scan_date')}_{clean_leading_zero_code(r.get('stock_id'))}"
-            for r in ai_daily_picks
-        }
+        def _compose_debate_summary(aud_rec: Mapping[str, Any]) -> str:
+            sev = str(aud_rec.get("Red_Team_Severity") or "").strip().upper()
+            deb = str(aud_rec.get("Committee_Debate_Summary") or "").strip()
+            if sev and deb and sev not in deb:
+                return f"[紅軍:{sev}] {deb}"
+            return deb or (f"[紅軍:{sev}]" if sev else "")
+
+        def _enrich_row_with_v70_audit(target_row: dict[str, Any], aud_rec: Mapping[str, Any]) -> None:
+            if not aud_rec:
+                return
+            v70_fields = (
+                "Execution_Playbook",
+                "Playbook_Rationale",
+                "Entry_Tranches",
+                "Tier1_Entry_Price",
+                "Tier2_Entry_Price",
+                "Tier3_Entry_Price",
+                "TP2_Target_Price",
+                "RR_TP1",
+                "RR_Blended",
+                "SL_Distance_Pct",
+                "Guard_Notes",
+                "Red_Team_Severity",
+                "Timing_Regime",
+            )
+            for k in v70_fields:
+                v = aud_rec.get(k)
+                if v not in (None, "", []):
+                    target_row[k] = v
+            deb_txt = _compose_debate_summary(aud_rec)
+            if deb_txt and not str(target_row.get("Committee_Debate_Summary") or "").strip():
+                target_row["Committee_Debate_Summary"] = deb_txt
+            # Also backfill standard audit columns if missing in Sheet
+            for k in (
+                "Audit_Grade",
+                "Execution_Tactic",
+                "Allocation_Weight_Pct",
+                "Ideal_Buy_Or_Ref",
+                "Chase_Limit_Price",
+                "Hard_Stop_Loss",
+                "TP1_Target_Or_POC",
+                "Deterministic_RR",
+                "Bear_Case_Warning",
+                "Tier1_Entry_Plan",
+                "Tier2_Entry_Plan",
+                "Tier3_Entry_Plan",
+            ):
+                if target_row.get(k) in (None, "") and aud_rec.get(k) not in (None, ""):
+                    target_row[k] = aud_rec[k]
+
+        ai_picks_by_pk: dict[str, dict[str, Any]] = {}
+        for r in ai_daily_picks:
+            pk_ex = f"{r.get('scan_date')}_{clean_leading_zero_code(r.get('stock_id'))}"
+            if pk_ex:
+                ai_picks_by_pk[pk_ex] = r
+
         for rec_json in sorted(daily_dir.glob("*_ai_recommendations.json")):
+            if rec_json.name.endswith("_rebound_ai_recommendations.json"):
+                continue
             try:
                 payload = json.loads(rec_json.read_text(encoding="utf-8"))
                 scan_dt = str(payload.get("date") or rec_json.name.split("_")[0]).strip()
@@ -3138,55 +3396,57 @@ def load_public_picks_for_attribution(
                 for pick in dec.get("top_picks") or []:
                     sid = clean_leading_zero_code(pick.get("stock_id", ""))
                     pk = f"{scan_dt}_{sid}"
-                    if not sid or pk in seen_pick_keys:
+                    if not sid:
                         continue
-                    seen_pick_keys.add(pk)
                     aud_rec = (
                         pick.get("audit")
                         if isinstance(pick.get("audit"), Mapping)
                         else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
                     ) or {}
+                    if pk in ai_picks_by_pk:
+                        _enrich_row_with_v70_audit(ai_picks_by_pk[pk], aud_rec)
+                        continue
                     raw_trigs = aud_rec.get("Invalidation_Triggers", "")
                     trigs_txt = (
                         "；".join(str(t) for t in raw_trigs if str(t).strip())
                         if isinstance(raw_trigs, (list, tuple))
                         else str(raw_trigs or "").strip()
                     )
-                    ai_daily_picks.append(
-                        {
-                            "pk_key": pk,
-                            "scan_date": scan_dt,
-                            "rank": pick.get("rank", ""),
-                            "category": "TOP_PICK",
-                            "stock_id": sid,
-                            "stock_name": pick.get("stock_name", ""),
-                            "tactical_type": pick.get("tactical_type", ""),
-                            "target_price_1": pick.get("target_price_1", ""),
-                            "target_price_2": pick.get("target_price_2", ""),
-                            "stop_loss_price": pick.get("stop_loss_price", ""),
-                            "entry_thesis": pick.get("bull_thesis", ""),
-                            "risk_note": pick.get("bear_case_and_invalidation", ""),
-                            "Audit_Grade": aud_rec.get("Audit_Grade", ""),
-                            "Execution_Tactic": aud_rec.get("Execution_Tactic", ""),
-                            "Ideal_Buy_Or_Ref": aud_rec.get("Ideal_Buy_Or_Ref", ""),
-                            "Chase_Limit_Price": aud_rec.get("Chase_Limit_Price", ""),
-                            "Hard_Stop_Loss": aud_rec.get("Hard_Stop_Loss", ""),
-                            "TP1_Target_Or_POC": aud_rec.get("TP1_Target_Or_POC", ""),
-                            "Deterministic_RR": aud_rec.get("Deterministic_RR", ""),
-                            "Bear_Case_Warning": aud_rec.get("Bear_Case_Warning", ""),
-                            "Invalidation_Triggers": trigs_txt,
-                            "Allocation_Weight_Pct": aud_rec.get("Allocation_Weight_Pct", ""),
-                            "Tier1_Entry_Plan": aud_rec.get("Tier1_Entry_Plan", ""),
-                            "Tier2_Entry_Plan": aud_rec.get("Tier2_Entry_Plan", ""),
-                            "Tier3_Entry_Plan": aud_rec.get("Tier3_Entry_Plan", ""),
-                        }
-                    )
+                    new_row: dict[str, Any] = {
+                        "pk_key": pk,
+                        "scan_date": scan_dt,
+                        "rank": pick.get("rank", ""),
+                        "category": "TOP_PICK",
+                        "stock_id": sid,
+                        "stock_name": pick.get("stock_name", ""),
+                        "tactical_type": pick.get("tactical_type", ""),
+                        "target_price_1": pick.get("target_price_1", ""),
+                        "target_price_2": pick.get("target_price_2", ""),
+                        "stop_loss_price": pick.get("stop_loss_price", ""),
+                        "entry_thesis": pick.get("bull_thesis", ""),
+                        "risk_note": pick.get("bear_case_and_invalidation", ""),
+                        "Audit_Grade": aud_rec.get("Audit_Grade", ""),
+                        "Execution_Tactic": aud_rec.get("Execution_Tactic", ""),
+                        "Ideal_Buy_Or_Ref": aud_rec.get("Ideal_Buy_Or_Ref", ""),
+                        "Chase_Limit_Price": aud_rec.get("Chase_Limit_Price", ""),
+                        "Hard_Stop_Loss": aud_rec.get("Hard_Stop_Loss", ""),
+                        "TP1_Target_Or_POC": aud_rec.get("TP1_Target_Or_POC", ""),
+                        "Deterministic_RR": aud_rec.get("Deterministic_RR", ""),
+                        "Bear_Case_Warning": aud_rec.get("Bear_Case_Warning", ""),
+                        "Invalidation_Triggers": trigs_txt,
+                        "Allocation_Weight_Pct": aud_rec.get("Allocation_Weight_Pct", ""),
+                        "Tier1_Entry_Plan": aud_rec.get("Tier1_Entry_Plan", ""),
+                        "Tier2_Entry_Plan": aud_rec.get("Tier2_Entry_Plan", ""),
+                        "Tier3_Entry_Plan": aud_rec.get("Tier3_Entry_Plan", ""),
+                    }
+                    _enrich_row_with_v70_audit(new_row, aud_rec)
+                    ai_daily_picks.append(new_row)
+                    ai_picks_by_pk[pk] = new_row
                 for idx, watch in enumerate(dec.get("watchlist") or [], start=1):
                     sid = clean_leading_zero_code(watch.get("stock_id", ""))
                     pk = f"{scan_dt}_{sid}"
-                    if not sid or pk in seen_pick_keys:
+                    if not sid or pk in ai_picks_by_pk:
                         continue
-                    seen_pick_keys.add(pk)
                     s1_raw = str((cands.get(sid) or {}).get("summary") or "")
                     s1_plan: dict[str, Any] = {}
                     try:
@@ -3195,29 +3455,31 @@ def load_public_picks_for_attribution(
                             s1_plan = s1_obj["trade_plan"]
                     except Exception:  # noqa: BLE001
                         pass
-                    ai_daily_picks.append(
-                        {
-                            "pk_key": pk,
-                            "scan_date": scan_dt,
-                            "rank": f"W{idx}",
-                            "category": "WATCHLIST",
-                            "stock_id": sid,
-                            "stock_name": watch.get("stock_name", ""),
-                            "tactical_type": s1_plan.get("tactical_type", ""),
-                            "target_price_1": s1_plan.get("target_price_1", ""),
-                            "target_price_2": s1_plan.get("target_price_2", ""),
-                            "stop_loss_price": s1_plan.get("stop_loss_price", ""),
-                            "entry_thesis": watch.get("reason", ""),
-                            "risk_note": s1_plan.get("invalidation", ""),
-                        }
-                    )
+                    watch_row = {
+                        "pk_key": pk,
+                        "scan_date": scan_dt,
+                        "rank": f"W{idx}",
+                        "category": "WATCHLIST",
+                        "stock_id": sid,
+                        "stock_name": watch.get("stock_name", ""),
+                        "tactical_type": s1_plan.get("tactical_type", ""),
+                        "target_price_1": s1_plan.get("target_price_1", ""),
+                        "target_price_2": s1_plan.get("target_price_2", ""),
+                        "stop_loss_price": s1_plan.get("stop_loss_price", ""),
+                        "entry_thesis": watch.get("reason", ""),
+                        "risk_note": s1_plan.get("invalidation", ""),
+                    }
+                    ai_daily_picks.append(watch_row)
+                    ai_picks_by_pk[pk] = watch_row
             except Exception:  # noqa: BLE001
                 continue
 
-        seen_reb_keys = {
-            f"{r.get('scan_date')}_{clean_leading_zero_code(r.get('stock_id'))}"
-            for r in rebound_watchlist
-        }
+        reb_by_pk: dict[str, dict[str, Any]] = {}
+        for r in rebound_watchlist:
+            pk_ex = f"{r.get('scan_date')}_{clean_leading_zero_code(r.get('stock_id'))}"
+            if pk_ex:
+                reb_by_pk[pk_ex] = r
+
         for reb_csv in sorted(daily_dir.glob("*_rebound_signals.csv")):
             try:
                 scan_dt = reb_csv.name.split("_rebound_signals.csv")[0]
@@ -3225,36 +3487,84 @@ def load_public_picks_for_attribution(
                 for r in df_reb.to_dict("records"):
                     sid = clean_leading_zero_code(r.get("stock_id", ""))
                     pk = f"{scan_dt}_{sid}"
-                    if not sid or pk in seen_reb_keys:
+                    if not sid or pk in reb_by_pk:
                         continue
-                    seen_reb_keys.add(pk)
-                    rebound_watchlist.append(
-                        {
-                            "pk_key": pk,
-                            "scan_date": scan_dt,
-                            "stock_id": sid,
-                            "stock_name": r.get("stock_name", ""),
-                            "close_price": r.get("close", r.get("close_price", "")),
-                            "high_60d": r.get("high_60d", ""),
-                            "support_ma": r.get("support_ma", ""),
-                            "support_price": r.get("support_price", ""),
-                            "target_ma17": r.get("target_ma17", ""),
-                            "potential_return_pct": r.get("potential_return_pct", ""),
-                            "Audit_Grade": r.get("Audit_Grade", ""),
-                            "Execution_Tactic": r.get("Execution_Tactic", ""),
-                            "Ideal_Buy_Or_Ref": r.get("Ideal_Buy_Or_Ref", ""),
-                            "Chase_Limit_Price": r.get("Chase_Limit_Price", ""),
-                            "Hard_Stop_Loss": r.get("Hard_Stop_Loss", ""),
-                            "TP1_Target_Or_POC": r.get("TP1_Target_Or_POC", ""),
-                            "Deterministic_RR": r.get("Deterministic_RR", ""),
-                            "Bear_Case_Warning": r.get("Bear_Case_Warning", ""),
-                            "Invalidation_Triggers": r.get("Invalidation_Triggers", ""),
-                            "Allocation_Weight_Pct": r.get("Allocation_Weight_Pct", ""),
-                            "Tier1_Entry_Plan": r.get("Tier1_Entry_Plan", ""),
-                            "Tier2_Entry_Plan": r.get("Tier2_Entry_Plan", ""),
-                            "Tier3_Entry_Plan": r.get("Tier3_Entry_Plan", ""),
-                        }
+                    reb_row = {
+                        "pk_key": pk,
+                        "scan_date": scan_dt,
+                        "stock_id": sid,
+                        "stock_name": r.get("stock_name", ""),
+                        "close_price": r.get("close", r.get("close_price", "")),
+                        "high_60d": r.get("high_60d", ""),
+                        "support_ma": r.get("support_ma", ""),
+                        "support_price": r.get("support_price", ""),
+                        "target_ma17": r.get("target_ma17", ""),
+                        "potential_return_pct": r.get("potential_return_pct", ""),
+                        "Audit_Grade": r.get("Audit_Grade", ""),
+                        "Execution_Tactic": r.get("Execution_Tactic", ""),
+                        "Ideal_Buy_Or_Ref": r.get("Ideal_Buy_Or_Ref", ""),
+                        "Chase_Limit_Price": r.get("Chase_Limit_Price", ""),
+                        "Hard_Stop_Loss": r.get("Hard_Stop_Loss", ""),
+                        "TP1_Target_Or_POC": r.get("TP1_Target_Or_POC", ""),
+                        "Deterministic_RR": r.get("Deterministic_RR", ""),
+                        "Bear_Case_Warning": r.get("Bear_Case_Warning", ""),
+                        "Invalidation_Triggers": r.get("Invalidation_Triggers", ""),
+                        "Allocation_Weight_Pct": r.get("Allocation_Weight_Pct", ""),
+                        "Tier1_Entry_Plan": r.get("Tier1_Entry_Plan", ""),
+                        "Tier2_Entry_Plan": r.get("Tier2_Entry_Plan", ""),
+                        "Tier3_Entry_Plan": r.get("Tier3_Entry_Plan", ""),
+                    }
+                    rebound_watchlist.append(reb_row)
+                    reb_by_pk[pk] = reb_row
+            except Exception:  # noqa: BLE001
+                continue
+
+        # Also read `*_rebound_ai_recommendations.json` to enrich Rebound picks with v7.0 Entry_Tranches & Debate!
+        for reb_json in sorted(daily_dir.glob("*_rebound_ai_recommendations.json")):
+            try:
+                payload = json.loads(reb_json.read_text(encoding="utf-8"))
+                scan_dt = str(payload.get("date") or reb_json.name.split("_")[0]).strip()
+                dec = payload.get("decision") or {}
+                audit_map_top = payload.get("audit") if isinstance(payload.get("audit"), Mapping) else {}
+                for pick in dec.get("top_picks") or []:
+                    sid = clean_leading_zero_code(pick.get("stock_id", ""))
+                    pk = f"{scan_dt}_{sid}"
+                    if not sid:
+                        continue
+                    aud_rec = (
+                        pick.get("audit")
+                        if isinstance(pick.get("audit"), Mapping)
+                        else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
+                    ) or {}
+                    if pk in reb_by_pk:
+                        _enrich_row_with_v70_audit(reb_by_pk[pk], aud_rec)
+                        if pick.get("target_price_2") and not reb_by_pk[pk].get("target_price_2"):
+                            reb_by_pk[pk]["target_price_2"] = pick.get("target_price_2")
+                        if pick.get("bull_thesis") and not reb_by_pk[pk].get("entry_thesis"):
+                            reb_by_pk[pk]["entry_thesis"] = pick.get("bull_thesis")
+                        continue
+                    raw_trigs = aud_rec.get("Invalidation_Triggers", "")
+                    trigs_txt = (
+                        "；".join(str(t) for t in raw_trigs if str(t).strip())
+                        if isinstance(raw_trigs, (list, tuple))
+                        else str(raw_trigs or "").strip()
                     )
+                    new_reb: dict[str, Any] = {
+                        "pk_key": pk,
+                        "scan_date": scan_dt,
+                        "rank": pick.get("rank", ""),
+                        "stock_id": sid,
+                        "stock_name": pick.get("stock_name", ""),
+                        "tactical_type": pick.get("tactical_type", ""),
+                        "target_price_1": pick.get("target_price_1", ""),
+                        "target_price_2": pick.get("target_price_2", ""),
+                        "stop_loss_price": pick.get("stop_loss_price", ""),
+                        "entry_thesis": pick.get("bull_thesis", ""),
+                        "Invalidation_Triggers": trigs_txt,
+                    }
+                    _enrich_row_with_v70_audit(new_reb, aud_rec)
+                    rebound_watchlist.append(new_reb)
+                    reb_by_pk[pk] = new_reb
             except Exception:  # noqa: BLE001
                 continue
 
@@ -3387,6 +3697,14 @@ def match_entry_to_picks(
         ).strip()
         war_url = str(matched.get("war_room_url") or pub_war_room).strip()
 
+        raw_tranches_m = matched.get("Entry_Tranches")
+        tranches_json_m = (
+            json.dumps(raw_tranches_m, ensure_ascii=False)
+            if isinstance(raw_tranches_m, list) and raw_tranches_m
+            else str(matched.get("Entry_Tranches_Json") or "").strip()
+        )
+        pb_m = str(matched.get("Execution_Playbook") or matched.get("Execution_Tactic") or "").strip().upper()
+        debate_m = str(matched.get("Committee_Debate_Summary") or "").strip()
         return {
             "entry_source": "AI_DAILY_TOP_PICK" if is_top else "AI_DAILY_WATCHLIST",
             "source_scan_date": sdt.isoformat(),
@@ -3412,6 +3730,9 @@ def match_entry_to_picks(
             "Tier1_Entry_Plan": str(matched.get("Tier1_Entry_Plan") or "").strip(),
             "Tier2_Entry_Plan": str(matched.get("Tier2_Entry_Plan") or "").strip(),
             "Tier3_Entry_Plan": str(matched.get("Tier3_Entry_Plan") or "").strip(),
+            "Execution_Playbook": pb_m,
+            "Entry_Tranches_Json": tranches_json_m,
+            "Committee_Debate_Summary": debate_m,
         }
 
     # 3. Search Rebound_Watchlist (Pattern A Rebound)
@@ -3467,6 +3788,14 @@ def match_entry_to_picks(
         chase_lim = _to_float(reb.get("Chase_Limit_Price"), 0.0)
         det_rr = _to_float(reb.get("Deterministic_RR"), 0.0)
 
+        raw_tranches_r = reb.get("Entry_Tranches")
+        tranches_json_r = (
+            json.dumps(raw_tranches_r, ensure_ascii=False)
+            if isinstance(raw_tranches_r, list) and raw_tranches_r
+            else str(reb.get("Entry_Tranches_Json") or "").strip()
+        )
+        pb_r = str(reb.get("Execution_Playbook") or reb.get("Execution_Tactic") or "").strip().upper()
+        debate_r = str(reb.get("Committee_Debate_Summary") or "").strip()
         return {
             "entry_source": "REBOUND_WATCHLIST",
             "source_scan_date": sdt.isoformat(),
@@ -3492,6 +3821,9 @@ def match_entry_to_picks(
             "Tier1_Entry_Plan": str(reb.get("Tier1_Entry_Plan") or "").strip(),
             "Tier2_Entry_Plan": str(reb.get("Tier2_Entry_Plan") or "").strip(),
             "Tier3_Entry_Plan": str(reb.get("Tier3_Entry_Plan") or "").strip(),
+            "Execution_Playbook": pb_r,
+            "Entry_Tranches_Json": tranches_json_r,
+            "Committee_Debate_Summary": debate_r,
         }
 
     return None
@@ -4078,8 +4410,13 @@ def reconcile_position_memory(
         if hold.get("war_room_url"):
             mem["war_room_url"] = hold["war_room_url"]
 
-        # SASD v6.2.3: Auto-backfill missing Tier1~3 / Allocation_Weight_Pct on already-OPEN cards without altering locked TP1/TP2/SL/thesis
-        if not any(str(mem.get(k) or "").strip() for k in ("Tier1_Entry_Plan", "Tier2_Entry_Plan", "Tier3_Entry_Plan")):
+        # SASD v6.2.3 / v7.0.2: Auto-backfill missing Tier1~3 / v7.0 Playbook / Entry_Tranches_Json / Debate on already-OPEN cards without altering locked TP1/TP2/SL/thesis
+        needs_bf = (
+            not any(str(mem.get(k) or "").strip() for k in ("Tier1_Entry_Plan", "Tier2_Entry_Plan", "Tier3_Entry_Plan"))
+            or not str(mem.get("Execution_Playbook") or "").strip()
+            or not str(mem.get("Entry_Tranches_Json") or "").strip()
+        )
+        if needs_bf:
             backfill_ref_dt = str(mem.get("source_scan_date") or mem.get("opened_date") or "").strip()
             if backfill_ref_dt:
                 bf_match = match_entry_to_picks(
@@ -4100,6 +4437,9 @@ def reconcile_position_memory(
                         "Tier3_Entry_Plan",
                         "Audit_Grade",
                         "Execution_Tactic",
+                        "Execution_Playbook",
+                        "Entry_Tranches_Json",
+                        "Committee_Debate_Summary",
                         "Ideal_Buy_Or_Ref",
                         "Chase_Limit_Price",
                         "Deterministic_RR",
@@ -4220,6 +4560,9 @@ def reconcile_position_memory(
             "Tier3_Entry_Plan": matched.get("Tier3_Entry_Plan", ""),
             "wave_buy_log": "",
             "recent_battle_log": "",
+            "Execution_Playbook": matched.get("Execution_Playbook", ""),
+            "Entry_Tranches_Json": matched.get("Entry_Tranches_Json", ""),
+            "Committee_Debate_Summary": matched.get("Committee_Debate_Summary", ""),
         }
         new_card["wave_buy_log"] = _resolve_wave_buy_log(
             "",
@@ -4303,7 +4646,7 @@ def format_memory_sync_discord_report(
 
 
 def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
-    """Extract and normalize JSON output from `TAISHIN_MORNING_BATTLE_PROMPT`."""
+    """Extract and normalize JSON output from morning brief AI strategy/extract responses."""
     text = (raw_text or "").strip()
     if not text:
         return {"morning_battle_headline": "", "positions": []}
@@ -4697,26 +5040,38 @@ async def run_morning_battle_ai_review(
         user_note = str(mem.get("user_note") or "").strip()
         note_line = f"\n   - 投資人自訂備註：{user_note}" if user_note else ""
 
-        # Wave buy batch log & original 3-tier entry blueprint
+        # Wave buy batch log & dynamic v7.0 entry blueprint (1~3 tranches)
         wave_buy_txt = str(mem.get("wave_buy_log") or "").strip()
         if not wave_buy_txt:
             wave_buy_txt = f"已買 1 批：第1批({mem.get('opened_date', '')}) 買 {gk['qty']:,} 股 @ {gk['avg_cost_price']} 元"
         alloc_w_orig = mem.get("Allocation_Weight_Pct", "")
-        t1_orig = str(mem.get("Tier1_Entry_Plan") or "").strip()
-        t2_orig = str(mem.get("Tier2_Entry_Plan") or "").strip()
-        t3_orig = str(mem.get("Tier3_Entry_Plan") or "").strip()
+        dyn_tr = resolve_dynamic_tranches_from_record(mem)
+        pb_label = dyn_tr["execution_playbook_label"]
+        pb_code = dyn_tr["execution_playbook"]
+        tot_tiers = dyn_tr["total_tiers"]
         tier_blueprint_block = ""
-        if any((t1_orig, t2_orig, t3_orig, alloc_w_orig not in ("", None))):
-            w_hdr = f"（建倉當時建議配置權重：`{alloc_w_orig}%`）" if alloc_w_orig not in ("", None) else ""
+        if any(
+            (
+                mem.get("Tier1_Entry_Plan"),
+                mem.get("Tier2_Entry_Plan"),
+                mem.get("Tier3_Entry_Plan"),
+                mem.get("Entry_Tranches_Json"),
+                alloc_w_orig not in ("", None),
+            )
+        ):
+            w_hdr_parts = [f"劇本：`{pb_label}` (`{pb_code}`, 共 {tot_tiers} 批)"]
+            if alloc_w_orig not in ("", None):
+                w_hdr_parts.append(f"建倉當時建議配置權重：`{alloc_w_orig}%`")
+            w_hdr = "（" + "｜".join(w_hdr_parts) + "）"
             t_parts: list[str] = []
-            if t1_orig:
-                t_parts.append(f"     * 原規劃第1批：{t1_orig}")
-            if t2_orig:
-                t_parts.append(f"     * 原規劃第2批：{t2_orig}")
-            if t3_orig:
-                t_parts.append(f"     * 原規劃第3批：{t3_orig}")
+            for tr in dyn_tr["tranches"]:
+                p_txt = str(tr.get("plan_text") or "").strip()
+                if p_txt:
+                    t_parts.append(f"     * 原規劃 {tr['label']}：{p_txt}")
+                elif tr.get("limit_price_twd"):
+                    t_parts.append(f"     * 原規劃 {tr['label']}：{tr['limit_price_twd']:.2f} 元")
             t_parts.append("     * 出場紀律：觸及 TP1 建議先落袋 50%，剩餘 50% 停損上移至成本保本價防獲利回吐")
-            tier_blueprint_block = f"\n   - 🧭 建倉當時作戰藍圖{w_hdr}：\n" + "\n".join(t_parts) if t_parts else f"\n   - 🧭 建倉當時建議配置權重：`{alloc_w_orig}%`"
+            tier_blueprint_block = f"\n   - 🧭 建倉當時作戰藍圖{w_hdr}：\n" + "\n".join(t_parts)
 
         reselection_line = f"\n   - {reselection['summary_line']}" if reselection else ""
 
@@ -4763,17 +5118,19 @@ async def run_morning_battle_ai_review(
         if disp_warning:
             tax_str += f"\n   - ⚠️ 處置與流動性雷達：{disp_warning}"
 
-        # Entry Red/Blue Audit anchors stored in 05_Position_Thesis_Memory
+        # Entry Red/Blue Audit & v7.0 Committee Debate anchors stored in 05_Position_Thesis_Memory
         audit_grade = str(mem.get("Audit_Grade") or "").strip()
-        exec_tactic = str(mem.get("Execution_Tactic") or "").strip()
+        exec_tactic = str(mem.get("Execution_Playbook") or mem.get("Execution_Tactic") or "").strip()
         det_rr = str(mem.get("Deterministic_RR") or "").strip()
         bear_warn = str(mem.get("Bear_Case_Warning") or "").strip()
         inv_trig = str(mem.get("Invalidation_Triggers") or "").strip()
+        debate_sum = str(mem.get("Committee_Debate_Summary") or "").strip()
         entry_audit_line = ""
-        if any((audit_grade, bear_warn, inv_trig)):
+        if any((audit_grade, bear_warn, inv_trig, debate_sum)):
+            debate_part = f"｜投委會辯證紀要：{debate_sum}" if debate_sum else ""
             entry_audit_line = (
-                f"\n   - 建倉時紅藍軍審計備忘：評級=`{audit_grade or 'N/A'}`｜戰術=`{exec_tactic or 'N/A'}`｜"
-                f"初始風報比=`{det_rr or 'N/A'}`｜當初空方警告：{bear_warn or '無'}｜當初設定砍倉觸發：{inv_trig or '無'}"
+                f"\n   - 建倉時投委會審計備忘：評級=`{audit_grade or 'N/A'}`｜劇本=`{exec_tactic or 'N/A'}`｜"
+                f"初始風報比=`{det_rr or 'N/A'}`｜當初空方警告：{bear_warn or '無'}｜當初設定砍倉觸發：{inv_trig or '無'}{debate_part}"
             )
 
         deep_lines: list[str] = []
@@ -5362,6 +5719,8 @@ def format_morning_brief_discord_report(
     macro_context: Mapping[str, Any],
     battle_headline: str,
     model_version: str,
+    preopen_gate: Mapping[str, Any] | None = None,
+    fresh_top_picks_block: str = "",
 ) -> list[str]:
     """Format Pre-Market Battle Plan report for Discord."""
     lines: list[str] = []
@@ -5382,6 +5741,12 @@ def format_morning_brief_discord_report(
         top_news = "；".join(h.get("title", "") for h in headlines[:2] if h.get("title"))
         if top_news:
             lines.append(f"📰 國際要聞：{top_news}")
+    if isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"):
+        gate_reasons = "；".join(str(r) for r in (preopen_gate.get("reasons") or []) if str(r).strip())
+        lines.append(
+            f"🚨 **【07:30 隔夜美股開盤前閘門觸發】**：{gate_reasons} ➔ "
+            "昨夜所有 `DIRECT_MARKET_ENTRY`（直接開盤進場）自動降級為「改掛支撐限價或觀望」，嚴禁開盤追價！"
+        )
     if battle_headline:
         lines.append(f"🧭 晨會總評：{battle_headline}")
 
@@ -5392,16 +5757,6 @@ def format_morning_brief_discord_report(
         m for m in memory_rows if str(m.get("status", "")).upper() in ACTIVE_POSITION_STATUSES
     ]
     tracked_snos = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories}
-
-    total_cost = sum(_to_int(r.get("total_cost", 0)) for r in holdings_rows)
-    total_mv = sum(_to_int(r.get("market_value", 0)) for r in holdings_rows)
-    total_pnl = total_mv - total_cost
-    total_ret = (total_pnl / total_cost * 100.0) if total_cost > 0 else 0.0
-    
-    # lines.append(
-    #     f"📊 帳戶總市值：{total_mv:,} 元 ｜ 總成本：{total_cost:,} 元 ｜ "
-    #     f"帳面總損益：{total_pnl:+,} 元 ({total_ret:+.2f}%)"
-    # )
 
     # 3. Tracked Position Memory Battle Cards
     if active_memories:
@@ -5432,12 +5787,16 @@ def format_morning_brief_discord_report(
             wave_log_txt = str(mem.get("wave_buy_log") or "").strip()
             if wave_log_txt:
                 lines.append(f"   • 📦 建倉進度：{wave_log_txt}")
-            t1_p = str(mem.get("Tier1_Entry_Plan") or "").strip()
-            t2_p = str(mem.get("Tier2_Entry_Plan") or "").strip()
-            t3_p = str(mem.get("Tier3_Entry_Plan") or "").strip()
-            if any((t1_p, t2_p, t3_p)):
-                t_items = [x for x in (f"T1: {t1_p}" if t1_p else "", f"T2: {t2_p}" if t2_p else "", f"T3: {t3_p}" if t3_p else "") if x]
-                lines.append("   • 🧭 原三階低接藍圖：" + " ｜ ".join(t_items))
+            dyn_tr = resolve_dynamic_tranches_from_record(mem)
+            tr_items: list[str] = []
+            for tr in dyn_tr["tranches"]:
+                tr_txt = str(tr.get("plan_text") or "").strip()
+                if not tr_txt and tr.get("limit_price_twd"):
+                    tr_txt = f"{float(tr['limit_price_twd']):.2f}元"
+                if tr_txt:
+                    tr_items.append(f"T{tr['tranche_no']}({tr['weight_pct']}%): {tr_txt}")
+            if tr_items:
+                lines.append(f"   • 🧭 原劇本（{dyn_tr['execution_playbook_label']}）：" + " ｜ ".join(tr_items))
             resel = dec.get("reselection")
             if isinstance(resel, Mapping) and resel.get("summary_line"):
                 lines.append(f"   • {resel['summary_line']}")
@@ -5455,6 +5814,24 @@ def format_morning_brief_discord_report(
     else:
         lines.append("")
         lines.append("📭 目前無命中嚴選記憶卡之波段追蹤部位。")
+
+    # 3.5 Fresh Overnight 4-Agent Picks Pre-Open Calibration (always visible on empty-position mornings or gate alerts)
+    clean_fresh_block = (fresh_top_picks_block or "").strip()
+    has_actionable_fresh = bool(
+        clean_fresh_block
+        and "暫無昨晚最新" not in clean_fresh_block
+        and ("TOP_PICK" in clean_fresh_block or "Rebound_Watchlist" in clean_fresh_block)
+    )
+    if has_actionable_fresh and (not active_memories or (isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))):
+        lines.append("")
+        lines.append("🌟 **【昨夜 4-Agent 嚴選新星 — 今早開盤前校準】**")
+        gate_already_shown = bool(isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))
+        for ln in clean_fresh_block.splitlines():
+            if not ln.strip():
+                continue
+            if gate_already_shown and "【07:30 隔夜美股開盤前閘門觸發】" in ln:
+                continue
+            lines.append(ln)
 
     # 4. Untracked Holdings (0050 / legacy stocks -> pure PnL display, zero target nagging)
     untracked_rows = [
@@ -5788,12 +6165,22 @@ def run_morning_brief(
     ]
     agg_holdings = _aggregate_holdings_by_stock(holdings_rows)
 
+    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+
     decisions_by_sno: dict[str, dict[str, Any]] = {}
     deep_fund_map: dict[str, dict[str, Any]] = {}
     battle_headline = ""
     model_version = ""
     strategy_out: dict[str, Any] = {}
     ai_called = False
+
+    tracked_sids = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories} - {""}
+    preopen_gate = evaluate_preopen_direct_entry_gate(macro_context)
+    fresh_top_picks_block = build_fresh_top_picks_block(
+        picks_bundle,
+        tracked_stock_ids=tracked_sids,
+        macro_ctx=macro_context,
+    )
 
     if (run_ai or dump_prompt_only) and active_memories:
         if dump_prompt_only:
@@ -5806,7 +6193,6 @@ def run_morning_brief(
                 f"（Stage 1 旗艦長文 [{s1_mode_label}] ➔ Stage 2 結構化萃取 [免費優先 / {s1_mode_label} 備援]）..."
             )
         try:
-            tracked_sids = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories} - {""}
             prices_by_sid = {
                 sno: _to_float(hold.get("current_price"), 0.0)
                 for sno, hold in agg_holdings.items()
@@ -5818,11 +6204,6 @@ def run_morning_brief(
                 prices_by_sid=prices_by_sid,
                 reports_dir=reports_dir,
                 as_of=today,
-            )
-            fresh_top_picks_block = build_fresh_top_picks_block(
-                picks_bundle,
-                tracked_stock_ids=tracked_sids,
-                macro_ctx=macro_context,
             )
             waves_by_sno = compute_holding_waves_from_statements(core["combined_statements"])
             eff_reports_dir = reports_dir or Path(os.getenv("FINMIND_REPORTS_DIR") or "finmind_reports")
@@ -5866,9 +6247,25 @@ def run_morning_brief(
             logger.warning("Pre-market battle Vertex Stage2 AI review failed; applying deterministic gatekeeper fallback: %s", err)
             battle_headline = f"AI 暫無法連線，已自動套用建倉目標價與棘輪防守硬規則（{err}）。"
     elif not active_memories:
-        print("[morning-brief] 目前無命中嚴選記憶卡之未平倉波段股，啟動 0-Token 純 Python 快報模式。")
+        print("[morning-brief] 目前無命中嚴選記憶卡之未平倉波段股，啟動 0-Token 隔夜閘門與昨夜新星開盤前校準模式。")
         if dump_prompt_only:
             return {"status": "dump_prompt_only_empty", "as_of": today.isoformat(), "tracked_count": 0}
+        macro_tone_lbl = str(macro_context.get("risk_tone") or "🟡 國際中性震盪")
+        if preopen_gate.get("triggered"):
+            gate_txt = "；".join(preopen_gate.get("reasons") or [])
+            battle_headline = (
+                f"空手觀望校準｜⚠️ 07:30 隔夜美股閘門觸發（{gate_txt}），昨夜所有直接進場 (DIRECT) 標的降級改掛支撐限價或觀望。"
+            )
+        else:
+            gap_up_r = _evaluate_overnight_gap_up_warning(macro_context)
+            if gap_up_r:
+                battle_headline = (
+                    f"空手開盤校準｜{macro_tone_lbl}（{'；'.join(gap_up_r)}），早盤易跳空開高，新倉嚴守昨夜 CIO 追價上限與支撐限價。"
+                )
+            else:
+                battle_headline = (
+                    f"空手開盤校準｜{macro_tone_lbl}，無波段追蹤持股；請依下方昨夜 4-Agent 劇本與合法 Tick 限價從容掛單。"
+                )
 
     final_holdings = sync_holdings_with_memory_cards(holdings_rows, updated_memory)
 
@@ -5885,6 +6282,8 @@ def run_morning_brief(
         macro_context=macro_context,
         battle_headline=battle_headline,
         model_version=model_version,
+        preopen_gate=preopen_gate,
+        fresh_top_picks_block=fresh_top_picks_block,
     )
     stage1_md = str(strategy_out.get("markdown") or "").strip()
     full_brief_markdown = (
@@ -5951,6 +6350,7 @@ def run_morning_brief(
         "memory_rows": updated_memory,
         "holdings": final_holdings,
         "macro_context": macro_context,
+        "preopen_gate": preopen_gate,
         "messages": messages,
         "sent_discord": sent_discord,
     }

@@ -4,6 +4,22 @@
 
 ---
 
+## [v7.0.2] - 2026-12-08
+### ✨ 新增功能 & 🔧 優化與修正 — 階段 0：4-Agent 動態劇本貫通持倉記憶 × 空手日 07:30 隔夜閘門修復 × `MY_STOCK` 介面簡潔升級
+* **4-Agent 動態 1~3 批劇本與投委會辯證貫通持倉記憶鏈路（[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)）**：
+  * `05_Position_Thesis_Memory` 尾端新增 3 欄（`Execution_Playbook`、`Entry_Tranches_Json`、`Committee_Debate_Summary`，由 `TaishinSheetManager.ensure_schema()` 自動無痛擴欄），並於 `taishin_portfolio_service.py` 新增 `resolve_dynamic_tranches_from_record()` 統一解析 1～3 批動態劇本與真實權重，徹底取代寫死 3 批 `(30%/40%/30%)` 之舊假設。
+  * `load_public_picks_for_attribution()` 改為讀取並以本地 `*_ai_recommendations.json` 與 `*_rebound_ai_recommendations.json` **原地補齊（enrich）** Google Sheets 紀錄（不再略過已存在列），完整保留 v7.0 `Execution_Playbook`、`Entry_Tranches`、`Red_Team_Severity` 與 `Committee_Debate_Summary`；`match_entry_to_picks()` 與 `reconcile_position_memory()` 同步繼承與自動回補既有 `OPEN` 記憶卡。
+  * 移除 [`taishin/taishin_config.py`](/taishin/taishin_config.py) 已停用之舊版單階段模板 `TAISHIN_MORNING_BATTLE_PROMPT`（-86 行），並更新 `TAISHIN_MORNING_STRATEGY_PROMPT` 支援 1～3 批動態劇本語意。
+* **修復 `evaluate_preopen_direct_entry_gate()` 正式資料格式 Bug 與空手日 07:30 隔夜休克閘門盲區（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：
+  * 修復 `evaluate_preopen_direct_entry_gate()` 過往僅查 `macro_ctx["metrics"]` 而漏讀 `fetch_global_macro_context()` 真實輸出之 `macro_ctx["quotes"]`，並改以 `price` / `close` 精準判讀 `VIX` 絕對水位（避免誤讀 VIX 單日漲跌幅）。
+  * `run_morning_brief()` 改於無論 `active_memories` 是否為空皆執行 `evaluate_preopen_direct_entry_gate()`、隔夜強漲追價上限提醒（`_evaluate_overnight_gap_up_warning()`）與 `build_fresh_top_picks_block()`；空手日於 07:30 Discord 晨報與 `MY_STOCK` 同步呈現隔夜閘門紅牌警示與「🌟 昨夜 4-Agent 嚴選新星 — 今早開盤前校準」單價限價清單。
+* **`MY_STOCK` 私人戰情中心版面簡潔化與 v7.0 全面接軌（[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)、[`web/private/index.html`](/web/private/index.html)）**：
+  * 後端 `_build_macro_section()` 補齊全部 10 項國際指標與 `preopen_gate` / `gap_up_warnings`；`_build_tier_blueprint()` 與 `_classify_priority_and_ticket()` 全面改採動態 1～3 批子彈進度；`_build_exposure_and_opportunities()` 完整匯出 `preopen_gate_downgraded`、`order_tranches`（含 `orderability_today` 與觸發理由）及 `committee_debate_summary`。
+  * 前端 [`web/private/index.html`](/web/private/index.html) 精簡化改版：深色高對比留白排版、首屏精簡 5 大國際指標條（點擊展開全部 10 指標與要聞）、新增頂部 `#preopen-gate-banner` 隔夜閘門紅牌與跳空試算快速按鈕（`-3% / -1.5% / 0% / +1.5% / +3%`）、持股表與抽屜動態渲染 `1~3` 格真實子彈進度與投委會辯證、機會池卡片與「📋 今日掛單票匣」全面呈現 v7.0 動態劇本徽章、單價限價按鈕（`READY_TO_ORDER` vs `⏳暫緩`）與摺疊式紅軍辯證明細。
+* **單元測試補齊（[`tests/test_ai_committee_v70.py`](/tests/test_ai_committee_v70.py)、[`tests/test_my_stock_publisher.py`](/tests/test_my_stock_publisher.py)）**：新增真實 `quotes` 格式隔夜閘門、JSON 原地補齊與反彈動態批次繼承、空手日 07:30 隔夜閘門觸發與 `MY_STOCK` 動態子彈／前端安全結構測試。
+
+---
+
 ## [v7.0.1] - 2026-12-08
 ### 🧹 舊版 v5 死碼清理
 * **移除已停用之 v5 選股與 Pass 1 舊流程（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)）**：

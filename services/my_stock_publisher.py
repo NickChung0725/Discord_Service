@@ -792,36 +792,59 @@ def _build_tier_blueprint(
     *,
     wave_state: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
+    from taishin_portfolio_service import resolve_dynamic_tranches_from_record
+
+    sno = _clean_code(mem.get("stock_no") or mem.get("stock_id") or "")
     wave_log = str(mem.get("wave_buy_log") or "").strip()
     fired = _count_fired_bullets(wave_log, wave_state)
-    t1_txt = str(mem.get("Tier1_Entry_Plan") or "").strip()
-    t2_txt = str(mem.get("Tier2_Entry_Plan") or "").strip()
-    t3_txt = str(mem.get("Tier3_Entry_Plan") or "").strip()
     alloc_w = _safe_float_opt(mem.get("Allocation_Weight_Pct"))
+    dyn = resolve_dynamic_tranches_from_record(mem)
+    total_tiers = max(1, int(dyn["total_tiers"]))
+
+    tranches_out: list[dict[str, Any]] = []
+    for idx, tr in enumerate(dyn["tranches"], start=1):
+        px_raw = _safe_float_opt(tr.get("limit_price_twd")) or _extract_plan_price(tr.get("plan_text"))
+        px_aligned = round_tw_tick(px_raw, stock_id=sno) if (px_raw and px_raw > 0) else None
+        tranches_out.append(
+            {
+                "tranche_no": idx,
+                "order_type": str(tr.get("order_type") or "LIMIT_PULLBACK"),
+                "weight_pct": _safe_int(tr.get("weight_pct"), 0),
+                "label": str(tr.get("label") or f"第{idx}批"),
+                "plan_text": str(tr.get("plan_text") or "").strip(),
+                "trigger_rationale": str(tr.get("trigger_rationale") or "").strip(),
+                "price": px_aligned,
+                "filled": fired >= idx,
+            }
+        )
+
+    def _legacy_slot(idx_1: int, fallback_label: str) -> dict[str, Any]:
+        if idx_1 <= len(tranches_out):
+            t = tranches_out[idx_1 - 1]
+            return {
+                "label": t["label"],
+                "plan_text": t["plan_text"],
+                "price": t["price"],
+                "filled": t["filled"],
+            }
+        return {
+            "label": fallback_label,
+            "plan_text": "",
+            "price": None,
+            "filled": False,
+        }
 
     return {
         "allocation_weight_pct": alloc_w,
+        "execution_playbook": dyn["execution_playbook"],
+        "execution_playbook_label": dyn["execution_playbook_label"],
         "bullets_fired_count": fired,
-        "bullets_total_tiers": 3,
+        "bullets_total_tiers": total_tiers,
         "wave_buy_log": wave_log,
-        "tier1": {
-            "label": "第1批 (30% 試單)",
-            "plan_text": t1_txt,
-            "price": _extract_plan_price(t1_txt),
-            "filled": fired >= 1,
-        },
-        "tier2": {
-            "label": "第2批 (40% 核心)",
-            "plan_text": t2_txt,
-            "price": _extract_plan_price(t2_txt),
-            "filled": fired >= 2,
-        },
-        "tier3": {
-            "label": "第3批 (30% 黃金坑)",
-            "plan_text": t3_txt,
-            "price": _extract_plan_price(t3_txt),
-            "filled": fired >= 3,
-        },
+        "tranches": tranches_out,
+        "tier1": _legacy_slot(1, "第1批"),
+        "tier2": _legacy_slot(2, "第2批"),
+        "tier3": _legacy_slot(3, "第3批"),
     }
 
 
@@ -913,14 +936,21 @@ def _classify_priority_and_ticket(
                 "est_gross_amount": int(round(sell_qty * ref_px)),
                 "note": f"反彈至第一反壓 {ref_px} 元附近減碼騰籠換鳥",
             }
-        # 逢低加碼 / 價值防守：取下一批子彈目標價或左側結構支撐
+        # 逢低加碼 / 價值防守：動態取下一個未成交子彈目標價或左側結構支撐
         next_tier_px = None
         if isinstance(tier_blueprint, Mapping):
-            fired = _safe_int(tier_blueprint.get("bullets_fired_count"), 1)
-            if fired < 2 and (tier_blueprint.get("tier2") or {}).get("price"):
-                next_tier_px = _safe_float((tier_blueprint.get("tier2") or {}).get("price"))
-            elif fired < 3 and (tier_blueprint.get("tier3") or {}).get("price"):
-                next_tier_px = _safe_float((tier_blueprint.get("tier3") or {}).get("price"))
+            tr_list = tier_blueprint.get("tranches")
+            if isinstance(tr_list, Sequence) and tr_list:
+                for tr in tr_list:
+                    if isinstance(tr, Mapping) and not tr.get("filled") and tr.get("price"):
+                        next_tier_px = _safe_float(tr.get("price"))
+                        break
+            else:
+                fired = _safe_int(tier_blueprint.get("bullets_fired_count"), 1)
+                if fired < 2 and (tier_blueprint.get("tier2") or {}).get("price"):
+                    next_tier_px = _safe_float((tier_blueprint.get("tier2") or {}).get("price"))
+                elif fired < 3 and (tier_blueprint.get("tier3") or {}).get("price"):
+                    next_tier_px = _safe_float((tier_blueprint.get("tier3") or {}).get("price"))
         raw_buy_px = next_tier_px or _safe_float(gk.get("left_side_structural_floor"), 0.0) or latest_close
         ref_px = round_tw_tick(raw_buy_px, stock_id=stock_id)
         add_qty = max(100, min(qty, 1000)) if qty > 0 else 100
@@ -958,15 +988,21 @@ def _build_macro_section(
     else:
         risk_light = "NEUTRAL"
 
+    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+    from taishin_portfolio_service import _evaluate_overnight_gap_up_warning
+
     quotes = macro.get("quotes") if isinstance(macro.get("quotes"), Mapping) else {}
     us_indices: list[dict[str, Any]] = []
     symbol_map = (
         ("SOX", "^SOX", "費半"),
-        ("IXIC", "^IXIC", "那指"),
-        ("SP500", "^GSPC", "標普"),
         ("TSM", "TSM", "台積ADR"),
         ("NVDA", "NVDA", "NVDA"),
+        ("IXIC", "^IXIC", "那指"),
+        ("SP500", "^GSPC", "標普"),
+        ("EWT", "EWT", "台灣ETF"),
         ("VIX", "^VIX", "VIX"),
+        ("TNX", "^TNX", "美債10Y"),
+        ("DXY", "DX-Y.NYB", "美元指數"),
         ("USDTWD", "TWD=X", "美元台幣"),
     )
     for key, sym, label in symbol_map:
@@ -982,6 +1018,9 @@ def _build_macro_section(
                     "trend_3d_str": str(q.get("trend_3d_str") or ""),
                 }
             )
+
+    preopen_gate = evaluate_preopen_direct_entry_gate(macro)
+    gap_up_warnings = _evaluate_overnight_gap_up_warning(macro)
 
     def _extract_light_code(raw: Any) -> str:
         s = str(raw or "")
@@ -1019,6 +1058,8 @@ def _build_macro_section(
         "risk_note": str(macro.get("risk_note") or ""),
         "us_as_of_date": str(macro.get("us_as_of_date") or ""),
         "compact_line": str(macro.get("compact_line") or ""),
+        "preopen_gate": preopen_gate,
+        "gap_up_warnings": gap_up_warnings,
         "us_indices": us_indices,
         "trajectory_lines": list(macro.get("trajectory_lines") or []),
         "headlines": list(macro.get("headlines") or [])[:5],
@@ -1180,8 +1221,10 @@ def _build_exposure_and_opportunities(
     prices_df: pd.DataFrame | None,
     taxonomy_map: Mapping[str, Mapping[str, Any]],
     public_portal_base: str,
+    macro_context: Mapping[str, Any] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """計算庫存次產業集中度、60 日相關性矩陣，以及昨晚嚴選機會池之汰弱換股配對。"""
+    """計算庫存次產業集中度、60 日相關性矩陣，以及昨晚嚴選機會池之汰弱換股配對與 07:30 隔夜閘門狀態。"""
+    from ai_committee_schemas import PLAYBOOK_LABELS, classify_orderability_today, evaluate_preopen_direct_entry_gate
     from taishin_portfolio_service import (
         EXPOSURE_CORR_WARN,
         EXPOSURE_HIGH_CORR,
@@ -1189,7 +1232,10 @@ def _build_exposure_and_opportunities(
         _is_ai_selected_rebound_row,
         compute_return_correlation,
         evaluate_candidate_exposure,
+        resolve_dynamic_tranches_from_record,
     )
+
+    preopen_gate = evaluate_preopen_direct_entry_gate(macro_context)
 
     # 1. 次產業集中度
     sector_map: dict[str, dict[str, Any]] = {}
@@ -1335,42 +1381,44 @@ def _build_exposure_and_opportunities(
         else:
             exp_badge = "🟢 可直接新開倉"
 
-        from ai_committee_schemas import PLAYBOOK_LABELS, classify_orderability_today
-
-        pb_code = str(row.get("Execution_Playbook") or row.get("Execution_Tactic") or "THREE_TIER_LADDER").strip()
+        dyn = resolve_dynamic_tranches_from_record(row)
+        pb_code = dyn["execution_playbook"]
+        pb_label = dyn["execution_playbook_label"]
         chase_px = _safe_float_opt(row.get("Chase_Limit_Price")) or close_px
-        raw_tranches = row.get("Entry_Tranches") if isinstance(row.get("Entry_Tranches"), list) else []
+        tp2_px = _safe_float_opt(row.get("TP2_Target_Price")) or _extract_plan_price(row.get("target_price_2"))
+        rr_val = _safe_float_opt(row.get("RR_TP1") or row.get("Deterministic_RR"))
+
         order_tranches: list[dict[str, Any]] = []
-        if raw_tranches:
-            for idx_tr, tr in enumerate(raw_tranches[:3], start=1):
-                if not isinstance(tr, Mapping):
-                    continue
-                px_tr = _safe_float_opt(tr.get("limit_price_twd") or tr.get("price"))
-                wt_tr = _safe_float_opt(tr.get("weight_pct"))
-                if px_tr and px_tr > 0 and wt_tr and wt_tr > 0:
-                    aligned_px = round_tw_tick(px_tr, stock_id=sid)
-                    order_tranches.append(
-                        {
-                            "tranche_no": _safe_int(tr.get("tranche_no"), idx_tr),
-                            "order_type": str(tr.get("order_type") or "LIMIT_PULLBACK"),
-                            "limit_price_twd": aligned_px,
-                            "weight_pct": round(wt_tr, 1),
-                            "orderability_today": classify_orderability_today(aligned_px, close_px, stock_id=sid),
-                        }
-                    )
-        else:
-            for idx_tr, (px_raw, wt_def) in enumerate(((t1, 30.0), (t2, 40.0), (t3, 30.0)), start=1):
-                if px_raw and px_raw > 0:
-                    aligned_px = round_tw_tick(px_raw, stock_id=sid)
-                    order_tranches.append(
-                        {
-                            "tranche_no": idx_tr,
-                            "order_type": "OPEN_OR_LIMIT" if (idx_tr == 1 and pb_code == "DIRECT_MARKET_ENTRY") else "LIMIT_PULLBACK",
-                            "limit_price_twd": aligned_px,
-                            "weight_pct": wt_def,
-                            "orderability_today": classify_orderability_today(aligned_px, close_px, stock_id=sid),
-                        }
-                    )
+        for idx_tr, tr in enumerate(dyn["tranches"], start=1):
+            px_tr = _safe_float_opt(tr.get("limit_price_twd")) or _extract_plan_price(tr.get("plan_text"))
+            wt_tr = _safe_float_opt(tr.get("weight_pct")) or 0.0
+            if px_tr and px_tr > 0:
+                aligned_px = round_tw_tick(px_tr, stock_id=sid)
+                ord_info = (
+                    dict(tr["orderability_today"])
+                    if isinstance(tr.get("orderability_today"), Mapping)
+                    else classify_orderability_today(aligned_px, close_px, stock_id=sid)
+                )
+                order_tranches.append(
+                    {
+                        "tranche_no": _safe_int(tr.get("tranche_no"), idx_tr),
+                        "order_type": str(tr.get("order_type") or "LIMIT_PULLBACK"),
+                        "limit_price_twd": aligned_px,
+                        "weight_pct": round(wt_tr, 1) if wt_tr > 0 else round(100.0 / max(1, len(dyn["tranches"])), 1),
+                        "trigger_rationale": str(tr.get("trigger_rationale") or tr.get("plan_text") or "").strip(),
+                        "orderability_today": ord_info,
+                    }
+                )
+
+        gate_downgraded = bool(preopen_gate.get("triggered") and pb_code == "DIRECT_MARKET_ENTRY")
+        gate_note = (
+            "⬇️ 07:30 隔夜美股閘門觸發（" + "；".join(preopen_gate.get("reasons") or []) + "）：禁開盤直買，改掛支撐限價或觀望"
+            if gate_downgraded
+            else ""
+        )
+        t1_out = order_tranches[0]["limit_price_twd"] if len(order_tranches) >= 1 else (round_tw_tick(t1, stock_id=sid) if t1 else None)
+        t2_out = order_tranches[1]["limit_price_twd"] if len(order_tranches) >= 2 else (round_tw_tick(t2, stock_id=sid) if t2 else None)
+        t3_out = order_tranches[2]["limit_price_twd"] if len(order_tranches) >= 3 else (round_tw_tick(t3, stock_id=sid) if t3 else None)
 
         opportunity_pool.append(
             {
@@ -1383,14 +1431,21 @@ def _build_exposure_and_opportunities(
                 "close_price": close_px,
                 "allocation_weight_pct": alloc_w,
                 "execution_playbook": pb_code,
-                "execution_playbook_label": PLAYBOOK_LABELS.get(pb_code, pb_code),
+                "execution_playbook_label": pb_label,
+                "playbook_rationale": str(row.get("Playbook_Rationale") or "").strip(),
+                "preopen_gate_downgraded": gate_downgraded,
+                "preopen_gate_note": gate_note,
+                "red_team_severity": str(row.get("Red_Team_Severity") or "").strip(),
+                "committee_debate_summary": str(row.get("Committee_Debate_Summary") or "").strip(),
                 "chase_limit_price": round_tw_tick(chase_px, stock_id=sid) if chase_px else None,
                 "order_tranches": order_tranches,
-                "tier1_price": round_tw_tick(t1, stock_id=sid) if t1 else None,
-                "tier2_price": round_tw_tick(t2, stock_id=sid) if t2 else None,
-                "tier3_price": round_tw_tick(t3, stock_id=sid) if t3 else None,
+                "tier1_price": t1_out,
+                "tier2_price": t2_out,
+                "tier3_price": t3_out,
                 "tp1_price": round_tw_tick(tp1, stock_id=sid) if tp1 else None,
+                "tp2_price": round_tw_tick(tp2_px, stock_id=sid) if tp2_px else None,
                 "stop_loss_price": round_tw_tick(sl, stock_id=sid) if sl else None,
+                "rr_tp1": rr_val,
                 "audit_grade": str(row.get("Audit_Grade") or ""),
                 "already_held": sid in holding_name_by_id,
                 "war_room_url": f"../charts/{sid}_fund.html",
@@ -1751,13 +1806,17 @@ def build_my_stock_bundles(
                 "invalidation_rule": str(mem.get("invalidation_rule") or ""),
                 "thesis_status": "BROKEN" if action_tag in ("🚨 觸及停損", "⚠️ 邏輯失效減碼") else "INTACT",
                 "tier_blueprint": tier_blueprint,
+                "execution_playbook": (tier_blueprint or {}).get("execution_playbook", ""),
+                "execution_playbook_label": (tier_blueprint or {}).get("execution_playbook_label", ""),
                 "recent_battle_log": timeline,
                 "audit": {
                     "grade": str(mem.get("Audit_Grade") or ""),
-                    "tactic": str(mem.get("Execution_Tactic") or ""),
+                    "tactic": str(mem.get("Execution_Playbook") or mem.get("Execution_Tactic") or ""),
+                    "playbook_label": (tier_blueprint or {}).get("execution_playbook_label", ""),
                     "deterministic_rr": _safe_float_opt(mem.get("Deterministic_RR")),
                     "bear_case_warning": str(mem.get("Bear_Case_Warning") or ""),
                     "invalidation_triggers": str(mem.get("Invalidation_Triggers") or ""),
+                    "committee_debate_summary": str(mem.get("Committee_Debate_Summary") or ""),
                 },
             }
 
@@ -1941,6 +2000,7 @@ def build_my_stock_bundles(
         prices_df=prices_df,
         taxonomy_map=taxonomy_map,
         public_portal_base=portal_base,
+        macro_context=resolved_macro,
     )
     dca_section = _build_dca_0050_section(dca_rows, statement_rows, trade_date=trade_date)
     macro_section = _build_macro_section(resolved_macro, market_regime)

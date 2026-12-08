@@ -235,5 +235,218 @@ class TestSignalAuditV70PlaybooksAndCounterfactuals(unittest.TestCase):
             self.assertIn("n=1", memo)
 
 
+class TestPhase0MorningAndMemoryAlignment(unittest.TestCase):
+    def test_preopen_gate_supports_real_macro_quotes_and_vix_price_level(self) -> None:
+        # Real fetch_global_macro_context() output puts quotes under `quotes`, and VIX level in `price` (not `change_pct`)
+        macro_ok = {
+            "quotes": {
+                "SOX": {"price": 5100.0, "change_pct": -1.2},
+                "TSM": {"price": 195.0, "change_pct": -0.8},
+                "VIX": {"price": 18.5, "change_pct": 28.0},  # high % change, low level -> should NOT trigger >= 25
+            }
+        }
+        res_ok = acs.evaluate_preopen_direct_entry_gate(macro_ok)
+        self.assertFalse(res_ok["triggered"])
+
+        macro_hit = {
+            "quotes": {
+                "SOX": {"price": 4800.0, "change_pct": -3.4},
+                "TSM": {"price": 182.0, "change_pct": -4.1},
+                "VIX": {"price": 27.3, "change_pct": 6.5},
+            }
+        }
+        res_hit = acs.evaluate_preopen_direct_entry_gate(macro_hit)
+        self.assertTrue(res_hit["triggered"])
+        self.assertEqual(res_hit["action"], "DOWNGRADE_TO_PULLBACK")
+        self.assertEqual(len(res_hit["reasons"]), 3)
+
+    def test_load_picks_enriches_v70_tranches_and_rebound_json_and_memory_inherits_dynamic_tiers(self) -> None:
+        from unittest.mock import patch
+        import taishin_portfolio_service as tps
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            daily = root / "daily"
+            daily.mkdir(parents=True)
+            # Trend pick JSON (1-tranche SINGLE_SNIPER_PULLBACK)
+            trend_payload = {
+                "date": "2026-12-07",
+                "decision": {
+                    "top_picks": [
+                        {
+                            "rank": 1,
+                            "stock_id": "2330",
+                            "stock_name": "台積電",
+                            "tactical_type": "🎯 單點狙擊",
+                            "target_price_1": "1150",
+                            "target_price_2": "1240",
+                            "stop_loss_price": "960",
+                            "bull_thesis": "CoWoS 擴產",
+                            "audit": {
+                                "Audit_Grade": "S_TIER_CORE",
+                                "Execution_Tactic": "SINGLE_SNIPER_PULLBACK",
+                                "Execution_Playbook": "SINGLE_SNIPER_PULLBACK",
+                                "Allocation_Weight_Pct": 25.0,
+                                "Entry_Tranches": [
+                                    {
+                                        "tranche_no": 1,
+                                        "order_type": "LIMIT_PULLBACK",
+                                        "limit_price_twd": 1005.0,
+                                        "weight_pct": 100,
+                                        "trigger_rationale": "回測 17MA 單點狙擊",
+                                    }
+                                ],
+                                "Tier1_Entry_Plan": "【第1批 100% 拉回限價】1005.00元",
+                                "Hard_Stop_Loss": 960.0,
+                                "TP1_Target_Or_POC": 1150.0,
+                                "Red_Team_Severity": "LOW",
+                                "Committee_Debate_Summary": "CIO(ACCEPT_AND_ADJUST): 維持單點狙擊",
+                            },
+                        }
+                    ]
+                },
+            }
+            (daily / "2026-12-07_ai_recommendations.json").write_text(
+                json.dumps(trend_payload, ensure_ascii=False), encoding="utf-8"
+            )
+            # Rebound pick JSON (2-tranche TWO_TIER_CORE)
+            rebound_payload = {
+                "date": "2026-12-07",
+                "decision": {
+                    "top_picks": [
+                        {
+                            "rank": 1,
+                            "stock_id": "2006",
+                            "stock_name": "東和鋼鐵",
+                            "tactical_type": "⚖️ 二階核心",
+                            "target_price_1": "88",
+                            "target_price_2": "94",
+                            "stop_loss_price": "76",
+                            "bull_thesis": "高殖利率防禦",
+                            "audit": {
+                                "Audit_Grade": "S_TIER_CORE",
+                                "Execution_Tactic": "TWO_TIER_CORE",
+                                "Execution_Playbook": "TWO_TIER_CORE",
+                                "Allocation_Weight_Pct": 20.0,
+                                "Entry_Tranches": [
+                                    {"tranche_no": 1, "order_type": "LIMIT_PULLBACK", "limit_price_twd": 82.0, "weight_pct": 50, "trigger_rationale": "117MA"},
+                                    {"tranche_no": 2, "order_type": "LIMIT_PULLBACK", "limit_price_twd": 79.0, "weight_pct": 50, "trigger_rationale": "前波左腳"},
+                                ],
+                                "Hard_Stop_Loss": 76.0,
+                                "TP1_Target_Or_POC": 88.0,
+                                "Red_Team_Severity": "MEDIUM",
+                                "Committee_Debate_Summary": "CIO(ACCEPT_AND_ADJUST): 兩批低接控風險",
+                            },
+                        }
+                    ]
+                },
+            }
+            (daily / "2026-12-07_rebound_ai_recommendations.json").write_text(
+                json.dumps(rebound_payload, ensure_ascii=False), encoding="utf-8"
+            )
+
+            with patch.dict("os.environ", {"GSHEET_SPREADSHEET_ID": ""}):
+                bundle = tps.load_public_picks_for_attribution(reports_dir=root)
+
+            m_trend = tps.match_entry_to_picks(
+                "2330",
+                "2026-12-08",
+                ai_daily_picks=bundle["ai_daily_picks"],
+                rebound_watchlist=bundle["rebound_watchlist"],
+                avg_cost_price=1005.0,
+            )
+            self.assertIsNotNone(m_trend)
+            self.assertEqual(m_trend["Execution_Playbook"], "SINGLE_SNIPER_PULLBACK")
+            self.assertIn("1005.0", m_trend["Entry_Tranches_Json"])
+            self.assertIn("[紅軍:LOW]", m_trend["Committee_Debate_Summary"])
+            dyn_t = tps.resolve_dynamic_tranches_from_record(m_trend)
+            self.assertEqual(dyn_t["total_tiers"], 1)
+            self.assertEqual(dyn_t["tranches"][0]["weight_pct"], 100)
+
+            m_reb = tps.match_entry_to_picks(
+                "2006",
+                "2026-12-08",
+                ai_daily_picks=bundle["ai_daily_picks"],
+                rebound_watchlist=bundle["rebound_watchlist"],
+                avg_cost_price=82.0,
+            )
+            self.assertIsNotNone(m_reb)
+            self.assertEqual(m_reb["Execution_Playbook"], "TWO_TIER_CORE")
+            dyn_r = tps.resolve_dynamic_tranches_from_record(m_reb)
+            self.assertEqual(dyn_r["total_tiers"], 2)
+
+    def test_empty_position_morning_brief_still_triggers_preopen_gate_and_fresh_picks_block(self) -> None:
+        from unittest.mock import MagicMock, patch
+        import taishin_portfolio_service as tps
+
+        fake_client = MagicMock()
+        fake_client.login_count = 1
+        fake_client.get_account_no_str.return_value = "ACC"
+        fake_client.fetch_account_statement.return_value = []
+        fake_client.fetch_filled_history.return_value = []
+        fake_client.fetch_filled_history_detail.return_value = []
+        fake_client.fetch_realized_profit_and_losses.return_value = []
+        fake_client.fetch_history_settlement.return_value = []
+        fake_client.fetch_today_settlement.return_value = []
+        fake_client.fetch_inventories.return_value = []
+
+        picks_bundle = {
+            "ai_daily_picks": [
+                {
+                    "scan_date": "2026-12-07",
+                    "category": "TOP_PICK",
+                    "stock_id": "2330",
+                    "stock_name": "台積電",
+                    "close_price": 1000.0,
+                    "Execution_Playbook": "DIRECT_MARKET_ENTRY",
+                    "Execution_Tactic": "DIRECT_MARKET_ENTRY",
+                    "Chase_Limit_Price": 1015.0,
+                    "TP1_Target_Or_POC": 1120.0,
+                    "Hard_Stop_Loss": 940.0,
+                    "Entry_Tranches": [
+                        {"tranche_no": 1, "order_type": "OPEN_OR_LIMIT", "limit_price_twd": 1015.0, "weight_pct": 100}
+                    ],
+                }
+            ],
+            "rebound_watchlist": [],
+            "watchlist_master": {},
+        }
+        shock_macro = {
+            "risk_tone": "🔴 國際逆風警戒",
+            "compact_line": "費半 -3.80% ｜ 台積ADR -4.20% ｜ VIX 26.5",
+            "quotes": {
+                "SOX": {"price": 4700.0, "change_pct": -3.8},
+                "TSM": {"price": 180.0, "change_pct": -4.2},
+                "VIX": {"price": 26.5, "change_pct": 14.0},
+            },
+            "headlines": [],
+        }
+
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(tps, "load_local_technical_context", return_value=({}, {"light": "🟡黃燈", "summary": "🟡黃燈"})),
+            patch.object(tps, "flush_bq_archives"),
+        ):
+            res = tps.run_morning_brief(
+                client=fake_client,
+                sheet_mgr=None,
+                as_of=date(2026, 12, 8),
+                run_ai=True,
+                post_discord=False,
+                dry_run=True,
+                reports_dir=Path(tmp),
+                macro_context_override=shock_macro,
+                picks_bundle_override=picks_bundle,
+            )
+
+        self.assertFalse(res["ai_called"])
+        self.assertTrue(res["preopen_gate"]["triggered"])
+        joined = "\n".join(res["messages"])
+        self.assertIn("07:30 隔夜美股開盤前閘門觸發", joined)
+        self.assertIn("昨夜 4-Agent 嚴選新星 — 今早開盤前校準", joined)
+        self.assertIn("隔夜美股閘門降級", joined)
+        self.assertIn("2330", joined)
+
+
 if __name__ == "__main__":
     unittest.main()

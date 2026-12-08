@@ -1,7 +1,7 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.0.0 (Single Source of Truth — 4-Agent 投委會與動態 5 劇本架構)
+* **版本**：v7.0.2 (Single Source of Truth — 4-Agent 投委會與動態 5 劇本架構｜Phase 0 晨報與 MY_STOCK 對齊)
 * **最後更新日期**：2026-12-08
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
@@ -22,9 +22,10 @@
    * 3.1 盤後量化掃描與兩階段 Pre-filter 漏斗流程
    * 3.2 Vertex AI Batch 離線批次與雙層基本面診斷流程
    * 3.3 建倉記憶錨定與「風格 B」棘輪移動停利流程
+   * 3.4 4-Agent 投委會協作與 5 種動態作戰劇本 (SASD v7.0)
 4. [第四章：AI 賦能盤點與 Prompt 資訊供給規格 (AI Context Inventory)](#第四章ai-賦能盤點與-prompt-資訊供給規格-ai-context-inventory)
-   * 4.1 任務一：Stage 1 外部法說指引與輿情事實查核
-   * 4.2 任務二：Stage 2 個股深度基本面與技術面綜合診斷
+   * 4.1 任務一：Stage 0 細分產業分類與同業定錨
+   * 4.2 任務二：4-Agent 夜間投委會：單股深潛 ➔ 跨股選拔 ➔ 獨立紅軍 ➔ CIO 動態劇本
    * 4.3 任務三：07:30 開盤作戰晨報 AI 劇本生成 (Vertex Batch)
    * 4.4 任務四：22:45 建倉記憶歸因與盤後持股健診
    * 4.5 ★ AI 資訊供給充足度評估與未來擴充建議表
@@ -92,59 +93,73 @@
 ```mermaid
 graph TB
     subgraph External_Data["外部資料源與雲端服務"]
-        FM["FinMind API<br/>(台股日K/籌碼/財報)"]
-        YF["Yahoo Finance<br/>(隔夜美股/ADR/VIX/匯率)"]
+        FM["TWSE/TPEx OpenAPI ＋ FinMind API<br/>(全市場日K/籌碼/財報/TDCC)"]
+        YF["Yahoo Finance ＋ 鉅亨網/MOPS<br/>(隔夜美股/ADR/VIX/匯率/FactSet新聞)"]
         TS["台新證券 Nova API<br/>(即時庫存/委託/交割帳務)"]
-        OM["Open-Meteo API<br/>(台北氣象與紫外線)"]
     end
 
     subgraph Core_Engine["Discord_Service 核心引擎 (GCP Compute Engine)"]
         BOT["bot_server.py / services/bot.py<br/>(Discord 互動指令與常駐排程)"]
         SCAN["finmind_stock_scanner.py<br/>(大盤紅綠燈 + 17/45/117/189MA 掃描)"]
-        PICK["quant/alignment_ai_picker.py<br/>(Pass 1 紅藍軍審計 + 大盤配額調控 + 總決策)"]
-        AUDIT["quant/signal_audit_service.py<br/>(無未來函數 T+1~T+10 悲觀路徑事後審計閉環)"]
+        LAKE["quant/market_lake.py + early_radar.py<br/>(SQLite 資料湖 + 潛伏雷達)"]
+        PICK["quant/alignment_ai_picker.py + ai_committee_schemas.py<br/>(4-Agent 投委會：審計➔研究➔紅軍A2➔CIO 5劇本)"]
+        AUDIT["quant/signal_audit_service.py<br/>(彈性 1~3 階結算 + 0-Token 反事實 + 30日校準)"]
         FA["quant/fundamental_analyzer.py<br/>(脈絡組裝 + 雙層財報真實性檢驗)"]
-        TAX["quant/taxonomy_service.py<br/>(次產業分類與專屬財報規則)"]
-        PORT["taishin_portfolio_service.py<br/>(開盤晨報/0050定投/建倉記憶歸因)"]
+        NEWS["services/news_intel_service.py<br/>(鉅亨網/MOPS 事實卡 + 差異化TTL快取)"]
+        TAX["quant/taxonomy_service.py<br/>(次產業分類與四級流動性護欄)"]
+        PORT["taishin_portfolio_service.py<br/>(07:30 開盤晨報/0050定投/22:45 記憶歸因)"]
         MACRO["taishin/macro_context.py<br/>(國際總經 RISK_ON/OFF 判讀)"]
+        PUB["services/portal_publisher.py + my_stock_publisher.py<br/>(公開戰情總部 + MY_STOCK 模式 B 端到端加密)"]
         CHART["quant/chart_generator.py<br/>(Plotly K線與財報儀表板生成)"]
     end
 
     subgraph AI_Layer["Google AI 與雲端批次層"]
-        GEMINI["Gemini Online API<br/>(Stage 0 產業分類 / 單股即時診斷)"]
-        GCS["BigQuery vertex_batch_staging<br/>(input_/predictions_ 5 天到期)"]
-        VERTEX["Vertex AI Batch API<br/>(離線批次大規模推論)"]
+        GEMINI["Gemini / Vertex Online API<br/>(Stage 0 產業分類 / /stock_ai / 新聞事實整理)"]
+        BQ["BigQuery staging ＋ ai_prompt_logs<br/>(vertex_batch_staging 5天到期 ＋ 14欄含thought_tokens)"]
+        VERTEX["Vertex AI Batch API<br/>(離線批次大規模推論，享 50% 折扣)"]
     end
 
     subgraph Storage_Output["持久化快取與終端輸出"]
         GS_FUND["Google Sheets (12分頁)<br/>基本面與AI診斷智慧快取"]
         GS_PORT["Google Sheets (5分頁)<br/>台新部位與建倉記憶庫"]
-        GHP["GitHub Pages<br/>(互動式 HTML 戰情室)"]
-        DC["Discord 專屬頻道群<br/>(選股/晨報/風控/氣象推播)"]
+        GHP["GitHub Pages<br/>(公開戰情總部 + /private/ 加密中心)"]
+        DC["Discord 專屬頻道群<br/>(選股/晨報/風控推播)"]
     end
 
     FM --> SCAN
+    FM --> LAKE
     FM --> FA
     YF --> MACRO
+    YF --> NEWS
     TS --> PORT
-    OM --> BOT
 
     SCAN --> PICK
+    LAKE --> SCAN
     TAX --> FA
+    NEWS --> FA
+    NEWS --> PICK
+    NEWS --> PORT
     PICK --> FA
+    PICK --> AUDIT
+    PICK --> PUB
+    PORT --> PUB
     MACRO --> PORT
 
     FA <--> GS_FUND
     PORT <--> GS_PORT
 
     FA --> GEMINI
+    NEWS --> GEMINI
     PORT --> GEMINI
-    FA --> GCS
-    GCS <--> VERTEX
-    VERTEX --> FA
+    PICK --> BQ
+    FA --> BQ
+    PORT --> BQ
+    BQ <--> VERTEX
+    VERTEX --> PICK
+    VERTEX --> PORT
 
-    CHART --> GHP
-    PICK --> CHART
+    CHART --> PUB
+    PUB --> GHP
     PICK --> DC
     PORT --> DC
     BOT --> DC
@@ -170,7 +185,7 @@ graph TB
 10. `MA_Signal_Tracker`：19:00 均線與量能強勢股追蹤表（記錄每日符合五線排列之個股、新進/連榜天數、17MA 走勢、量能狀態與五條均線數值）。
 11. `AI_Daily_Picks`：21:30 AI 嚴選進場歷史追蹤表（記錄每日 `TOP_PICK` / `WATCHLIST` / `AVOID`、推薦當下收盤與均線、財報分、總決策分、法說展望評級、進退場點位與 9 個確定性紅藍軍審計欄位）。
 12. `Rebound_Watchlist`：22:00 型態 A 長均線回踩反彈清單（記錄 60 日高點跌幅、回踩支撐均線、17MA 反彈目標潛在空間與 AI 診斷結果）。
-* **事後審計輔助分頁 (`Signal_Audit_Log`)**：由 `quant/signal_audit_service.py` 獨立維護本地 SQLite `data/signal_audit.db`，並於 19:00 / 21:30 / `audit-signals` 執行時將無未來函數事後追蹤紀錄（T+1 實質進場價、T+5/T+10 淨報酬、MFE/MAE、洗盤標記與 `REJECT_TRAP` 錯殺標記）同步至同一試算表之 `Signal_Audit_Log` 分頁。
+* **事後審計輔助分頁 (`Signal_Audit_Log`)**：由 `quant/signal_audit_service.py` 獨立維護本地 SQLite `data/signal_audit.db`，並於 19:00 / 21:30 / 22:00 / `audit-signals` 執行時將無未來函數事後追蹤紀錄同步至同一試算表之 `Signal_Audit_Log` 分頁（v7.0 新增 `CATEGORY_CIO_VETO` 紀錄、`execution_playbook`、`entry_tranches_json`、`red_team_severity`、`timing_regime`、彈性 1~3 階進場結算、0-Token 反事實對照 `cf_direct_return_10d_pct` / `cf_3tier_return_10d_pct` 與近 30 日勝率校準備忘錄）。
 
 #### B. 台新個人投資作戰中心 (`Taishin_Portfolio`，共 5 分頁)
 定義於 `taishin/taishin_config.py` 之 `TAISHIN_SHEET_SCHEMAS`：
@@ -178,7 +193,12 @@ graph TB
 2. `02_Portfolio_Holdings`：即時庫存明細，包含成本均價、市價、損益率，以及技術面五均線 **`ma3`、`ma17`、`ma45`、`ma117`、`ma189`** 與開盤 AI 建議。
 3. `03_Settlement_And_PnL`：歷史交割與已實現損益紀錄。
 4. `04_DCA_0050_Tracker`：0050 每週不定期定額智慧尋底追蹤表。
-5. `05_Position_Thesis_Memory`：**AI 建倉記憶核心表（v6.2.3 擴充）**，鎖定 `initial_tp1`、`initial_tp2`、`initial_sl`、`trailing_stop`、`entry_thesis`、`invalidation_rule`、9 個確定性紅藍軍審計欄位，以及 **6 個連續劇記憶欄位**（`Allocation_Weight_Pct`、`Tier1_Entry_Plan`、`Tier2_Entry_Plan`、`Tier3_Entry_Plan`、`wave_buy_log` 波段分批買進帳本、`recent_battle_log` 盤前晨報＋盤後事實雙軌滾動戰略日記）。
+5. `05_Position_Thesis_Memory`：**AI 建倉記憶核心表（v7.0.2 擴充）**，鎖定 `initial_tp1`、`initial_tp2`、`initial_sl`、`trailing_stop`、`entry_thesis`、`invalidation_rule`、9 個確定性審計與風控欄位、**6 個連續劇記憶欄位**（`Allocation_Weight_Pct`、`Tier1~3_Entry_Plan`、`wave_buy_log`、`recent_battle_log`），以及 **3 個 v7.0 動態劇本交棒欄位**（`Execution_Playbook`、`Entry_Tranches_Json`、`Committee_Debate_Summary`）。
+
+#### C. 本地資料湖與 BigQuery 稽核表 (`Market Lake & BigQuery`)
+* `data/market_lake.sqlite3`：全市場公用 SQLite WAL 資料湖（13 張公用表，含全市場日線、三大法人、資券、TDCC、月營收與除權息／減資前複權），支援 19:00 0-FinMind 額度秒級掃描與 `backtest-lab` 歷史回測。
+* `data/private_trades_local.sqlite3`：私人對帳單與庫存實體隔離鏡像（`lake-sync-sheets --include-private`，不寫入公用資料湖且已將 `data/` 列入 `.gitignore`）。
+* BigQuery `discord_service.ai_prompt_logs`：全系統 14 欄位（含 `thought_tokens`、`total_tokens`，啟用 `SchemaUpdateOption.ALLOW_FIELD_ADDITION` 自動擴欄）AI 呼叫永久稽核表；Batch 交換暫存置於 `vertex_batch_staging.input_*` / `predictions_*`（5 天自動到期）。
 
 ---
 
@@ -191,51 +211,50 @@ graph TB
 | **07:30** | `taishin-morning-brief.timer` | 盤前隔夜美股與波段持股開盤作戰指令 (`taishin_portfolio_service.py morning-brief`，Vertex AI Batch) | `☀️ 【台新證券 盤前開盤作戰晨報】` |
 | **13:15** | `taishin-dca-0050.timer` | 0050 每週智慧尋底定投評估 (`taishin_portfolio_service.py eval-dca-0050`) | `📈 【0050 每週智慧尋底定投評估】` |
 | **19:00** | `finmind-scan.timer` | 全市場日K、均線、大盤紅綠燈與融資水位掃描 (`finmind_stock_scanner.py`) | `📊 【台股盤後量化掃描快報】` |
-| **21:30** | `finmind-ai-pick.timer` | 均線多頭順勢選股與 Stage 2 跨股總決策 (`alignment_ai_picker.py` trend mode) | `🎯 【AI 嚴選進場決策報告】` |
-| **22:00** | `finmind-rebound-ai.timer` | 型態 A 急跌回踩長均線反彈選股 (`alignment_ai_picker.py` rebound mode) | `🎯 【型態 A 反彈 AI 嚴選決策報告】` |
-| **22:45** | `taishin-memory-sync.timer` | 盤後對帳單同步與建倉記憶歸因 (`taishin_portfolio_service.py sync-memory`) | `🌙 【台新 盤後持股記憶歸因快訊】` |
+| **21:30** | `finmind-ai-pick.timer` | 均線多頭順勢選股：v7.0 4-Agent 投委會（順勢 `trend` 模式）(`alignment_ai_picker.py`) | `🎯 【AI 嚴選進場決策報告】` |
+| **22:00** | `finmind-rebound-ai.timer` | 型態 A 急跌回踩長均線反彈選股：v7.0 4-Agent 投委會（反彈 `rebound` 模式）(`alignment_ai_picker.py`) | `🎯 【型態 A 反彈 AI 嚴選決策報告】` |
+| **週六 10:00（選用）** | `market-lake-weekly.timer` | 本地全市場資料湖 TDCC/月營收/Sheets 唯讀鏡像維護 (`finmind_stock_scanner.py lake-sync-daily`) | 無（背景資料湖維護） |
+| **22:45** | `taishin-memory-sync.timer` | 0-Token 盤後對帳單同步與建倉記憶歸因／盤後事實寫入 (`taishin_portfolio_service.py sync-memory`) | `🌙 【台新 盤後持股記憶歸因快訊】` |
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Timer as systemd / Bot Scheduler
     participant Core as 量化與帳務核心模組
-    participant Data as FinMind / Yahoo / 台新 API
-    participant Cache as Google Sheets (12+5分頁)
+    participant Data as TWSE/FinMind / Yahoo / 台新 API
+    participant Cache as Google Sheets (12+5分頁) & SQLite
     participant AI as Gemini / Vertex AI Batch
-    participant DC as Discord 戰情室頻道
+    participant DC as GitHub Pages & Discord 頻道
 
     Note over Timer,DC: 【盤前階段】07:30 (Vertex Batch)
     Timer->>Core: 07:30 觸發開盤作戰晨報 (taishin-morning-brief)
-    Core->>Data: 抓取隔夜美股 (^SOX, TSM, NVDA, VIX) 與台新庫存/交割款
-    Core->>Cache: 讀取 02_Holdings (含189MA) 與 05_Thesis_Memory
+    Core->>Data: 抓取隔夜美股 (^SOX, TSM, NVDA, VIX 等 10 指標)、新聞情報與台新庫存/交割款
+    Core->>Cache: 讀取 02_Holdings (含189MA)、05_Thesis_Memory 與昨夜選股單（含 07:30 隔夜休克閘門）
     Core->>AI: Stage 1 寫入 BigQuery 提交 Vertex AI Batch (AI_MODEL_HIGH)；Stage 2 免費 Google AI 優先（Vertex Batch 備援）
     AI-->>Core: 回傳今日開盤作戰戰略書與風格 B 停利/停損指令（Batch 逾時自動降級 Online）
-    Core->>DC: 發布 MY_STOCK 加密頁並推播【開盤作戰晨報】與 T+2 交割提醒
+    Core->>DC: 發布 MY_STOCK 模式 B 加密頁並推播【開盤作戰晨報】與 T+2 交割提醒
 
     Note over Timer,DC: 【盤中階段】13:15
     Timer->>Core: 13:15 觸發 0050 智慧定投評估 (taishin-dca-0050)
     Core->>Data: 取得 0050 即時報價、均線乖離與大盤紅綠燈
-    Core->>DC: 推播定投加碼倍數建議或執行狀態
+    Core->>DC: 推播定投加碼倍數建議或執行狀態（啟用 MY_STOCK 時同步更新）
 
-    Note over Timer,DC: 【盤後量化與 AI 選股階段】19:00 - 22:00
+    Note over Timer,DC: 【盤後量化與 4-Agent 投委會階段】19:00 - 22:00
     Timer->>Core: 19:00 觸發全市場掃描 (finmind-scan)
-    Core->>Data: 下載全市場日K、法人籌碼，計算 MA17/45/117/189 與大盤紅綠燈
-    Core->>Core: 儲存 {date}_market_regime.json 與候選股池
-    Timer->>Core: 21:30 均線順勢選股 / 22:00 型態A反彈選股
-    Core->>Cache: Stage Guards 過濾後，讀取/回補 12 分頁基本面快取
-    Core->>AI: 打包多股 Context 為 JSONL 寫入 BigQuery input 表，呼叫 Vertex AI Batch API
-    AI-->>Core: 非同步輪詢完成，依 custom_id 解析雙層財報診斷結果
-    Core->>Cache: 回寫診斷結果至 00_Watchlist_Master 與 AI_Daily_Picks
-    Core->>DC: 產生 Plotly 互動圖表上傳 GitHub Pages，推播 AI 嚴選報告
+    Core->>Data: 優先以官方 OpenAPI 同步 data/market_lake.sqlite3，計算 MA17/45/117/189、潛伏雷達與大盤紅綠燈
+    Core->>DC: 發布戰情總部並推播 19:00 掃描快報
+    Timer->>Core: 21:30 均線順勢選股 / 22:00 型態 A 反彈選股
+    Core->>Cache: 量化預篩與 Stage 0 補齊後，讀取/回補 12 分頁基本面與 30 日審計校準備忘錄
+    Core->>AI: Agent 1 單股深潛 ➔ Agent 2 跨股選拔 ➔ Agent 3 獨立紅軍 (Batch A2) ➔ Agent 4 CIO (5 動態劇本)
+    AI-->>Core: 通過結構化 Pydantic Schema 與客觀風控護欄（-12%/-8% SL 上限、R/R 與風險權重上限）
+    Core->>Cache: 回寫 00_Watchlist_Master、AI_Daily_Picks / Rebound_Watchlist 與 Signal_Audit_Log (含反事實)
+    Core->>DC: 先發布戰情總部（含辯證紀要）與 MY_STOCK 加密機會池，再推播精簡 Discord 選股報告
 
-    Note over Timer,DC: 【盤後帳務同步與歸因階段】22:45
-    Timer->>Core: 22:45 觸發建倉記憶同步與健診 (taishin-memory-sync)
-    Core->>Data: 同步當日最新成交明細與收盤均線 (MA17~MA189)
-    Core->>Cache: 新倉自動寫入初始 TP/SL/Thesis；舊倉更新棘輪移動停利價
-    Core->>AI: 比對「當初進場理由」與「最新技術/籌碼/基本面變化」
-    AI-->>Core: 判定進場假說是否依然成立或已被破壞
-    Core->>DC: 推播【盤後部位歸因與健診報告】
+    Note over Timer,DC: 【盤後帳務同步與歸因階段】22:45 (0-Token 確定性運算)
+    Timer->>Core: 22:45 觸發建倉記憶同步與歸因 (taishin-memory-sync)
+    Core->>Data: 同步近 7 日對帳單/成交明細與當日收盤價量籌碼
+    Core->>Cache: 純 Python 合併批次帳本 (wave_buy_log)、鎖定新倉初始 TP/SL、更新盤後事實日記並保鮮持股財報快取
+    Core->>DC: 僅於新綁定、TP1 減碼或平倉結案時推播精簡歸因快訊
 ```
 
 ---
@@ -270,10 +289,10 @@ flowchart TD
 
 1. **脈絡準備階段 (`prepare_diagnosis_context`)**：
    * 確認個股次產業分類（`08_Stock_Taxonomy`），載入估值屬性（`valuation_regime`）與產業專屬的觀察指標（例如：金融業不看毛利率與自由現金流；營建業重看合約負債與完工入帳週期）。
-   * 自動抓取 Yahoo 股市個股 RSS（近 30 天重訊與報導）與 Google News 機構級財經媒體白名單檢索（近 180 天法說會展望），過濾農場文與空殼標題。
+   * 透過共用新聞情報服務（`services/news_intel_service.py`）抓取鉅亨網多區 JSON API＋Yahoo/MOPS 完整報導與事件日曆＋FactSet 目標價共識，經免費輕量 AI 清洗為含 `[日期｜來源]` 溯源之 `StockIntelCard`（並綁定新聞發布日量價反應標籤）。
    * 組裝完整的基本面（表 1~5）、股利與法人融資籌碼（表 6）、五線均線與量價（表 7），生成標準化的 Stage 1 單股診斷 Prompt（`STAGE1_DIAGNOSIS`）與唯一識別碼 `custom_id`（格式如 `diag_{date}_{stock_id}`）。
 2. **批次提交與輪詢階段 (`run_vertex_batch_requests`)**：
-   * **端點分流設計**：AI 模型推論端點（Vertex AI API / Batch）一律固定使用 `VERTEX_LOCATION="global"`（避免 `gemini-4-argon`、`gemini-3.8-flash` 等新世代模型在區域端點發生 `404 NOT_FOUND`）；BigQuery 暫存與永久表則存放在 `BQ_LOCATION="us-central1"`。
+   * **端點分流設計**：AI 模型推論端點（Vertex AI API / Batch）一律固定使用 `VERTEX_LOCATION="global"`（避免 `AI_MODEL_HIGH` 如 `gemini-4-neon`、`AI_MODEL_MID` 如 `gemini-4-hydrogen` 等新世代模型在區域端點發生 `404 NOT_FOUND`）；BigQuery 暫存與永久表則存放在 `BQ_LOCATION="us-central1"`。
    * 將所有候選股的請求寫入專屬 BigQuery 輸入表（`bq://{project}.vertex_batch_staging.input_{seq}`，5 天自動到期）。
    * 呼叫 Vertex AI Batch Prediction Job 提交任務，系統以非同步輪詢（Polling）監控任務狀態，完成後讀取 BigQuery `predictions_{seq}` 輸出表，並以免費 Batch Load 歸檔至 `discord_service.ai_prompt_logs`。
 3. **結果回填與快取階段 (`finalize_diagnosis_from_ai`)**：
@@ -295,41 +314,50 @@ flowchart TD
 * **風格 B（分批鎖利 + 單向棘輪防守）運算邏輯**：
   * **階段一（未達 $TP_1$）**：防守線為 $\max(SL_{init}, \text{關鍵防守均線})$。若收盤跌破 $SL_{init}$，觸發無條件停損警報。
   * **階段二（觸及或突破 $TP_1$）**：
-    1. 系統將 `tp1_hit_flag` 設為 `True`，於 08:15 晨報強制提示：**「執行風格 B：建議先調節 50% 部位（可掛盤中零股）鎖定獲利」**。
+    1. 系統將 `tp1_hit_flag` 設為 `True`，於 07:30 晨報強制提示：**「執行風格 B：建議先調節 50% 部位（可掛盤中零股）鎖定獲利，並將剩餘部位停損線拉升至保本價以上」**。
     2. 剩餘 50% 部位啟動 **單向棘輪移動停利（Ratchet Trailing Stop）**，新防守價計算公式為：
        $$SL_{new} = \max\left(SL_{prev}, \text{Cost}_{avg}, MA_{17}, MA_{45}\right)$$
        防守價**只升不降**（$SL_t \ge SL_{t-1}$），確保波段獲利不會回吐變成虧損，並一路追蹤至 $TP_2$ 或跌破移動停利線為止。
 
-### 3.4 SASD v6.1 三階段專職分工：跨股績優股選拔 (AI #2) ➔ 戰略回檔低接與雙層籌碼分配 (AI #3)
+### 3.4 4-Agent 投委會協作與 5 種動態作戰劇本 (SASD v7.0 / v7.0.1)
 
-為解決將「選股（公司體質好壞）」與「擇時（今天現價能不能買）」混為一談、導致優質好股因短線 17MA 下彎或大盤紅燈被誤殺，或推薦現價追高買在短線高點的結構性問題，SASD v6.1 將盤後選股重構為三階段 Vertex AI Batch 專職分工架構：
+為徹底解決過往「把選股與擇時混為一談」與「不論多強勢或急殺都僵化輸出制式三階低接（造成強勢股踏空、連跌股被當天 `-10%` 跌停板框住）」的痛點，SASD v7.0 重構為 **四棒多 Agent 投資委員會（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：
 
 ```
-[AI #1: STAGE1_DIAGNOSIS] (gemini-3.8-flash, Batch + 00_Watchlist_Master 快取)
-   └─ 單股近 8 季四大報表、12 個月營收、法說展望與籌碼深潛（移除 17MA 下彎對體質之扣分）
+[Agent 1: STAGE1_DIAGNOSIS / STAGE1_GROUNDING] (AI_MODEL_MID, Batch + 週快取)
+   └─ 單股近 8 季四大報表、12 個月營收與共用新聞事實卡深潛；交棒可選 `handoff_for_committee`（催化時程、估值帶、疑點）
    ↓
-[AI #2: QUALITY_SELECT] (gemini-4-argon, Batch 單一跨股請求: AI_PICK_QUALITY_SELECT / REBOUND_QUALITY_SELECT)
-   ├─ 純審視基本面硬實力 (45%) + 法說未來性與話題催化劑 (35%) + 法人與集保大戶底氣 (20%)
-   ├─ 防偏誤自回歸欄位順序 (v6.3.2)：頂層先輸出 `cross_stock_pk_reasoning` 橫向 PK；個股先寫 `bear_case_and_rebuttal` 正面回應新聞利多出貨/OCF 異常，最後才打獨立 `quality_score` / `quality_grade`（移除各股 `rank`，由 Python 依分數自動排序消除先行承諾偏誤）
-   ├─ 選股與擇時徹底解耦：豁免大盤紅燈、短線正乖離與 17MA 下彎；21:30 驗證業績成長真實性、22:00 進行急跌賣壓錯殺歸因
-   └─ 剔除殺價搶單/利多出貨地雷，精選出 Top 3~5 檔「就算短線被套牢未來回漲創高機率也極高」之真績優股
+[Agent 2: QUALITY_SELECT] (AI_MODEL_HIGH, Batch + 原生 Structured Output `QualitySelectionResponse`)
+   ├─ 識別碼：21:30 `AI_PICK_QUALITY_SELECT` ／ 22:00 `REBOUND_QUALITY_SELECT`
+   ├─ 先輸出 `cross_stock_pk_reasoning`，再逐檔評估護城河、未來催化與法人籌碼，並交棒 `assumptions_for_red_team`
+   └─ 選股與擇時解耦：知悉大盤摘要但不因短線乖離誤殺好公司；單股候選且 Stage 1 `score >= 70` 支援快速通道 (`AI_SINGLE_CANDIDATE_FASTPATH=true`)
    ↓
-[Python 戰略武器庫組裝] (僅針對入選之 Top 3~5 檔績優股)
-   ├─ build_strategic_tech_and_chip_package()：
-   │   1. 近 20 交易日「K線(OHLC+影線) + 成交量 + 五線歷史均線(MA3~189) + KD(9)/RSI(14)/MACD + 外資與投信逐日買賣超 + 個股融資逐日增減」對齊大表
-   │   2. 三大大量支撐定位器（60日分價量 POC/VAH/VAL 與現價下方最大量支撐區 Lower Support POC #1/#2、近60日爆量紅K/長下影承接防守低點、投信/外資 20d/60d 買超加權成本均價 VWAP）
-   │   3. 近 60/120 日波段高低點、黃金分割回檔位 (0.236~0.786)、未回補跳空缺口、五線均線斜率與未來 5 日扣抵價、基本面價值鐵底價、RS/60日Beta 與近 8~12 週集保大戶動態門檻摘要
-   ├─ build_market_daily_trend_block()：台股大盤基準近 10 交易日價量、五線均線、KD/RSI/MACD、OTC 摘要與大盤整體融資餘額/增減趨勢
-   ├─ fetch_global_macro_context()：隔夜美股七大指標（費半 ^SOX、那指 ^IXIC、標普 ^GSPC、TSM ADR、NVDA、^VIX 恐慌指數、TWD=X 匯率，標註美東收盤日防重複計價）
-   └─ evaluate_candidate_exposure()：台新現有持股同產業與 60 日報酬相關係數曝險檢核
+[Python 戰略武器庫 + 隱私去識別化組裝] (僅針對入選績優股)
+   ├─ `build_strategic_tech_and_chip_package()`：近 20 日價量/5線均線/KD/RSI/MACD/三大法人/融資對齊表 + 3 大大量支撐定位器 + RS/Beta + TDCC 大戶
+   ├─ `build_market_daily_trend_block()` ＋ `fetch_global_macro_context()`：台股雙指數/大盤融資 10 日趨勢 ＋ 美股 10 大指標
+   ├─ `anonymize_exposure_for_prompt()`：源頭去識別化，只傳匿名現金水位、產業佔比與風險燈號，嚴禁送出個人持股代號與損益
+   └─ `build_recent_audit_calibration_memo()`：近 30 日各劇本實戰勝率／報酬／錯殺校準備忘錄（含樣本數 `< 15` 警告）
    ↓
-[AI #3: STRATEGIC_LAYOUT] (gemini-4-argon, Batch 單一跨股請求: AI_PICK_STRATEGIC_LAYOUT / REBOUND_STRATEGIC_LAYOUT)
-   ├─ 21:30 順勢版 (`strategic_layout_trend`) vs 22:00 反彈版 (`strategic_layout_rebound`，17MA 為上方 TP1 反壓) 專屬戰術分流
-   ├─ 防偏誤陣列外統一排名配資 (v6.3.2)：頂層先推演 `market_comment` 再定 `recommended_total_exposure_pct`；`strategic_picks[]` 逐檔獨立診斷量價籌碼、算妥三階點位與 `rr_math_and_sizing_rationale` 後決定 `action`/`score`（不填 `rank`/`allocation_weight_pct`）；待全部個股算完後，於最尾端 `final_ranking_and_allocation[]` 一次橫向拍板最終名次與資金權重 (<= 100%，未分配留現金)，並由 Python 做最終確定性重排（可買優先於 `WAIT_OBSERVE`）
-   └─ 第二層（三階金字塔回檔低接掛單，嚴禁現價追高）：輸出 `Tier1_Entry_Plan` (第1批30%試單)、`Tier2_Entry_Plan` (第2批40%核心)、`Tier3_Entry_Plan` (第3批30%黃金坑)、預估加權均價、追價上限、波段 TP1/TP2 與硬停損
+[Agent 3: RED_TEAM (方案 A2)] (AI_MODEL_MID, Vertex Batch 50% off, 30分鐘逾時降級 Online)
+   ├─ 識別碼：21:30 `AI_PICK_RED_TEAM` ／ 22:00 `REBOUND_RED_TEAM`（由 `AI_RED_TEAM_MODE=batch|online|off` 控制）
+   ├─ 獨立上下文專職 Devil's Advocate，檢驗 `assumptions_for_red_team` 與高檔爆量出貨/假外資/支撐空洞破綻
+   └─ 裁定個股疑慮等級 (`LOW` / `MEDIUM` / `HIGH` / `CRITICAL`) 與「踏空風險 vs 接刀風險」微結構節奏診斷
+   ↓
+[Agent 4 CIO: STRATEGIC_LAYOUT] (AI_MODEL_HIGH, Batch + 原生 Structured Output `CIOExecutionResponse`)
+   ├─ 識別碼：21:30 `AI_PICK_STRATEGIC_LAYOUT` (`strategic_layout_trend`) ／ 22:00 `REBOUND_STRATEGIC_LAYOUT` (`strategic_layout_rebound`，17MA 為 TP1 反壓)
+   ├─ 匯流前三棒情報，自主擇優於 5 種非 if-else 作戰劇本，並為每批買進輸出單一精確浮點限價 `limit_price_twd`（對齊合法 Tick，可一鍵下單零股）：
+   │   • `DIRECT_MARKET_ENTRY`（現價/小幅掛買直入，紅燈環境禁用）
+   │   • `SINGLE_SNIPER_PULLBACK`（單一核心伏擊點全倉狙擊）
+   │   • `TWO_TIER_CORE`（雙批分層進場，自訂權重）
+   │   • `THREE_TIER_LADDER`（三階金字塔深跌低接）
+   │   • `VETO_DEMOTE`（實質否決踢出 `top_picks` 移入 `watchlist`/`avoid`，記為 `CIO_VETO`）
+   └─ 規劃層 vs 執行層分離 + 客觀風控防線：波段低接價不受當日 `-10%` 跌停限制（允許連跌多日深支撐）；19:00 停損上限 `-12%`、22:00 `-8%`、最低 R/R 底線與風險反推權重上限 (`3.0% / SL距離%`)
 ```
 
-* **輸出與下游銜接**：`AI_Daily_Picks` 與 `Rebound_Watchlist` 同步擴充 `Allocation_Weight_Pct`、`Tier1_Entry_Plan`、`Tier2_Entry_Plan`、`Tier3_Entry_Plan` 四欄（由 `ensure_workbook_schema()` 自動於試算表尾端新增），並同步填入 `Ideal_Buy_Or_Ref`、`Chase_Limit_Price`、`Hard_Stop_Loss`、`TP1_Target_Or_POC` 供 22:45 `sync-memory` 與隔日 08:15 開盤晨報無縫繼承。
+* **下游全面連動**：
+  1. **Sheets 與 `Signal_Audit_Log`**：`AI_Daily_Picks`／`Rebound_Watchlist` 寫入 `Allocation_Weight_Pct`、`Tier1~3_Entry_Plan` 與審計欄位；`signal_audit_service.py` 支援彈性 1~3 階加權結算與 0-Token 反事實回測（`cf_direct_return_10d_pct` / `cf_3tier_return_10d_pct`）。
+  2. **公開戰情總部 (`web/index.html`) ＋ 私人 `MY_STOCK` (`my_stock_publisher.py`)**：公開頁呈現動態劇本標籤、批次權重表與「🗣️ 投委會多 Agent 辯證紀要」（疊加 `sanitize_public_text()` 隱私防線）；私人加密 `opportunity_pool` 匯出每批 `limit_price_twd` 與 `classify_orderability_today()`（區分今日可掛單 `READY_TO_ORDER` 與深支撐暫緩 `DEFERRED_BELOW_LIMIT_DOWN`）。
+  3. **隔日 07:30 開盤檢核 (`evaluate_preopen_direct_entry_gate`)**：開盤前若隔夜費半 `<= -2.5%`、TSM ADR `<= -3.0%` 或 `VIX >= 25`，自動將 `DIRECT_MARKET_ENTRY` 降級提醒改掛低接，並對持股提醒 TP1 賣半鎖利與保本停損。
 
 ---
 
@@ -352,37 +380,41 @@ flowchart TD
 
 ---
 
-### 4.2 任務二：AI #1 單股診斷 (`STAGE1_DIAGNOSIS`) ➔ AI #2 跨股績優股選拔 (`QUALITY_SELECT`) ➔ AI #3 戰略回檔低接與雙層籌碼分配 (`STRATEGIC_LAYOUT`)
+### 4.2 任務二：4-Agent 夜間投委會：單股深潛 (`STAGE1_DIAGNOSIS`) ➔ 跨股選拔 (`QUALITY_SELECT`) ➔ 獨立紅軍 (`RED_TEAM`) ➔ CIO 動態劇本 (`STRATEGIC_LAYOUT`)
 
-* **觸發時機與 `task_type` 識別碼**：21:30 順勢選股寫入 `AI_PICK_*`（`AI_PICK_TAXONOMY` / `AI_PICK_STAGE1_DIAGNOSIS` / `AI_PICK_QUALITY_SELECT` / `AI_PICK_STRATEGIC_LAYOUT`），22:00 反彈選股寫入 `REBOUND_*`（`REBOUND_TAXONOMY` / `REBOUND_STAGE1_DIAGNOSIS` / `REBOUND_QUALITY_SELECT` / `REBOUND_STRATEGIC_LAYOUT`），Discord `/stock_ai` 即時指令寫入 `STOCK_AI_CMD_DIAGNOSIS` / `STOCK_AI_CMD_QUERY` / `STOCK_AI_CMD_COMPARE` / `STOCK_AI_CMD_TAXONOMY`。
+* **觸發時機與 `task_type` 識別碼**：
+  * **21:30 順勢選股**：`AI_PICK_TAXONOMY` / `AI_PICK_STAGE1_DIAGNOSIS` / `AI_PICK_STAGE1_GROUNDING` / `AI_PICK_QUALITY_SELECT` / `AI_PICK_RED_TEAM` / `AI_PICK_STRATEGIC_LAYOUT`
+  * **22:00 反彈選股**：`REBOUND_TAXONOMY` / `REBOUND_STAGE1_DIAGNOSIS` / `REBOUND_STAGE1_GROUNDING` / `REBOUND_QUALITY_SELECT` / `REBOUND_RED_TEAM` / `REBOUND_STRATEGIC_LAYOUT`
+  * **Discord `/stock_ai`**：`STOCK_AI_CMD_DIAGNOSIS` / `STOCK_AI_CMD_QUERY` / `STOCK_AI_CMD_COMPARE` / `STOCK_AI_CMD_TAXONOMY`
 * **餵給 AI 的完整資料清單 (Context Payload)**：
 
 | 資訊維度 | 餵入 AI Prompt 的具體數據欄位與計算邏輯 | 資料時間跨度 |
 | :--- | :--- | :--- |
-| **1. Stage 0 產業定錨與預計算錨點** | • `sector_group`、`sub_industry`、`valuation_regime`、直接同業清單<br/>• Python 預先算妥之 `PE`、`PB`、`近一年現金殖利率`、`17MA 乖離率`、`17MA+12% 極值價`、`收盤 -4% 停損價` | 靜態規則庫 + 最新日資料 |
-| **2. 即時重訊與法說展望 RSS** | • Yahoo 股市個股 RSS（近 30 天重訊與新聞摘要）<br/>• Google News 機構級財經媒體白名單檢索（近 180 天法說會展望，空殼標題強制標註零腦補警示） | 近 30 ~ 180 天公開資訊 |
+| **1. Stage 0 產業定錨與預計算錨點** | • `sector_group`、`sub_industry`、`valuation_regime`、直接同業清單<br/>• Python 預先算妥之 `PE`、`PB`、`近一年現金殖利率`、`17MA 乖離率`、`17MA+12% 極值價` | 靜態規則庫 + 最新日資料 |
+| **2. 共用新聞情報與法說共識** | • 經 `services/news_intel_service.py`（`NEWS_INTEL_STOCK`）清洗之鉅亨網多區＋Yahoo/MOPS 完整報導、FactSet 目標價共識與事件日曆<br/>• 每則強制附 `[日期｜來源]` 溯源與發布日量價反應標籤 | 近 30 ~ 180 天公開資訊 |
 | **3. 獲利能力 (表 1 損益結構)** | • 單季營收（億元）、毛利率、營業費用率、營益率、業外佔稅前淨利比 (`non_op_share_pct`)、母公司淨利率<br/>• 單季 EPS、近四季累積 $EPS_{TTM}$ 與單季營收 YoY | 近 8 季趨勢 |
 | **4. 營收動能 (表 5 月營收)** | • 單月營收（億元）、月增率 ($\text{MoM } \%$)、年增率 ($\text{YoY } \%$)<br/>• Phase 2 擴充：含春節豁免之加權 3M YoY 與本季達成率 (`QTD Run-Rate`) | 近 12 個月 |
 | **5. 領先指標與營運效率 (表 2)** | • **現金轉換週期 ($CCC$)**：$$\text{CCC} = \text{DSO (應收天數)} + \text{DIO (存貨天數)} - \text{DPO (應付天數)}$$<br/>• **合約負債 (`contract_liab_亿元`)**：預收貨款/在手訂單領先指標 | 近 8 季比較 |
 | **6. 現金流品質 (表 3)** | • 單季營業現金流 ($OCF$)、資本支出 ($CapEx$)、自由現金流 ($FCF$)、折舊攤銷、AR/存貨/AP 營運資金變動<br/>• **盈餘品質比率**：$\text{OCF} / \text{NI}$（%） | 近 8 季 |
 | **7. 償債與財務結構 (表 4)** | • 有息負債總額、淨負債比率 (`net_debt_ratio_pct`)、流動比率、速動比率、利息保障倍數、年化 ROE、EBITDA | 近 8 季 |
 | **8. 股利與法人/信用籌碼 (表 6)** | • 近 5 年現金/股票股利、配息率 (`payout_ratio_pct`)<br/>• 外資持股比與 20 日變化、外資/投信/自營商/三大法人近 5 日與 20 日買賣超（張）<br/>• 融資餘額、融資使用率、5D/20D 融資增減、券資比、估算融資維持率 (`est_margin_maint_pct`)、`chip_quadrant_tag` | 近 5 年配息 + 最新週/日籌碼 |
-| **9. 技術位階與微結構 (表 7 & Pass 1)** | • 收盤價、今日量/5日均量/20日均量、量比狀態<br/>• **五條均線**：$\text{MA}_{3}, \text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$、17MA 近 5 日斜率与乖離率<br/>• **Pass 1 微結構與確定性點位**：大盤雙指數配額 (`RegimeQuota`)、處置過熱雷達、同族群 17MA 廣度、`ATR14`、`60 日量 POC`、追價上限、硬停損、`TP1`、`deterministic_rr_ratio`、台新庫存相關係數曝險與近 3 則新聞量價反應 | 近 5 ~ 60 交易日 |
+| **9. 技術微結構、匿名曝險與校準回饋 (表 7 & 武器庫)** | • 收盤價、今日量/5日均量/20日均量、量比狀態與 **五條均線**：$\text{MA}_{3}, \text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$<br/>• **Agent 3 / 4 戰略武器庫**：近 20 日 OHLC+影線+法人+融資對齊大表、3 大大量支撐定位器（60D Volume POC / Lower Support POC #1/#2、爆量紅K低點、法人 VWAP）、黃金分割回檔、ATR14、處置過熱預警、同族群 17MA 廣度、RS/60D Beta、台股大盤 10 日趨勢＋隔夜美股 10 指標、匿名曝險等級（`anonymize_exposure_for_prompt()`）與近 30 日 `SignalAuditStore` 勝率校準備忘錄 | 近 5 ~ 120 交易日 |
 
-* **Stage 1 (`STAGE1_DIAGNOSIS`) 產出之 `===SUMMARY_JSON===` 欄位**：
+* **Agent 1 (`STAGE1_DIAGNOSIS` / `STAGE1_GROUNDING`) 產出之 `===SUMMARY_JSON===` 欄位**：
   * `verdict`（一句話核心結論）、`score`（$0 \sim 100$ 整數）、`trend_tags`（`margin_trend` / `rev_momentum` / `fcf_nature`）。
   * `highlights`（1~4 點含期別數據）、`risks`（1~4 點含硬傷與期別數據）、`fcf_and_roe`、`chip_and_dividend`。
   * `guidance`：`claims`、`reality_check`、`verdict`（僅限 `"高度可信"` | `"待驗證"` | `"存疑"` | `"無資料"` 四選一）。
-  * `technical_view`、`trade_plan`（`tactical_type`, `entry_trigger`, `target_price_1`, `target_price_2`, `stop_loss_price`, `invalidation`）。
-* **Pass 1 (`RED_BLUE_AUDIT`) 與 Stage 2 (`STAGE2_PORTFOLIO`) 銜接產出**：
-  * Pass 1 依序生成 `bear_case_flaws` ➔ `bull_case_catalysts` ➔ `conflict_resolution_reasoning` ➔ `execution_strategy_type` ➔ `thesis_invalidation_triggers` ➔ `verdict_grade`（`S_TIER_SNIPER` / `A_TIER_PULLBACK` / `REJECT_TRAP`）。
-  * Stage 2 綜合 `[A]` 均線量能、`[B]` 量化財務、`[C]` Stage 1 結論與 `[D]` 紅藍軍點位，輸出 `market_light`、`market_comment`、`top_picks`、`watchlist`、`avoid`。
+  * `technical_view`、`handoff_for_committee`（`catalyst_timeline`、`red_flags_to_verify`、`valuation_band_twd`，供下游投委會交棒）與 `trade_plan`（保留供 `/stock_ai` Discord Embed 顯示）。
+* **Agent 2 / Agent 3 / Agent 4 原生 Structured Output Schema 銜接產出**：
+  * **Agent 2 (`QualitySelectionResponse`)**：依序輸出 `market_brief` ➔ `cross_stock_pk_reasoning` ➔ 各檔 `bear_case_and_rebuttal` / `assumptions_for_red_team` ➔ `quality_score` / `quality_grade`（單股候選且 `score >= 70` 可走 fastpath）。
+  * **Agent 3 (`RedTeamChallengeResponse`)**：獨立質疑官輸出 `regime_risk_assessment`、各檔反方質疑理由、`doubt_severity`、`entry_timing_diagnosis`（踏空 vs 接刀）與 `timing_regime`。
+  * **Agent 4 CIO (`CIOExecutionResponse`)**：匯流三棒情報後依自回歸順序輸出 `market_comment`、`recommended_total_exposure_pct`、`execution_playbook`、單一浮點限價 `tranches`（1~3 階）、`target_price_1` / `target_price_2` / `stop_loss_price`、`rr_math_and_sizing_rationale` ➔ 最終由 `final_ranking_and_allocation` 拍板與 `validate_and_normalize_cio_plan()` 客觀風控校驗。
 
 ---
 
 ### 4.3 任務三：07:30 開盤作戰晨報 AI 劇本生成 (Vertex Batch)
 
-* **觸發時機與推論路由**：每週一至週五 07:30 (`taishin-morning-brief`，支援 `--batch` / `--no-batch`)。Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`) 預設走 **Vertex AI Batch**（50% 折扣，`MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600` 秒上限），Stage 2 (`MORNING_BRIEF_EXTRACT`) 優先走免費 Google AI Studio（`AI_MODEL_BASE`），僅在免費端失敗／未設 Key 時走 `AI_MODEL_MID` Vertex AI Batch（支援原生 `response_schema`，上限 20 分鐘）；任一階段若 Batch 失敗或逾時，皆自動降級回 Online Vertex AI 確保 09:00 開盤前送達。
+* **觸發時機與推論路由**：每週一至週五 07:30 (`taishin-morning-brief`，支援 `--batch` / `--no-batch`)。**無論是否持有波段記憶股，皆先執行 `evaluate_preopen_direct_entry_gate()`（直接讀取 `macro_context["quotes"]` 含 SOX / TSM ADR / VIX 水位）與隔夜強漲追價提醒，並組裝昨夜 4-Agent 嚴選新星之開盤前單價校準清單至 Discord 與 `MY_STOCK`**；有追蹤持股時啟動兩階段戰略簡報：Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`) 預設走 **Vertex AI Batch**（50% 折扣，`MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600` 秒上限），Stage 2 (`MORNING_BRIEF_EXTRACT`) 優先走免費 Google AI Studio（`AI_MODEL_BASE`），僅在免費端失敗／未設 Key 時走 `AI_MODEL_MID` Vertex AI Batch（支援原生 `response_schema`，上限 20 分鐘）；任一階段若 Batch 失敗或逾時，皆自動降級回 Online Vertex AI 確保 09:00 開盤前送達。
 * **餵給 AI 的完整資料清單 (Context Payload)**：
   1. **隔夜國際總經數據與近 3~5 日連續軌跡 (`macro_context.py`)**：
      * 費城半導體指數 (`^SOX`)、那斯達克 (`^IXIC`)、標普 500 (`^GSPC`) 最新漲跌幅與 **近 3~4 個美東交易日連續收盤/漲跌幅軌跡 (`recent_3d` / `trend_3d_str`)**。
@@ -417,9 +449,9 @@ flowchart TD
 * **核心處理邏輯（0-Token 純 Python 確定性歸因與記帳）**：
   * **波段切分與同日零股批次合併 (`wave_buy_log`)**：由 `01_Account_Statement` 還原未平倉波段，將同一交易日的多筆買單合併為同一批（如 `第1批(2026-11-18) 買 50 股 @ 788.0 元`），並支援跨 7 日對帳單視窗無損合併既有批次。
   * **三階建倉藍圖繼承與既有 `OPEN` 卡無縫回補**：新倉匹配近 5 交易日 `AI_Daily_Picks` / `Rebound_Watchlist` 時，除鎖定 `initial_tp1`、`initial_tp2`、`initial_sl`、`entry_thesis` 與 9 個審計欄外，同步繼承 `Allocation_Weight_Pct`、`Tier1_Entry_Plan`、`Tier2_Entry_Plan`、`Tier3_Entry_Plan`；對於已建倉之既有 `OPEN` 記憶卡，若缺漏三階欄位或戰略日記，亦自動從歷史榜單與本地日線/籌碼快取無縫回補（絕不改動已鎖死之 `initial_tp1/tp2/sl`）。
-  * **0-Token 盤後事實驗證寫入 (`recent_battle_log`)**：自動結合當日對帳單買賣紀錄（無交易則記為 `無買賣操作（續抱 N 股/均價 X）`）、本地 `prices.csv` 實際收盤價/漲跌幅/均線位階，以及 `.state/daily_chips/{stock_id}.csv` 外資/投信/融資單日變化，寫入 `[YYYY-MM-DD 盤後事實]`，與當日早上 `08:15` 寫入之 `[YYYY-MM-DD 盤前晨報]` 成對保存近 5 個交易日（最多 10 行滾動紀錄 ＋ 置頂 `[建倉]` 行）。
+  * **0-Token 盤後事實驗證寫入 (`recent_battle_log`)**：自動結合當日對帳單買賣紀錄（無交易則記為 `無買賣操作（續抱 N 股/均價 X）`）、本地 `prices.csv` 實際收盤價/漲跌幅/均線位階，以及 `.state/daily_chips/{stock_id}.csv` 外資/投信/融資單日變化，寫入 `[YYYY-MM-DD 盤後事實]`，與當日早上 `07:30` 寫入之 `[YYYY-MM-DD 盤前晨報]` 成對保存近 5 個交易日（最多 10 行滾動紀錄 ＋ 置頂 `[建倉]` 行）。
 * **追蹤股公用快取自動保鮮**：
-  * 於 `reconcile_position_memory(...)` 寫入 `05_Position_Thesis_Memory` 後，針對所有 `OPEN` / `TP1_PARTIAL_TAKEN` 追蹤股（非 `--dry-run` 時）呼叫 `FundamentalCacheManager.check_and_sync_stock(sno)` 自動同步最新季報、月營收與籌碼快取，確保隔日 08:15 `morning-brief` 取得最新實測數據；單檔失敗僅記錄警告，不影響排程完成。
+  * 於 `reconcile_position_memory(...)` 寫入 `05_Position_Thesis_Memory` 後，針對所有 `OPEN` / `TP1_PARTIAL_TAKEN` 追蹤股（非 `--dry-run` 時）呼叫 `FundamentalCacheManager.check_and_sync_stock(sno)` 自動同步最新季報、月營收與籌碼快取，確保隔日 07:30 `morning-brief` 取得最新實測數據；單檔失敗僅記錄警告，不影響排程完成。
 
 ---
 
@@ -431,8 +463,8 @@ flowchart TD
 | :--- | :--- | :---: | :--- |
 | **基本面三表與現金流** | 涵蓋毛利/營益率、EPS、ROE、合約負債、CCC、OCF/NI、FCF、淨負債比、月營收 YoY/MoM、Phase 2 本業前瞻 EPS 與同業中位數 PE 對齊。 | **⭐⭐⭐⭐⭐<br/>(極度充足)** | 目前財務比率與橫斷面同業 PE 比值已達機構法人級別。唯一可再微調的是加入 **「同次產業毛利率橫向百分位數」**，減少 AI 對單一數值高低的誤判。 |
 | **技術面趨勢與支撐** | 涵蓋收盤價、量能倍數、3/17/45/117/189MA、17MA 斜率與乖離率、ATR14、近 60 日大量成交密集區（Volume POC）與確定性 TP1/停損點位。 | **⭐⭐⭐⭐⭐<br/>(v5.6.0 補齊)** | 五線均線骨架與 60 日 Volume POC 已完整實作。未來若要強化突破真偽判斷，可補充 **「盤中分時均價線 (VWAP) 收斂度」** 或 **「歷史前波頸線壓力位」**。 |
-| **籌碼面結構** | 涵蓋外資/投信/自營商 5D & 20D 買賣超、外資持股比例、融資使用率與維持率、日融資 K 線效率。 | **⭐⭐⭐⭐☆<br/>(充足)** | ⚠️ **實盤限制揭露**：FinMind 之 `TaiwanStockHoldingSharesPer`（TDCC 週集保股權分散表）需付費 **Sponsor** 等級帳號始可下載；在免費 `register` 等級下呼叫會被拒絕並靜默略過（故不產生 `tdcc_holding_cache.json`）。若不升級 FinMind，可改串接 **TDCC 集保中心官方免費 Open Data CSV (`smart.tdcc.com.tw`)** 以零成本補齊千張大戶數據。 |
-| **法說指引與新聞輿情** | 串接 Yahoo 股市個股 RSS（含 MOPS 重訊摘要）與 Google News 機構級財經媒體白名單檢索，並綁定新聞發布日量價反應標籤。 | **⭐⭐⭐⭐☆<br/>(v5.9.2 升級)** | 已排除農場文與股市爆料同學會貼文，並對僅有標題之新聞強制零腦補警示。未來若能串接 **MOPS 法說會簡報 PDF 摘要** 或 **FactSet/券商共識 EPS**，法說驗證覆蓋率會更高。 |
+| **籌碼面結構** | 涵蓋外資/投信/自營商 5D & 20D 買賣超、外資持股比例、融資使用率與維持率、日融資 K 線效率，以及 **TDCC 集保中心官方免費 Open Data (`smart.tdcc.com.tw`)** 400/1,000 張大戶與總股東人數。 | **⭐⭐⭐⭐⭐<br/>(v5.9.4 / v6.5.0 補齊)** | 已於 `07_Chip_Summary` 與 `data/market_lake.sqlite3` 零成本補齊 TDCC 週集保大戶歷史序列與近 8~12 週摘要。 |
+| **法說指引與新聞輿情** | 透過 `services/news_intel_service.py` 串接 **鉅亨網多區 JSON API＋Yahoo/MOPS 完整頁＋FactSet 目標價共識與事件日曆**，清洗成含 `[日期｜來源]` 溯源之事實卡並綁定發布日量價反應。 | **⭐⭐⭐⭐⭐<br/>(v6.3.3 補齊)** | 已排除農場文與空殼標題並整合 FactSet 共識；未來可進一步強化法說簡報 PDF 原始逐字數據抽取。 |
 | **盤前晨報與帳務風控** | 涵蓋美股四大指數/TSM/NVDA/VIX/匯率、庫存均價、3~189MA、單一持股權重 (`weight_pct`)、同產業與 60 日報酬相關係數曝險、初始 TP/SL/Thesis 與棘輪防守價。 | **⭐⭐⭐⭐⭐<br/>(極度充足)** | 部位權重、同產業集中度與雙軌停損定錨已全面閉環。 |
 
 ---
@@ -449,7 +481,7 @@ flowchart TD
 ### 5.2 交易紀律與風險控制效益
 
 1. **消除「交易失憶症」與凹單行為**：
-   * 透過 `05_Position_Thesis_Memory` 強制記錄買進當下的 $TP_1, TP_2, SL_{init}$ 與進場理由，每日 08:15 與 22:45 自動拿「當初的自己」對照「現在的盤勢」，杜絕盤中臨時改口凹單。
+   * 透過 `05_Position_Thesis_Memory` 強制記錄買進當下的 $TP_1, TP_2, SL_{init}$ 與進場理由，每日 07:30 與 22:45 自動拿「當初的自己」對照「現在的盤勢」，杜絕盤中臨時改口凹單。
 2. **「風格 B」機械化鎖利提高資金周轉率**：
    * 觸及 $TP_1$ 先調節 $50\%$ 部位落袋為安，剩餘部位以單向棘輪移動停利保護，兼顧「落袋現金流」與「捕捉大波段趨勢」的雙重優勢。
 3. **189MA 長線多空防線**：
@@ -468,6 +500,9 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.0.2** | 2026-12-08 | **階段 0：4-Agent 動態 1~3 批劇本貫通持倉記憶 × 空手日 07:30 隔夜閘門修復 × `MY_STOCK` 前端簡潔升級**：<br/>1. **動態劇本全鏈路打通**：`05_Position_Thesis_Memory` 尾端擴充 `Execution_Playbook`、`Entry_Tranches_Json`、`Committee_Debate_Summary`；`load_public_picks_for_attribution()` 改以本地順勢＋反彈 JSON 原地補齊 Sheets 遺失之結構化批次與紅軍辯證，並以 `resolve_dynamic_tranches_from_record()` 統一 1～3 批真實子彈進度；同步清理廢棄之 `TAISHIN_MORNING_BATTLE_PROMPT`。<br/>2. **隔夜閘門正式格式修復與空手日補洞**：修復 `evaluate_preopen_direct_entry_gate()` 讀取 `macro_ctx["quotes"]` 與 VIX `price` 水位；`run_morning_brief()` 無論空手與否皆執行隔夜休克降級與強漲追價提醒，並於 Discord 與 `MY_STOCK` 同步呈現昨夜新星開盤前校準清單。<br/>3. **`MY_STOCK` 精簡改版**：精簡首屏 5 大國際指標條（點擊展開全部 10 指標與要聞）、新增 `#preopen-gate-banner` 紅牌與跳空快速預設鈕、持股表／抽屜／機會池與「📋 今日掛單票匣」全面升級為 v7.0 動態 1~3 批單價按鈕（區分 `READY_TO_ORDER` 與 `⏳暫緩`）及摺疊式投委會辯證紀要。 | `quant/ai_committee_schemas.py`<br>`taishin/taishin_config.py`<br>`taishin_portfolio_service.py`<br>`services/my_stock_publisher.py`<br>`web/private/index.html`<br>`tests/test_ai_committee_v70.py`<br>`tests/test_my_stock_publisher.py`<br>`CHANGELOG.md`<br>`README.md`<br>`discord_service_sasd.md` |
+| **v7.0.1** | 2026-12-08 | **舊版 v5 選股與 Pass 1 審計死碼清理（-1,865 行）與全文件基準校準**：<br/>移除 `quant/alignment_ai_picker.py` 16 個已停用之舊版 v5 函式／類別與 `PROMPT_TEMPLATES["portfolio_selection"]`，修剪 5 支對應舊測試檔（全測試套件 `282/282 OK`）；同步徹底校準 `discord_service_sasd.md` 與 `README.md` 對齊 v7.0.1 實作。 | `quant/alignment_ai_picker.py`<br>`quant/fundamental_config.py`<br>`tests/test_*.py`<br>`CHANGELOG.md`<br>`README.md`<br>`discord_service_sasd.md` |
+| **v7.0.0** | 2026-12-08 | **4-Agent 投資委員會 × 5 種動態作戰劇本 × 單一限價一鍵掛單就緒 × 全三通道隱私防線 × BQ `thought_tokens` 自動擴欄**：<br/>1. **ADR（4-Agent 投委會與方案 A2 獨立紅軍）**：夜間選股 (`ai-pick` / `rebound`) 升級為 Agent 1 (`STAGE1_DIAGNOSIS`, 週快取 + `handoff_for_committee`) ➔ Agent 2 (`QUALITY_SELECT`, `QualitySelectionResponse` + 單股 `score>=70` 快速通道) ➔ Agent 3 (`*_RED_TEAM`, 方案 A2 `AI_MODEL_MID` Vertex Batch 50% off, 30 分鐘逾時降級 Online) ➔ Agent 4 CIO (`*_STRATEGIC_LAYOUT`, `CIOExecutionResponse`, 5 種動態劇本與 `VETO_DEMOTE` 實質剔除記為 `CIO_VETO`)。<br/>2. **ADR（規劃層 vs 執行層分離 ＋ 單一 Tick 限價）**：AI 每批輸出單一浮點限價 `limit_price_twd`，下檔不受單日 `-10%` 跌停限制（允許連跌深支撐）；`my_stock_publisher.py` 以 `classify_orderability_today()` 區分今日可掛單與延後掛單；`validate_and_normalize_cio_plan()` 執行 19:00 `-12%` / 22:00 `-8%` 停損上限、最低 R/R 底線與風險預算權重上限。<br/>3. **ADR（三通道隱私與全鏈路 `thought_tokens`）**：`anonymize_exposure_for_prompt()` ＋ `sanitize_public_text()` 杜絕個人持股外洩；`services/ai_service.py` 補印 `thought_tokens` 並於 BigQuery `ai_prompt_logs` 啟用 `ALLOW_FIELD_ADDITION` 自動新增第 14 欄 `thought_tokens`；07:30 新增隔夜休克閘門與 `signal_audit_service.py` 0-Token 反事實結算／30 日校準備忘錄。 | `quant/ai_committee_schemas.py`<br>`quant/alignment_ai_picker.py`<br>`quant/fundamental_config.py`<br>`quant/signal_audit_service.py`<br>`services/ai_service.py`<br>`services/portal_publisher.py`<br>`services/my_stock_publisher.py`<br>`taishin_portfolio_service.py`<br>`web/index.html`<br>`tests/test_ai_committee_v70.py` |
 | **v6.5.2** | 2026-12-08 | **2 年全市場資料湖（484 日／92 萬筆）實證錯殺修復 × 量化濾網校準 × 戰情總部公式說明上線**：<br/>1. **ADR（四級價位流動性 AND ＋ 量額雙軌 Stage 0）**：`liquidity_tiers` 升級為 `30~100 / 100~300 / 300~1,000 / >=1,000 元` 四級（20D 量 `2,000/1,000/500/200 張`、額 `1.2/2.0/2.5/3.0 億`、今日量 `1,000/500/300/120 張`、筆數 `500/600/400/200`），救回川湖／信驊／旺矽／穎崴／弘塑／聖暉*等近 30 檔高流動性千金與半導體設備股；`build_hard_warnings()` 改為 `<100 張` 或 `(<500 張且當日與 20 日中位成交額皆 <1.5 億)` 徹底消除高價股與回檔量縮誤殺。<br/>2. **資料湖掃描 2 大隱蔽 Bug 修復**：排除 `00xx` ETF 滲漏；`_scan_universe_from_market_lake()` 寫入 `prices.csv` 改用 `allow_volume_contraction=True`（0.7×），避免量縮回檔與 VCP 潛伏股提前被吞掉，僅於 `alignment_signals` 補驗 `1.0×`。<br/>3. **19:00／22:00 實證校準與 Radar A 防呆**：19:00 放寬 `ma45_slope_5d >= -1.0%`、`close_strength >= 0.30`、`bias17 <= 10.0%`（20D `+3.67% → +4.18%`、大跌率 `17.9% → 17.1%`）；22:00 實證移除負期望假支撐 `45MA` 僅採 `117MA/189MA`、R1 改 `room >= 3%` ＋動能止穩＋解除單一 TP1 `R:R` 誤殺（`-1.29% → +2.35%`）、R2 左腳放寬至 `-5%` 且保留 `R:R >= 1.2`（`+2.90% → +4.17%`, 10D 勝率 `55.9%`）並改採 `R2 > R1` 權重；Radar A 補 `trust_5d >= -500`。<br/>4. **戰情總部透明化**：`web/index.html` 新增「📐 查看進入 AI 篩選的量化漏斗與完整公式（v6.5.2）」完整說明區塊並同步 `portal_publisher.py` 策略描述。 | `finmind_scanner.json`<br>`finmind_stock_scanner.py`<br>`quant/taxonomy_service.py`<br>`quant/fundamental_analyzer.py`<br>`quant/alignment_ai_picker.py`<br>`quant/early_radar.py`<br>`quant/backtest_lab.py`<br>`web/index.html`<br>`services/portal_publisher.py` |
 | **v6.5.1** | 2026-12-07 | **早晨作戰 (`morning-brief`) 全面 Vertex AI Batch 化 × 排程提早至 07:30 × Batch 結構化 `response_schema` 支援**：<br/>1. **ADR（07:30 提早觸發＋60 分鐘 Batch 上限＋自動降級 Online 保險絲）**：為讓早晨作戰同步享有 Vertex AI Batch 50% 折扣且零開盤延誤風險，將 `taishin-morning-brief.timer` 由 `08:15` 提早至 `07:30`（美股冬令 05:00 已收盤，預留 90 分鐘緩衝）；Stage 1 (`MORNING_BRIEF_STRATEGY`, `AI_MODEL_HIGH`) 改走 `run_vertex_batch_requests()`（預設 `MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS=3600`），異常或逾時自動降級 Online Vertex AI。<br/>2. **Stage 2 維持免費優先、Vertex 備援同步 Batch 化**：Stage 2 (`MORNING_BRIEF_EXTRACT`) 維持優先免費 Google AI Studio (`AI_MODEL_BASE`, \$0 且免二度排隊)，於無金鑰或免費端失敗時改走 `AI_MODEL_MID` Vertex Batch（最長 20 分鐘，失敗再降級 Online）；`services/ai_service.py` 擴充 `_serialize_vertex_batch_response_schema()` 支援於 Batch BigQuery `generationConfig` 注入原生 `responseMimeType`/`responseSchema` 並新增 `get_vertex_batch_poll_seconds()`；`morning-brief` CLI 新增 `--batch`/`--no-batch` 旗標。 | `services/ai_service.py`<br>`taishin_portfolio_service.py`<br>`deploy/taishin-morning-brief.timer`<br>`deploy/taishin-morning-brief.service`<br>`.env.example`<br>`tests/test_vertex_batch.py`<br>`tests/test_taishin_nova.py` |
 | **v6.5.0** | 2026-12-07 | **寧缺勿濫篩選引擎升級 × 本地全市場 SQLite 資料湖 × 起漲前早期雷達與回測實驗室（PLAN 1~3）**：<br/>1. **ADR（分級 `AND` 零股流動性護欄取代寬鬆 `OR`）**：`taxonomy_service.py` 擴充快照保留完整 OHLCV/成交筆數並滾存 20 日量/額/筆數中位數；`tiered_and` 統一股價 `>= 30 元` 並依 `30~100 / 100~500 / >=500 元` 強制檢核中位數張數（`2,000/1,200/800`）、金額（`1.2/2.0/5.0 億`）、當日量與筆數（保護盤中零股 5 秒撮合滑價）；`HARD_MIN_VOLUME_LOTS` 升至 `500`。<br/>2. **19:00／22:00 寧缺勿濫公式修正與 Bug 修復**：`classify_latest_signal()` 補齊 `close >= max(MA17, MA45)`、對稱慢線分母、斜率收斂（防剛死叉誤判）、`bias17 <= 8%`、單日跌幅 `>= -3%`、收盤強度 `>= 0.45`、20 日 `RS >= -2%` 與未複權異常跳空防呆（`>11%` 攔截減資/分割）；`classify_rebound_signal()` 改採連續 `ATR14` 跌幅（`>= 3.5x`）、R1 量縮與單日 `-4.5%` 防接刀、R2 左腳下限 `-4%` / `close_gap <= 7%`、緊貼左腳停損 `l12 - 0.3 ATR`、`TP1 > close_t`、`R:R >= 1.2`、R1 優先排序與 `_score_rebound_candidate()` 冷啟動中性基準分；同步修復 `scan_configured_universe()` `output_directory` `NameError` 與重複查詢大盤氣候。<br/>3. **ADR（純 SQLite WAL 本地全市場資料湖＋嚴格私人隔離）**：新建 `quant/market_lake.py`（13 張公用表、per-host 序列化 `RateLimitedSession` 嚴格 TLS 避開 TPEx WAF、除權息 `TWT49U` ＋減資 `TWTAUU`/`revivt` 前複權重算、Point-in-Time `available_date` 防未來函數、保留 `DELISTED` 防倖存者偏差、斷點續傳 `ingest_progress`）；達 `>= 200` 完整交易日時 19:00 自動切為 ~10 秒 0-FinMind 額度全市場掃描，未達時無縫退回 FinMind；個人對帳單鏡像實體隔離於 `data/private_trades_local.sqlite3`（不含 `account_no`），`data/` 全目錄加入 `.gitignore`。<br/>4. **早期潛伏雷達與量化回測實驗室**：新建 `quant/early_radar.py`（A 營收籌碼 / B VCP 壓縮 / C Stage 1→2 底部翻揚，Shadow 模式 0 AI Token）與 `quant/backtest_lab.py`（`Open_{T+1} + 0.585%`、停損優先、T+5/10/20/40，`mine-winners` / `compare-strategies` / `audit-ai`），並新增 6 個 CLI 子命令與 `deploy/market-lake-weekly.{service,timer}`。 | `quant/market_lake.py`<br>`quant/early_radar.py`<br>`quant/backtest_lab.py`<br>`quant/taxonomy_service.py`<br>`quant/fundamental_analyzer.py`<br>`quant/alignment_ai_picker.py`<br>`finmind_stock_scanner.py`<br>`finmind_scanner.json`<br>`.gitignore`<br>`deploy/market-lake-weekly.*`<br>`tests/test_market_lake.py`<br>`tests/test_early_radar_and_backtest.py` |

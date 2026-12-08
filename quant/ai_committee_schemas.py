@@ -746,29 +746,47 @@ def evaluate_preopen_direct_entry_gate(
     if not isinstance(macro_ctx, Mapping):
         return {"triggered": False, "reasons": [], "action": "ALLOW"}
 
-    metrics = macro_ctx.get("metrics") if isinstance(macro_ctx.get("metrics"), Mapping) else macro_ctx
+    sources: list[Mapping[str, Any]] = []
+    for sub_k in ("quotes", "metrics"):
+        sub = macro_ctx.get(sub_k)
+        if isinstance(sub, Mapping):
+            sources.append(sub)
+    sources.append(macro_ctx)
     reasons: list[str] = []
 
     def _pct(keys: tuple[str, ...]) -> float | None:
-        for k in keys:
-            v = metrics.get(k)
-            if isinstance(v, Mapping):
-                v = v.get("change_pct") or v.get("pct_chg")
-            if v not in (None, ""):
-                try:
-                    return float(v)
-                except (TypeError, ValueError):
-                    pass
+        for src in sources:
+            for k in keys:
+                v = src.get(k)
+                if isinstance(v, Mapping):
+                    v = v.get("change_pct") if v.get("change_pct") is not None else v.get("pct_chg")
+                if v not in (None, ""):
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        pass
+        return None
+
+    def _level(keys: tuple[str, ...]) -> float | None:
+        for src in sources:
+            for k in keys:
+                v = src.get(k)
+                if isinstance(v, Mapping):
+                    v = (
+                        v.get("price")
+                        if v.get("price") is not None
+                        else (v.get("close") if v.get("close") is not None else v.get("level"))
+                    )
+                if v not in (None, ""):
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        pass
         return None
 
     sox = _pct(("sox_change_pct", "SOX", "^SOX"))
     tsm = _pct(("tsm_adr_change_pct", "TSM", "tsm_change_pct"))
-    vix = _pct(("vix_level", "VIX", "^VIX", "vix_close"))
-    if vix is None and isinstance(metrics.get("^VIX"), Mapping):
-        try:
-            vix = float(metrics["^VIX"].get("close") or 0.0) or None
-        except (TypeError, ValueError):
-            vix = None
+    vix = _level(("vix_level", "vix_close", "VIX", "^VIX"))
 
     if sox is not None and sox <= sox_drop_threshold_pct:
         reasons.append(f"隔夜費半 SOX {sox:+.2f}% <= {sox_drop_threshold_pct:.1f}%")

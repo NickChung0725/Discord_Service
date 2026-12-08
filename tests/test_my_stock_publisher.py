@@ -637,8 +637,13 @@ class TestMyStockBusinessLogicAndEndToEnd(unittest.TestCase):
         self.assertIn("extractable: false", html_text)
         self.assertIn("indexedDB.open", html_text)
         self.assertIn('DecompressionStream("gzip")', html_text)
-        # 4. Combat features present (gap slider, order ticket modal, privacy curtain, 0050 radar, perf view)
+        # 4. Combat features present (gap slider, order ticket modal, privacy curtain, 0050 radar, perf view, Phase 0 v7.0 UI)
         self.assertIn('id="gap-slider"', html_text)
+        self.assertIn('id="preopen-gate-banner"', html_text)
+        self.assertIn("data-gap-preset", html_text)
+        self.assertIn("tranche-ready", html_text)
+        self.assertIn("tranche-deferred", html_text)
+        self.assertIn("committee_debate_summary", html_text)
         self.assertIn('id="ticket-modal"', html_text)
         self.assertIn('id="privacy-curtain"', html_text)
         self.assertIn('id="dca-0050-card"', html_text)
@@ -647,6 +652,106 @@ class TestMyStockBusinessLogicAndEndToEnd(unittest.TestCase):
         man = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(man["name"], "MY_STOCK")
         self.assertEqual(man["display"], "standalone")
+
+    def test_v70_dynamic_tranches_and_preopen_gate_in_my_stock_bundle(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            holdings = [
+                {
+                    "stock_no": "2330",
+                    "stock_name": "台積電",
+                    "order_type": "現股",
+                    "qty": 1000,
+                    "avg_cost_price": 1005.0,
+                    "total_cost": 1005000,
+                    "current_price": 1010.0,
+                    "market_value": 1010000,
+                    "unrealized_pnl": 5000,
+                    "return_pct": 0.5,
+                    "weight_pct": 100.0,
+                }
+            ]
+            memories = [
+                {
+                    "position_id": "2026-12-08_2330",
+                    "stock_no": "2330",
+                    "stock_name": "台積電",
+                    "status": "OPEN",
+                    "opened_date": "2026-12-08",
+                    "initial_qty": 1000,
+                    "peak_qty": 1000,
+                    "current_qty": 1000,
+                    "avg_cost_price": 1005.0,
+                    "initial_tp1": 1120.0,
+                    "initial_tp2": 1200.0,
+                    "initial_sl": 950.0,
+                    "trailing_stop": 950.0,
+                    "Execution_Playbook": "SINGLE_SNIPER_PULLBACK",
+                    "Entry_Tranches_Json": json.dumps(
+                        [{"tranche_no": 1, "order_type": "LIMIT_PULLBACK", "limit_price_twd": 1005.0, "weight_pct": 100, "trigger_rationale": "17MA 單點狙擊"}],
+                        ensure_ascii=False,
+                    ),
+                    "Committee_Debate_Summary": "[紅軍:LOW] CIO(ACCEPT_AND_ADJUST): 維持單點狙擊",
+                    "wave_buy_log": "已買 1 批：第1批(2026-12-08) 買 1,000 股 @ 1005.0 元",
+                }
+            ]
+            picks_bundle = {
+                "ai_daily_picks": [
+                    {
+                        "scan_date": "2026-12-07",
+                        "category": "TOP_PICK",
+                        "stock_id": "3293",
+                        "stock_name": "鈊象",
+                        "close_price": 800.0,
+                        "Execution_Playbook": "DIRECT_MARKET_ENTRY",
+                        "Entry_Tranches": [
+                            {"tranche_no": 1, "order_type": "OPEN_OR_LIMIT", "limit_price_twd": 808.0, "weight_pct": 100, "trigger_rationale": "開盤積極卡位"}
+                        ],
+                        "TP1_Target_Or_POC": 880.0,
+                        "Hard_Stop_Loss": 740.0,
+                        "Committee_Debate_Summary": "[紅軍:LOW] CIO 核准直入",
+                        "Red_Team_Severity": "LOW",
+                    }
+                ],
+                "rebound_watchlist": [],
+            }
+            shock_macro = {
+                "risk_tone": "🔴 國際逆風警戒",
+                "quotes": {
+                    "SOX": {"price": 4700.0, "change_pct": -3.2},
+                    "TSM": {"price": 182.0, "change_pct": -3.6},
+                    "VIX": {"price": 26.0, "change_pct": 12.0},
+                },
+            }
+            bundle = build_my_stock_bundles(
+                phase=PHASE_MORNING_BRIEF,
+                trade_date=date(2026, 12, 8),
+                holdings_rows=holdings,
+                memory_rows=memories,
+                statement_rows=[],
+                settlement_rows=[],
+                dca_rows=[],
+                tech_map={},
+                market_regime={"light": "🟡黃燈"},
+                macro_context=shock_macro,
+                picks_bundle=picks_bundle,
+                reports_dir=root,
+            )
+            latest = bundle["latest"]
+            # 1-tranche holding must report bullets_total_tiers == 1 (NOT hardcoded 3)
+            h_2330 = latest["holdings"][0]
+            tb = h_2330["memory"]["tier_blueprint"]
+            self.assertEqual(tb["bullets_total_tiers"], 1)
+            self.assertEqual(tb["execution_playbook"], "SINGLE_SNIPER_PULLBACK")
+            self.assertEqual(len(tb["tranches"]), 1)
+            self.assertIn("[紅軍:LOW]", h_2330["memory"]["audit"]["committee_debate_summary"])
+            # Macro preopen_gate & opportunity downgrade must be wired cleanly
+            self.assertTrue(latest["macro"]["preopen_gate"]["triggered"])
+            opp_3293 = latest["opportunity_pool"][0]
+            self.assertTrue(opp_3293["preopen_gate_downgraded"])
+            self.assertIn("隔夜美股閘門", opp_3293["preopen_gate_note"])
+            self.assertEqual(len(opp_3293["order_tranches"]), 1)
+            self.assertEqual(opp_3293["order_tranches"][0]["weight_pct"], 100.0)
 
 
 if __name__ == "__main__":
