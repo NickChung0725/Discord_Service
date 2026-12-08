@@ -459,6 +459,8 @@ class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):
         self.assertIn("price-ruler", content)
         for section in ("今日結論", "大盤環境儀表", "近 30 日已結算績效", "今日名單", "方法與資料透明度", "免責聲明"):
             self.assertIn(section, content)
+        for guide_key in ("查看進入 AI 篩選的量化漏斗與完整公式", "四級價位流動性 AND 護欄", "117MA（半年線）與 189MA（年線）", "Stage 0 硬性排雷"):
+            self.assertIn(guide_key, content)
         # 原型的佔位文字不得進入正式頁
         for placeholder in ("示意", "待標示", "優化原型"):
             self.assertNotIn(placeholder, content)

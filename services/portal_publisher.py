@@ -79,7 +79,7 @@ DEFAULT_STRATEGIES_CATALOG: list[dict[str, str]] = [
     {
         "id": STRATEGY_REBOUND_2200,
         "tab_name": "🛡️ 22:00 型態A長均線反彈",
-        "description": "高點回跌 ≥10% 回踩 45/117/189MA 支撐 ＋ 錯殺歸因低接",
+        "description": "高點回跌 ≥10% 且 ≥3.5 ATR 回踩 117/189MA 長均線支撐 ＋ W 底右腳 / 止穩錯殺歸因低接",
     },
 ]
 

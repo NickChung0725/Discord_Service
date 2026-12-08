@@ -24,23 +24,31 @@
       "min_med_tx_20d": 500
     },
     {
-      "max_price": 500.0,
-      "min_med_vol_20d_lots": 1200,
+      "max_price": 300.0,
+      "min_med_vol_20d_lots": 1000,
       "min_med_turnover_20d_twd": 200000000,
-      "min_today_vol_lots": 700,
+      "min_today_vol_lots": 500,
       "min_med_tx_20d": 600
     },
     {
+      "max_price": 1000.0,
+      "min_med_vol_20d_lots": 500,
+      "min_med_turnover_20d_twd": 250000000,
+      "min_today_vol_lots": 300,
+      "min_med_tx_20d": 400
+    },
+    {
       "max_price": null,
-      "min_med_vol_20d_lots": 800,
-      "min_med_turnover_20d_twd": 500000000,
-      "min_today_vol_lots": 500,
-      "min_med_tx_20d": 800
+      "min_med_vol_20d_lots": 200,
+      "min_med_turnover_20d_twd": 300000000,
+      "min_today_vol_lots": 120,
+      "min_med_tx_20d": 200
     }
   ],
-  "alignment_max_bias17_pct": 8.0,
-  "alignment_min_close_strength": 0.45,
+  "alignment_max_bias17_pct": 10.0,
+  "alignment_min_close_strength": 0.30,
   "alignment_max_daily_drop_pct": -3.0,
+  "alignment_min_ma45_slope_5d_pct": -1.0,
   "alignment_min_rs_20d_pct": -2.0,
   "corporate_action_gap_guard_pct": 11.0,
   "delisted_missing_days_threshold": 5,
@@ -316,8 +324,15 @@
   "rebound_ai_max_candidates": 15,
   "rebound_prefilter_top_n": 12,
   "rebound_enable_r2": true,
+  "rebound_support_mas": [
+    "117MA",
+    "189MA"
+  ],
+  "rebound_r1_min_room_pct": 3.0,
+  "rebound_r1_min_rr_ratio": 0.0,
+  "rebound_r1_require_momentum_turn": true,
   "rebound_r2_max_close_gap_pct": 7.0,
-  "rebound_r2_min_l12_gap_pct": -4.0,
+  "rebound_r2_min_l12_gap_pct": -5.0,
   "rebound_min_drop_atr_mult": 3.5,
   "rebound_min_rr_ratio": 1.2,
   "rebound_require_volume_contraction": true,

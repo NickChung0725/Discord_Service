@@ -4,6 +4,23 @@
 
 ---
 
+## [v6.5.2] - 2026-12-08
+### 🔧 實證校準與優化 — 2 年全市場資料湖（484 交易日／92 萬筆日線）錯殺健檢、7 項量化濾網修復與戰情總部完整公式說明上線
+* **四級價位流動性 AND 護欄與量額雙軌 Stage 0（[`finmind_scanner.json`](/finmind_scanner.json)、[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：
+  * 將 `liquidity_tiers` 由 3 級升級為 **4 級**（`30~100 / 100~300 / 300~1,000 / >=1,000 元千金股`，20 日量中位數 `2,000 / 1,000 / 500 / 200 張`、額中位數 `1.2 / 2.0 / 2.5 / 3.0 億`、今日量 `1,000 / 500 / 300 / 120 張`、筆數 `500 / 600 / 400 / 200 筆`），立即救回遭舊張數／筆數門檻誤殺之川湖、旺矽、信驊、穎崴、精測、祥碩、弘塑、雍智、聖暉*、崇越、辛耘、家登等近 30 檔高流動性權值股且零低量垃圾股混入。
+  * `build_hard_warnings()` 與 `hard_prefilter()` 改採 **量額雙軌判準**：僅於 `vol_lots < 100` 或 `(vol_lots < 500 且當日與 20 日中位成交額皆 < 1.5 億)` 時判定流動性陷阱，徹底消除高價千金股與 `0.7×` 回檔量縮股被 Stage 0 誤殺之邊界矛盾。
+* **修復資料湖掃描 2 大隱蔽 Bug（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：
+  * `_scan_universe_from_market_lake()` 與 `_configured_universe()` 於 `only_common_stocks_4digits=true` 時額外排除 `00xx`（修正 `stock_master` 內 8 檔 `0050~0061` ETF 因 `industry_category` 為空字串滲漏之問題）。
+  * `_scan_universe_from_market_lake()` 寫入 `prices.csv` 時改套 `allow_volume_contraction=True`（0.7×），僅於評分 `alignment_signals` 時補驗 `1.0×`，解除 22:00 回檔與 Early Radar B (`VCP_COIL`) 量縮標的提前被吞掉的結構漏洞。
+* **19:00 多頭趨勢與 22:00 長均線回檔實證參數校準（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`finmind_scanner.json`](/finmind_scanner.json)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`quant/early_radar.py`](/quant/early_radar.py)、[`quant/backtest_lab.py`](/quant/backtest_lab.py)）**：
+  * **19:00 多頭排列**：依 2 年樣本外消融回測，將 `alignment_min_ma45_slope_5d_pct` 調為 `-1.0%`（救回 20D `+6.97%` 底部剛翻揚起漲段）、`alignment_min_close_strength` 調為 `0.30`、`alignment_max_bias17_pct` 調為 `10.0%`（配合 AI 三階低接不追高）；2 年平均 20D 報酬由 `+3.67%` 升至 `+4.18%`、勝率升至 `55.3%`、大跌率由 `17.9%` 降至 `17.1%`。
+  * **22:00 長均線回檔**：2 年實證揭露 `45MA` 回檔為負期望假支撐（R1 `-5.63%`、R2 `-1.06%`），`117MA`（R2 `+5.72%`、大跌僅 `12.0%`）與 `189MA`（R2 `+2.31%`）才是真實機構支撐牆；新增 `rebound_support_mas: ["117MA", "189MA"]`；R1 放寬反彈空間至 `>= 3.0%`、新增 `K9 > D9 或 MACD 改善` 動能止穩並解除單一 TP1 `R:R >= 1.2` 逆向淘汰（20D 由 `-1.29%` 翻正至 `+2.35%`）；R2 左腳放寬至 `-5.0% ~ +2.0%` 並保留 `R:R >= 1.2`（20D 達 `+4.17%`、10D 勝率 `55.9%`）；預篩與排序改為 **R2 (6 分) > R1 (4 分)**。
+  * **早期潛伏雷達 Radar A**：補上 `trust_5d >= -500` 防呆，避免投信劇烈倒貨（如 `-31,573` 張）仍因外資獨買被誤標法人吸籌。
+* **量化戰情總部上線完整進入 AI 篩選邏輯與公式說明（[`web/index.html`](/web/index.html)、[`services/portal_publisher.py`](/services/portal_publisher.py)）**：
+  * 於戰情總部「🔎 方法與資料透明度」新增可展開區塊「📐 查看進入 AI 篩選的量化漏斗與完整公式（v6.5.2）」，完整揭露階段 0 四級流動性表格、19:00 多頭／22:00 回檔公式、Stage 0 硬排雷、兩階段 AI 審計配額與 Shadow 早期雷達，並同步更新 `DEFAULT_STRATEGIES_CATALOG` 與資料來源透明度標示。
+
+---
+
 ## [v6.5.1] - 2026-12-07
 ### ✨ 新增功能 & 🔧 優化與修正 — 早晨作戰全面升級 Vertex AI Batch（50% 折扣）× 排程提早至 07:30 × Batch 結構化 Schema 支援
 * **Vertex AI Batch 引擎支援原生 `response_schema`（[`services/ai_service.py`](/services/ai_service.py)）**：

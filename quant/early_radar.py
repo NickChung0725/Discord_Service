@@ -216,7 +216,9 @@ def evaluate_radar_a_accum(
     trust_5d = _f(inst_info.get("trust_5d_lots")) or 0.0
     inst_5d = _f(inst_info.get("inst_5d_lots")) or 0.0
     inst_pos_days = int(inst_info.get("inst_pos_days_5d") or 0)
-    chip_ok = (trust_5d >= 100.0 and inst_5d >= 0.0) or (inst_5d >= 500.0 and inst_pos_days >= 3)
+    chip_ok = (trust_5d >= 100.0 and inst_5d >= 0.0) or (
+        inst_5d >= 500.0 and inst_pos_days >= 3 and trust_5d >= -500.0
+    )
     if not chip_ok:
         return False, 0.0, ""
 

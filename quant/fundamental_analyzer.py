@@ -252,6 +252,8 @@ RSS_NO_CONTENT_NOTE = "（僅有媒體標題，無公開具體展望數據，嚴
 
 # Stage 0 硬性排雷門檻（/stock_ai 軟性警示；排程選股硬性攔截）
 HARD_MIN_VOLUME_LOTS = 500
+HARD_MIN_ABS_VOLUME_LOTS = 100
+HARD_MIN_TURNOVER_EXEMPT_TWD = 150_000_000.0
 HARD_MIN_CONTRACT_LIAB_YI = 1.0
 
 
@@ -382,8 +384,28 @@ def build_hard_warnings(metrics: dict) -> list[str]:
     """
     warnings: list[str] = []
     vol = metrics.get("vol_lots")
-    if vol is not None and vol < HARD_MIN_VOLUME_LOTS:
-        warnings.append(f"最新日成交量 {vol:,.0f} 張 < {HARD_MIN_VOLUME_LOTS} 張（流動性陷阱）")
+    turnover_twd = metrics.get("turnover_twd")
+    if turnover_twd is None and vol is not None:
+        close_px = metrics.get("close")
+        if close_px is not None and close_px > 0:
+            turnover_twd = float(vol) * float(close_px) * 1000.0
+    med_turn_20d_twd = metrics.get("med_turnover_20d_twd")
+    if med_turn_20d_twd is None:
+        med_yi = metrics.get("med_turnover_20d_yi")
+        if med_yi is not None and med_yi > 0:
+            med_turn_20d_twd = float(med_yi) * 1e8
+    if vol is not None:
+        is_abs_illiquid = vol < HARD_MIN_ABS_VOLUME_LOTS
+        has_high_turnover_exempt = (
+            (turnover_twd is not None and float(turnover_twd) >= HARD_MIN_TURNOVER_EXEMPT_TWD)
+            or (med_turn_20d_twd is not None and float(med_turn_20d_twd) >= HARD_MIN_TURNOVER_EXEMPT_TWD)
+        )
+        is_low_vol_and_low_turnover = vol < HARD_MIN_VOLUME_LOTS and not has_high_turnover_exempt
+        if is_abs_illiquid or is_low_vol_and_low_turnover:
+            amt_note = f"、成交額 {float(turnover_twd) / 1e8:.2f} 億" if turnover_twd is not None else ""
+            warnings.append(
+                f"最新日成交量 {vol:,.0f} 張 < {HARD_MIN_VOLUME_LOTS} 張{amt_note}（流動性陷阱）"
+            )
     op_margin = metrics.get("op_margin_pct")
     contract_liab = metrics.get("contract_liab")
     if op_margin is not None and op_margin < 0 and (

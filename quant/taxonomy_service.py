@@ -113,18 +113,25 @@ DEFAULT_LIQUIDITY_TIERS: tuple[dict[str, float | int | None], ...] = (
         "min_med_tx_20d": 500,
     },
     {
-        "max_price": 500.0,
-        "min_med_vol_20d_lots": 1200,
+        "max_price": 300.0,
+        "min_med_vol_20d_lots": 1000,
         "min_med_turnover_20d_twd": 200_000_000.0,
-        "min_today_vol_lots": 700,
+        "min_today_vol_lots": 500,
         "min_med_tx_20d": 600,
     },
     {
+        "max_price": 1000.0,
+        "min_med_vol_20d_lots": 500,
+        "min_med_turnover_20d_twd": 250_000_000.0,
+        "min_today_vol_lots": 300,
+        "min_med_tx_20d": 400,
+    },
+    {
         "max_price": None,
-        "min_med_vol_20d_lots": 800,
-        "min_med_turnover_20d_twd": 500_000_000.0,
-        "min_today_vol_lots": 500,
-        "min_med_tx_20d": 800,
+        "min_med_vol_20d_lots": 200,
+        "min_med_turnover_20d_twd": 300_000_000.0,
+        "min_today_vol_lots": 120,
+        "min_med_tx_20d": 200,
     },
 )
 

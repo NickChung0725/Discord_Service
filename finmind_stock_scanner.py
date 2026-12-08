@@ -11,7 +11,7 @@ import sqlite3
 import sys
 import tempfile
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -44,10 +44,10 @@ MOVING_AVERAGE_PERIODS = (3, 17, 45, 117, 189)
 ALIGNMENT_MIN_GAP_PERCENT = -1.5
 ALIGNMENT_MAX_GAP_PERCENT = 2.5
 ALIGNMENT_MIN_PRICE_TWD = 30.0
-ALIGNMENT_MAX_BIAS17_PCT = 8.0
-ALIGNMENT_MIN_CLOSE_STRENGTH = 0.45
+ALIGNMENT_MAX_BIAS17_PCT = 10.0
+ALIGNMENT_MIN_CLOSE_STRENGTH = 0.30
 ALIGNMENT_MAX_DAILY_DROP_PCT = -3.0
-ALIGNMENT_MIN_MA45_SLOPE_5D_PCT = -0.2
+ALIGNMENT_MIN_MA45_SLOPE_5D_PCT = -1.0
 CORPORATE_ACTION_GAP_GUARD_PCT = 11.0
 NEAR_CROSS_PERCENT = ALIGNMENT_MAX_GAP_PERCENT
 REQUEST_PAUSE_SECONDS = 6.2
@@ -64,10 +64,11 @@ REBOUND_WATCHLIST_HEADERS = list(SHEET_SCHEMAS[REBOUND_WATCHLIST_SHEET_NAME])
 REBOUND_SUPPORT_MIN_PCT = -1.5
 REBOUND_SUPPORT_MAX_PCT = 2.5
 REBOUND_MIN_RETURN_TO_MA17_PCT = 5.0
+REBOUND_R1_MIN_ROOM_PCT = 3.0
 REBOUND_MIN_CLOSE_STRENGTH = 0.55
 REBOUND_LOOKBACK_DAYS = 60
 REBOUND_R2_MAX_CLOSE_GAP_PCT = 7.0
-REBOUND_R2_MIN_L12_GAP_PCT = -4.0
+REBOUND_R2_MIN_L12_GAP_PCT = -5.0
 REBOUND_MIN_DROP_ATR_MULT = 3.5
 REBOUND_MIN_RR_RATIO = 1.2
 REBOUND_CSV_COLUMNS = [
@@ -2419,6 +2420,7 @@ def classify_latest_signal(
     max_bias17_pct: float = ALIGNMENT_MAX_BIAS17_PCT,
     min_close_strength: float = ALIGNMENT_MIN_CLOSE_STRENGTH,
     max_daily_drop_pct: float = ALIGNMENT_MAX_DAILY_DROP_PCT,
+    min_ma45_slope_5d_pct: float = ALIGNMENT_MIN_MA45_SLOPE_5D_PCT,
     require_converging_slope: bool = True,
     gap_guard_pct: float = CORPORATE_ACTION_GAP_GUARD_PCT,
     benchmark_close: pd.Series | None = None,
@@ -2496,7 +2498,7 @@ def classify_latest_signal(
             ma45_prev5 = float(usable.iloc[-6]["MA45"])
             if ma45_prev5 > 0:
                 ma45_slope_5d = (ma45 - ma45_prev5) / ma45_prev5 * 100.0
-                if ma45_slope_5d < ALIGNMENT_MIN_MA45_SLOPE_5D_PCT:
+                if ma45_slope_5d < float(min_ma45_slope_5d_pct):
                     return None
 
     # 5. 短線乖離與當日 K 線品質檢核
@@ -2611,6 +2613,10 @@ def classify_rebound_signal(
     lookback_days: int = REBOUND_LOOKBACK_DAYS,
     min_price: float = ALIGNMENT_MIN_PRICE_TWD,
     enable_r2: bool = True,
+    support_mas: Sequence[str] | None = None,
+    r1_min_room_pct: float | None = None,
+    r1_min_rr_ratio: float | None = None,
+    r1_require_momentum_turn: bool = False,
     r2_max_close_gap_pct: float = REBOUND_R2_MAX_CLOSE_GAP_PCT,
     r2_min_l12_gap_pct: float = REBOUND_R2_MIN_L12_GAP_PCT,
     min_drop_atr_mult: float = REBOUND_MIN_DROP_ATR_MULT,
@@ -2721,10 +2727,15 @@ def classify_rebound_signal(
     vol_ma5_num = _parse_optional_float(vol_metrics.get("vol_ma5_lots"))
     vol_ma20_num = _parse_optional_float(vol_metrics.get("vol_ma20_lots"))
 
+    allowed_support_mas = {str(m).strip().upper() for m in support_mas} if support_mas else {"45MA", "117MA", "189MA"}
     support_candidates = [
-        ("45MA", ma45, _ma_slope_non_negative(usable["MA45"])),
-        ("117MA", ma117, _ma_slope_non_negative(usable["MA117"])),
-        ("189MA", ma189, _ma_slope_non_negative(usable["MA189"])),
+        item
+        for item in (
+            ("45MA", ma45, _ma_slope_non_negative(usable["MA45"])),
+            ("117MA", ma117, _ma_slope_non_negative(usable["MA117"])),
+            ("189MA", ma189, _ma_slope_non_negative(usable["MA189"])),
+        )
+        if item[0] in allowed_support_mas
     ]
 
     # 3A. 嘗試劇本 R1：REBOUND_TOUCH_HOLD（當日回踩支撐止穩）
@@ -2744,7 +2755,8 @@ def classify_rebound_signal(
     room_from_support_pct = room_from_close_pct
     potential_return_pct = room_from_close_pct
 
-    if r1_matches and close < ma17 and round(room_from_close_pct, 4) >= REBOUND_MIN_RETURN_TO_MA17_PCT:
+    eff_r1_room_min = float(r1_min_room_pct) if r1_min_room_pct is not None else REBOUND_MIN_RETURN_TO_MA17_PCT
+    if r1_matches and close < ma17 and round(room_from_close_pct, 4) >= eff_r1_room_min:
         if round(close_strength, 4) >= REBOUND_MIN_CLOSE_STRENGTH:
             # 動能防接刀：拒絕單日重挫 <= -4.5%，或連跌 + MACD 綠柱擴大 + KD 死叉
             single_day_crash = day_ret_pct is not None and day_ret_pct <= -4.5
@@ -2760,6 +2772,13 @@ def classify_rebound_signal(
                 and d9 is not None
                 and k9 < d9
             )
+            # SASD v6.5.1：R1 動能止穩確認（KD 金叉或 MACD 柱狀改善；缺指標時不誤殺）
+            mom_turn_ok = True
+            if r1_require_momentum_turn:
+                has_kd = k9 is not None and d9 is not None
+                has_osc = osc_t is not None and osc_prev is not None
+                if has_kd or has_osc:
+                    mom_turn_ok = (has_kd and k9 > d9) or (has_osc and osc_t > osc_prev)
             # 回檔量縮止穩檢核（若爆量 > 1.5x 僅在收紅且強收腳 >= 0.70 視為換手止跌放行）
             vol_ok = True
             if require_volume_contraction and vol_lots_num is not None and vol_ma20_num is not None and vol_ma20_num > 0:
@@ -2771,7 +2790,7 @@ def classify_rebound_signal(
                 elif vol_ratio > 1.2 and not (ma5_contracted or strong_reversal_bar):
                     vol_ok = False
 
-            if not falling_knife and vol_ok:
+            if not falling_knife and vol_ok and mom_turn_ok:
                 support_ma, support_price, support_gap_pct = min(r1_matches, key=lambda x: abs(x[2]))
                 room_from_support_pct = (ma17 - support_price) / support_price * 100.0 if support_price > 0 else room_from_close_pct
                 potential_return_pct = room_from_close_pct
@@ -2836,7 +2855,12 @@ def classify_rebound_signal(
         or {}
     )
     rr_val = _parse_optional_float(setup_info.get("deterministic_rr_ratio"))
-    if min_rr_ratio > 0 and rr_val is not None and rr_val < float(min_rr_ratio):
+    eff_min_rr = (
+        float(r1_min_rr_ratio)
+        if (rebound_subtype == "REBOUND_TOUCH_HOLD" and r1_min_rr_ratio is not None)
+        else float(min_rr_ratio)
+    )
+    if eff_min_rr > 0 and rr_val is not None and rr_val < eff_min_rr:
         return None
 
     date_val = (
@@ -5304,7 +5328,7 @@ def _configured_universe(
             & ~sid_series.isin(excluded_ids)
         )
         if only_4digits:
-            mask = mask & sid_series.str.match(FOUR_DIGIT_RE)
+            mask = mask & sid_series.str.match(FOUR_DIGIT_RE) & (~sid_series.str.startswith("00"))
         market_stocks = market_stocks.loc[mask].copy()
 
         if enable_prefilter and (daily_snapshot is not None or registry_stocks is not None):
@@ -5419,6 +5443,9 @@ def _signal_kwargs_from_config(
         "max_bias17_pct": float(config.get("alignment_max_bias17_pct", ALIGNMENT_MAX_BIAS17_PCT)),
         "min_close_strength": float(config.get("alignment_min_close_strength", ALIGNMENT_MIN_CLOSE_STRENGTH)),
         "max_daily_drop_pct": float(config.get("alignment_max_daily_drop_pct", ALIGNMENT_MAX_DAILY_DROP_PCT)),
+        "min_ma45_slope_5d_pct": float(
+            config.get("alignment_min_ma45_slope_5d_pct", ALIGNMENT_MIN_MA45_SLOPE_5D_PCT)
+        ),
         "gap_guard_pct": float(config.get("corporate_action_gap_guard_pct", CORPORATE_ACTION_GAP_GUARD_PCT)),
     }
     if benchmark_close is not None:
@@ -5464,6 +5491,18 @@ def scan_rebound_from_prices(
         "lookback_days": lookback_days,
         "min_price": min_price_val,
         "enable_r2": bool(cfg.get("rebound_enable_r2", True)),
+        "support_mas": cfg.get("rebound_support_mas") if isinstance(cfg.get("rebound_support_mas"), list) else None,
+        "r1_min_room_pct": (
+            float(cfg["rebound_r1_min_room_pct"])
+            if cfg.get("rebound_r1_min_room_pct") is not None
+            else None
+        ),
+        "r1_min_rr_ratio": (
+            float(cfg["rebound_r1_min_rr_ratio"])
+            if cfg.get("rebound_r1_min_rr_ratio") is not None
+            else None
+        ),
+        "r1_require_momentum_turn": bool(cfg.get("rebound_r1_require_momentum_turn", False)),
         "r2_max_close_gap_pct": float(cfg.get("rebound_r2_max_close_gap_pct", REBOUND_R2_MAX_CLOSE_GAP_PCT)),
         "r2_min_l12_gap_pct": float(cfg.get("rebound_r2_min_l12_gap_pct", REBOUND_R2_MIN_L12_GAP_PCT)),
         "min_drop_atr_mult": float(cfg.get("rebound_min_drop_atr_mult", REBOUND_MIN_DROP_ATR_MULT)),
@@ -5513,7 +5552,7 @@ def scan_rebound_from_prices(
     rebound_df = pd.DataFrame(rebounds, columns=REBOUND_CSV_COLUMNS)
     if not rebound_df.empty:
         rebound_df["_subtype_rank"] = rebound_df["rebound_subtype"].map(
-            lambda s: 0 if str(s) == "REBOUND_TOUCH_HOLD" else 1
+            lambda s: 0 if str(s) == "W_BOTTOM_PULLBACK_SETUP" else 1
         )
         rebound_df["_rr_sort"] = pd.to_numeric(rebound_df["deterministic_rr_ratio"], errors="coerce").fillna(0.0)
         rebound_df["_room_sort"] = pd.to_numeric(rebound_df["room_from_close_pct"], errors="coerce").fillna(0.0)
@@ -5832,7 +5871,7 @@ def _scan_universe_from_market_lake(
 
     for sid_raw, grp in bars_all.groupby("stock_id", sort=False):
         sid = str(sid_raw).strip()
-        if sid in excluded_ids or (only_4digits and not FOUR_DIGIT_RE.match(sid)):
+        if sid in excluded_ids or (only_4digits and (not FOUR_DIGIT_RE.match(sid) or sid.startswith("00"))):
             continue
         meta_info = info_lookup.get(sid, {})
         first = grp.iloc[0]
@@ -5841,13 +5880,23 @@ def _scan_universe_from_market_lake(
         mkt = str(first.get("market") or "").strip() or meta_info.get("market") or "上市"
         if ind in excluded_cats or (allowed_markets and mkt not in allowed_markets):
             continue
+        # prices.csv 同步供給 22:00 回檔與 VCP 潛伏雷達，故納入 0.7x 量縮容許；
+        # 19:00 多頭訊號另行要求 1.0x 完整當日量能，避免量縮回檔/VCP 標的提前被吞掉。
         if not passes_liquidity_median_guard(
             grp,
             min_med_turn,
             min_price=min_price_val,
             liquidity_tiers=tiers_cfg,
+            allow_volume_contraction=True,
         ):
             continue
+        passes_strict_today_liq = passes_liquidity_median_guard(
+            grp,
+            min_med_turn,
+            min_price=min_price_val,
+            liquidity_tiers=tiers_cfg,
+            allow_volume_contraction=False,
+        )
         try:
             analyzed = add_moving_averages(grp)
             analyzed = analyzed.loc[analyzed["date"] >= pd.Timestamp(report_start)].copy()
@@ -5859,7 +5908,7 @@ def _scan_universe_from_market_lake(
             analyzed["market"] = mkt
             analyzed = analyzed.loc[:, meta_cols + [c for c in analyzed.columns if c not in meta_cols]]
             all_prices.append(analyzed)
-            if sid not in disp_ids:
+            if sid not in disp_ids and passes_strict_today_liq:
                 sig = classify_latest_alignment_signal(analyzed, **sig_opts)
                 if sig is not None:
                     alignment_signals.append(

@@ -638,9 +638,10 @@ def compare_strategies(
                 sig_v65 = classify_latest_signal(
                     win_slice,
                     min_price=min_price,
-                    max_bias17_pct=float(cfg.get("alignment_max_bias17_pct", 8.0)),
-                    min_close_strength=float(cfg.get("alignment_min_close_strength", 0.45)),
+                    max_bias17_pct=float(cfg.get("alignment_max_bias17_pct", 10.0)),
+                    min_close_strength=float(cfg.get("alignment_min_close_strength", 0.30)),
                     max_daily_drop_pct=float(cfg.get("alignment_max_daily_drop_pct", -3.0)),
+                    min_ma45_slope_5d_pct=float(cfg.get("alignment_min_ma45_slope_5d_pct", -1.0)),
                 )
                 if sig_v65 is not None:
                     rs_v = _safe_float(cur.get("rs_20d_pct"))
@@ -654,8 +655,24 @@ def compare_strategies(
                     win_slice,
                     min_price=min_price,
                     enable_r2=bool(cfg.get("rebound_enable_r2", True)),
+                    support_mas=(
+                        cfg.get("rebound_support_mas")
+                        if isinstance(cfg.get("rebound_support_mas"), list)
+                        else None
+                    ),
+                    r1_min_room_pct=(
+                        float(cfg["rebound_r1_min_room_pct"])
+                        if cfg.get("rebound_r1_min_room_pct") is not None
+                        else None
+                    ),
+                    r1_min_rr_ratio=(
+                        float(cfg["rebound_r1_min_rr_ratio"])
+                        if cfg.get("rebound_r1_min_rr_ratio") is not None
+                        else None
+                    ),
+                    r1_require_momentum_turn=bool(cfg.get("rebound_r1_require_momentum_turn", False)),
                     r2_max_close_gap_pct=float(cfg.get("rebound_r2_max_close_gap_pct", 7.0)),
-                    r2_min_l12_gap_pct=float(cfg.get("rebound_r2_min_l12_gap_pct", -4.0)),
+                    r2_min_l12_gap_pct=float(cfg.get("rebound_r2_min_l12_gap_pct", -5.0)),
                     min_drop_atr_mult=float(cfg.get("rebound_min_drop_atr_mult", 3.5)),
                     min_rr_ratio=float(cfg.get("rebound_min_rr_ratio", 1.2)),
                     require_volume_contraction=bool(cfg.get("rebound_require_volume_contraction", True)),

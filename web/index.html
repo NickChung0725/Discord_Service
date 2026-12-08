@@ -99,8 +99,14 @@
     .price-ruler { display: block; width: 100%; max-width: 400px; }
     svg text { fill: var(--tx); font-size: 12px; }
     details { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 10px; }
-    summary { cursor: pointer; color: var(--blu); }
+    summary { cursor: pointer; color: var(--blu); font-weight: 600; }
     details p { margin: 8px 0; font-size: 14px; }
+    .method-block { margin: 12px 0; padding: 12px 14px; background: var(--soft); border: 1px solid var(--line); border-radius: 10px; }
+    .method-block h3 { margin: 0 0 8px; font-size: 14.5px; color: var(--tx); }
+    .method-list { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.65; }
+    .method-list li { margin: 4px 0; }
+    .method-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #fff; border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; color: #1e3a8a; }
+    .method-table th, .method-table td { font-size: 12.5px; padding: 6px 8px; white-space: nowrap; }
     .action-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .search-item-head .action-links, .simple-row .action-links { margin-top: 0; }
     .simple-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -180,7 +186,78 @@
         <h2>🔎 方法與資料透明度</h2>
         <div id="transparency"></div>
         <details>
-          <summary>🧪 查看方法論</summary>
+          <summary>📐 查看進入 AI 篩選的量化漏斗與完整公式（v6.5.2）</summary>
+          <p class="note">所有候選股皆須依序通過「四級價位流動性護欄 → 策略量化公式 → Stage 0 硬性排雷」才會進入兩階段 AI 深度審計（寧缺勿濫、保護零股進出不滑價）。</p>
+
+          <div class="method-block">
+            <h3>階段 0｜全市場母體與「四級價位流動性 AND 護欄」</h3>
+            <ul class="method-list">
+              <li><b>母體淨化</b>：僅限上市／上櫃 4 碼普通股，排除 <span class="method-code">00xx</span> ETF、權證、創新板、存託憑證、已下市股、當日處置股、收盤價 <span class="method-code">&lt; 30 元</span>，以及近 60 日未前複權單日異常跳空 <span class="method-code">&gt; 11%</span> 之標的。</li>
+              <li><b>近 20 日中位數四級 AND 護欄</b>（嚴禁使用平均數，防單日爆量誘多與盤中零股滑價；22:00 回檔與 VCP 潛伏模式容許量縮，今日張數放寬為 <span class="method-code">0.7×</span>）：</li>
+            </ul>
+            <div class="scroll" style="margin-top:8px;">
+              <table class="method-table">
+                <thead>
+                  <tr><th>股價區間</th><th>20 日量中位數</th><th>20 日成交額中位數</th><th>今日成交量</th><th>20 日成交筆數中位數</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>30 ～ 100 元</td><td>≥ 2,000 張</td><td>≥ 1.2 億元</td><td>≥ 1,000 張</td><td>≥ 500 筆</td></tr>
+                  <tr><td>100 ～ 300 元</td><td>≥ 1,000 張</td><td>≥ 2.0 億元</td><td>≥ 500 張</td><td>≥ 600 筆</td></tr>
+                  <tr><td>300 ～ 1,000 元</td><td>≥ 500 張</td><td>≥ 2.5 億元</td><td>≥ 300 張</td><td>≥ 400 筆</td></tr>
+                  <tr><td>≥ 1,000 元（千金股）</td><td>≥ 200 張</td><td>≥ 3.0 億元</td><td>≥ 120 張</td><td>≥ 200 筆</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="method-block">
+            <h3>階段 1A｜🔥 19:00 多頭趨勢初篩（進入 21:30 右側順勢 AI 嚴選）</h3>
+            <ul class="method-list">
+              <li><b>長線多頭排列</b>：<span class="method-code">MA45 &gt; MA117 &gt; MA189</span>，且 <span class="method-code">收盤 ≥ max(MA17, MA45)</span>、<span class="method-code">MA3 ≥ max(MA17, MA45, MA117, MA189)</span>。</li>
+              <li><b>剛起漲黃金區間</b>：以 45MA 為基準 <span class="method-code">gap = (MA17 − MA45) / MA45 × 100%</span>，須落於 <span class="method-code">[-1.5%, +2.5%]</span>（<span class="method-code">&lt; 0%</span> 標記「即將金叉」、<span class="method-code">≥ 0%</span> 標記「剛金叉起漲」）。</li>
+              <li><b>均線斜率與收斂</b>：<span class="method-code">MA17 ≥ 前日 MA17</span>；「即將金叉」時須滿足 <span class="method-code">gap &gt; 前日 gap</span>（杜絕剛死叉假訊號）；且 <span class="method-code">MA45 近 5 日斜率 ≥ -1.0%</span>（保留底部剛翻揚起漲段）。</li>
+              <li><b>防追高與 K 線品質</b>：
+                短線乖離 <span class="method-code">bias17 = (收盤 − MA17) / MA17 ≤ +10.0%</span>、
+                單日漲跌幅 <span class="method-code">≥ -3.0%</span>、
+                收盤強度 <span class="method-code">(收 − 低) / (高 − 低) ≥ 0.30</span>、
+                20 日相對大盤超額報酬 <span class="method-code">RS_20d = 個股20日報酬 − 加權20日報酬 ≥ -2.0%</span>。
+              </li>
+              <li><b>進 AI 配額排序</b>：若超過 25 檔，依「新進／轉強突破 → 17MA 上揚 → RS 較強 → 乖離較低 → gap 較小」取前 <b>25 檔</b>進入 AI 單股財報診斷。</li>
+            </ul>
+          </div>
+
+          <div class="method-block">
+            <h3>階段 1B｜🛡️ 22:00 長均線回檔初篩（進入 22:00 型態 A 反彈 AI 嚴選）</h3>
+            <ul class="method-list">
+              <li><b>長線護體與超跌門檻</b>：<span class="method-code">MA45 ≥ MA117 &gt; MA189</span>（或權值深跌特例 <span class="method-code">MA117 &gt; MA189 ∧ MA189上揚 ∧ 收盤 &gt; 0.985×MA189</span>）；近 60 日高點 <span class="method-code">high_60d</span> 回落幅度 <span class="method-code">≥ 10%</span> 且標準化回落 <span class="method-code">(high_60d − 收盤) / ATR14 ≥ 3.5</span>。</li>
+              <li><b>機構長均線支撐牆</b>：僅採近 5 日斜率 <span class="method-code">≥ 0</span> 之 <b>117MA（半年線）與 189MA（年線）</b>（經 2 年全市場實證排除回檔假支撐 45MA）。</li>
+              <li><b>劇本 R2｜W 底右腳預掛（優先權重）</b>：近 12 日左腳低點回測長均線 <span class="method-code">l12_gap ∈ [-5.0%, +2.0%]</span>、現價反彈至 <span class="method-code">close_gap ∈ (+2.5%, +7.0%]</span> 且 <span class="method-code">收盤 ≤ 1.02×MA17</span>、支撐往 17MA 空間 <span class="method-code">≥ 5.0%</span>、<span class="method-code">K9 &gt; D9 (K9 &lt; 75)</span>、<span class="method-code">MACD 柱狀改善</span>、逼近壓力後量縮或上影線，且確定性風報比 <span class="method-code">R:R = (TP1 − 買區上緣) / (買區上緣 − 停損) ≥ 1.2</span>。</li>
+              <li><b>劇本 R1｜當日回踩止穩</b>：當日收盤落於長均線 <span class="method-code">[-1.5%, +2.5%]</span>、距 17MA 空間 <span class="method-code">≥ 3.0%</span>、<span class="method-code">收盤強度 ≥ 0.55</span>、動能轉強（<span class="method-code">K9 &gt; D9</span> 或 <span class="method-code">MACD_OSC &gt; 前日</span>）、非接刀（單日 <span class="method-code">&gt; -4.5%</span> 且非連跌＋綠柱擴大＋KD 死叉）、量縮止穩（量比 <span class="method-code">≤ 1.2×</span>，爆量 <span class="method-code">&gt; 1.5×</span> 僅收紅且收盤強度 <span class="method-code">≥ 0.70</span> 放行）。</li>
+              <li><b>進 AI 預篩配額</b>：以 100 分制（技術 25 ＋ 籌碼 40 ＋ 基本面 35；R2 權重高於 R1，無快取者查本地資料湖並給予中性基準分防冷啟動偏差）取前 <b>12 檔</b>進入 AI 審計。</li>
+            </ul>
+          </div>
+
+          <div class="method-block">
+            <h3>階段 2｜⚡ Stage 0 硬性排雷（0 Token 直接歸入 Avoid）</h3>
+            <ul class="method-list">
+              <li><b>流動性陷阱</b>：<span class="method-code">今日成交量 &lt; 100 張</span>，或（<span class="method-code">今日成交量 &lt; 500 張</span> 且 <span class="method-code">當日與 20 日中位成交額皆 &lt; 1.5 億</span>）。</li>
+              <li><b>本業虧損無護城河</b>：最近一季 <span class="method-code">營益率 &lt; 0%</span> 且 <span class="method-code">合約負債 &lt; 1.0 億</span>。</li>
+              <li><b>主力倒貨散戶接刀</b>：近 5 日 <span class="method-code">三大法人賣超 &gt; 500 張</span> 且 <span class="method-code">融資大增 &gt; 500 張</span> 且 <span class="method-code">融資使用率 ≥ 30%</span>（若投信 5 日買超 ≥ 500 張且低融資 &lt; 6% 或千張大戶 ≥ 70% 則豁免）。</li>
+              <li><b>融資斷頭追繳風險</b>：推估融資維持率落於 <span class="method-code">130% ～ 142%</span> 且近 5 日融資持續增加。</li>
+            </ul>
+          </div>
+
+          <div class="method-block">
+            <h3>階段 3｜🧠 兩階段 AI 審計與大盤紅綠燈配額路由</h3>
+            <ul class="method-list">
+              <li><b>Stage 1（單股深度診斷）</b>：整合財報三率、自由現金流、營收動能、法說會重點與籌碼結構產出單股評分；若超過 12 檔，對過熱股（量比 <span class="method-code">&gt; 4.0×</span> 或 <span class="method-code">收盤 &gt; 1.12×MA17</span>）先扣 20 分，並限制同次產業最多 3 檔，精選前 <b>12 檔</b>送入決選。</li>
+              <li><b>Stage 2（紅藍軍對抗投資委員會）</b>：結合隔夜美股（費半、台積電 ADR、VIX、台幣匯率）與大盤紅綠燈，同次產業最多入選 <b>2 檔</b>，輸出三階低接掛單（30%／40%／30%）、TP1／TP2 與硬停損。🔴 紅燈自動關閉右側追高、僅保留最多 1 檔 Style B 防禦低接。</li>
+              <li><b>附錄（Shadow 觀察中）｜🔭 19:00 三軌早期潛伏雷達</b>：盤後同步掃描「A 營收加速＋法人共識吸籌（投信未倒貨）」、「B VCP 布林壓縮 ≤ PR25＋均線糾結量縮」、「C 年線走平底部初升段」存於本地觀察，驗證期暫不消耗 AI Token。</li>
+            </ul>
+          </div>
+        </details>
+        <details>
+          <summary>🧪 查看方法論（結算、成本與績效審計規則）</summary>
           <p>結算規則：推薦後最多追蹤 10 個交易日，三批掛單（30%／40%／30%）5 日內未到價視為未成交；同日同時觸及停損與停利時，以停損認定。</p>
           <p>成本：進場價計入 0.5% 摩擦成本（手續費、證交稅、滑價）。</p>
           <p>累計損益：假設資金均分給所有已結算標的、不複利，依推薦日排序；最大回撤以此曲線計算。未套用建議權重與總倉位，不等於實際帳戶績效。</p>
@@ -539,7 +616,7 @@
         el.transparency.innerHTML = `
           <div class="scroll"><table>
             <tr><th>資料</th><th>來源</th><th>資料日期</th></tr>
-            <tr><td>📊 加權指數、均線</td><td>FinMind</td><td>${escapeHtml(daily.date)} 收盤</td></tr>
+            <tr><td>📊 日線行情、均線與法人</td><td>TWSE / TPEx 本地資料湖 ＋ FinMind</td><td>${escapeHtml(daily.date)} 收盤</td></tr>
             <tr><td>💳 融資餘額</td><td>證交所 TWSE、櫃買中心 TPEx</td><td>${escapeHtml(m.margin_date || "—")}</td></tr>
             <tr><td>🌎 VIX、費半、台積電 ADR、匯率</td><td>Yahoo Finance（供 AI 總評參考）</td><td>見策略總評</td></tr>
             <tr><td>🧮 對答案與績效</td><td>本系統盤後審計</td><td>${escapeHtml(daily.last_verified_date || "—")}</td></tr>

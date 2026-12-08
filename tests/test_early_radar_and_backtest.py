@@ -213,6 +213,95 @@ class EarlyRadarAndBacktestTests(unittest.TestCase):
             self.assertTrue(aa["is_private"])
             self.assertIn("處置效應比值", aa["markdown"])
 
+    def test_v652_empirical_calibration_guards_and_bugfixes(self) -> None:
+        from alignment_ai_picker import _score_rebound_candidate, hard_prefilter
+        from finmind_stock_scanner import classify_rebound_signal, passes_liquidity_median_guard
+        from fundamental_analyzer import build_hard_warnings
+        from taxonomy_service import DEFAULT_LIQUIDITY_TIERS
+
+        # 1. 4-tier liquidity rescues >=1,000 TWD千金股 (e.g. 信驊 10,955 元, 450張 = 49億)
+        dates = pd.bdate_range("2026-10-01", periods=25)
+        high_px_df = pd.DataFrame(
+            {
+                "date": dates,
+                "close": [10_000.0] * 25,
+                "Trading_Volume": [380_000] * 25,  # 380 lots
+                "Trading_money": [3_800_000_000.0] * 25,  # 38 億
+                "Trading_turnover": [500] * 25,
+            }
+        )
+        self.assertTrue(
+            passes_liquidity_median_guard(high_px_df, 120_000_000.0, min_price=30.0, liquidity_tiers=DEFAULT_LIQUIDITY_TIERS)
+        )
+
+        # 2. Stage 0 turnover-aware liquidity check: 380 lots @ 10,000 TWD (=38億) or healthy 20d median
+        # turnover >= 1.5億 during rebound volume contraction must NOT be killed,
+        # while 380 lots @ 50 TWD (=0.19億, no high 20d median) MUST be killed.
+        self.assertEqual(build_hard_warnings({"vol_lots": 380, "close": 10_000.0}), [])
+        self.assertEqual(build_hard_warnings({"vol_lots": 237, "close": 390.0, "med_turnover_20d_yi": 2.69}), [])
+        self.assertTrue(build_hard_warnings({"vol_lots": 380, "close": 50.0}))
+        self.assertTrue(build_hard_warnings({"vol_lots": 80, "close": 10_000.0, "med_turnover_20d_yi": 5.0}))  # < 100 lots absolute floor
+
+        frame_s0 = pd.DataFrame(
+            [
+                {"stock_id": "5274", "close": 10_000.0, "vol_lots": 380},
+                {"stock_id": "5234", "close": 390.0, "vol_lots": 237, "med_turnover_20d_yi": 2.69},
+                {"stock_id": "9998", "close": 50.0, "vol_lots": 380},
+            ]
+        )
+        kept_s0, avoid_s0 = hard_prefilter(frame_s0, {})
+        self.assertEqual(list(kept_s0["stock_id"]), ["5274", "5234"])
+        self.assertEqual([a["stock_id"] for a in avoid_s0], ["9998"])
+
+        # 3. Radar A rejects heavy trust dumping (-31,573 lots) even when total inst_5d >= 500
+        tech_ok = {
+            "close": 260.0,
+            "ma17": 254.0,
+            "ma45": 254.0,
+            "bias17_pct": 2.4,
+            "day_ret_pct": -1.0,
+        }
+        ok_dump, _, _ = evaluate_radar_a_accum(
+            tech_ok,
+            rev_info={"yoy_pct": 96.0, "prev_yoy_pct": 80.0, "mom_pct": 7.8},
+            inst_info={"trust_5d_lots": -31573.0, "inst_5d_lots": 10964.0, "inst_pos_days_5d": 4},
+        )
+        self.assertFalse(ok_dump)
+
+        # 4. Rebound scoring ranks W_BOTTOM_PULLBACK_SETUP (R2) > REBOUND_TOUCH_HOLD (R1)
+        common_row = {
+            "stock_id": "2609",
+            "close": 56.0,
+            "vol_lots": 5000,
+            "K9": 45.0,
+            "D9": 40.0,
+            "MACD_OSC": 0.1,
+            "room_from_close_pct": 6.0,
+            "deterministic_rr_ratio": 1.5,
+        }
+        s_r2 = _score_rebound_candidate({**common_row, "rebound_subtype": "W_BOTTOM_PULLBACK_SETUP"})
+        s_r1 = _score_rebound_candidate({**common_row, "rebound_subtype": "REBOUND_TOUCH_HOLD"})
+        self.assertGreater(s_r2, s_r1)
+
+        # 5. Rebound support_mas=["117MA","189MA"] excludes 45MA touch
+        closes = [85.0] * 80 + [100.0] * 85 + [105.0] * 35 + [129.0] * 14 + [125.0, 120.0, 115.0, 112.5, 113.0, 113.0]
+        from finmind_stock_scanner import add_moving_averages
+
+        df_45 = add_moving_averages(
+            pd.DataFrame(
+                {
+                    "stock_id": ["2357"] * len(closes),
+                    "date": pd.date_range("2025-06-01", periods=len(closes), freq="B"),
+                    "close": closes,
+                    "max": [c + 1.0 for c in closes[:-1]] + [114.0],
+                    "min": [c - 1.0 for c in closes[:-1]] + [110.0],
+                    "Trading_Volume": [2_500_000] * (len(closes) - 5) + [1_400_000] * 5,
+                }
+            )
+        )
+        self.assertIsNotNone(classify_rebound_signal(df_45))  # default keeps 45MA compat
+        self.assertIsNone(classify_rebound_signal(df_45, support_mas=("117MA", "189MA")))
+
 
 if __name__ == "__main__":
     unittest.main()

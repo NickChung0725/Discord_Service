@@ -316,11 +316,12 @@ def _score_rebound_candidate(
     cache: object | None = None,
     analyzer: object | None = None,
 ) -> float:
-    """SASD v6.5.0 反彈菁英 100 分制預篩計分：技術共振 (25) + 籌碼底氣 (40) + 基本面硬實力 (35)。
+    """SASD v6.5.2 反彈菁英 100 分制預篩計分：技術共振 (25) + 籌碼底氣 (40) + 基本面硬實力 (35)。
 
-    修正：
-    - R1 (當下觸線止穩) 優先於 R2 (預掛右腳)：6 分 vs 3 分；改以距現價空間與確定性 R:R 加權。
-    - 修復冷啟動偏差：首次入榜且快取無舊資料者，先查本地 market_lake，仍缺資料時給中性基準分
+    實證校準（2 年全市場資料湖 484 日回測）：
+    - R2 (W 底右腳預掛，117/189MA 20D +4.17%, 10D 勝率 55.9%) 實證表現優於 R1 (+2.35%)，
+      權重調整為 R2 6 分 vs R1 4 分；搭配距現價空間與確定性 R:R 加權。
+    - 冷啟動修復：首次入榜且快取無舊資料者，先查本地 market_lake，仍缺資料時給中性基準分
       （籌碼 16/40、基本面 14/35），避免無條件輸給舊熟面孔 75 分。
     """
     sid = str(row.get("stock_id", "")).strip()
@@ -339,10 +340,10 @@ def _score_rebound_candidate(
         tech_score += 4.0
     if osc is not None and osc >= -0.5:
         tech_score += 4.0
-    if subtype == "REBOUND_TOUCH_HOLD":
+    if subtype == "W_BOTTOM_PULLBACK_SETUP":
         tech_score += 6.0
-    elif subtype == "W_BOTTOM_PULLBACK_SETUP":
-        tech_score += 3.0
+    elif subtype == "REBOUND_TOUCH_HOLD":
+        tech_score += 4.0
     if rr_ratio is not None:
         if rr_ratio >= 2.0:
             tech_score += 4.0
@@ -357,7 +358,15 @@ def _score_rebound_candidate(
     has_chip_data = False
     has_fund_data = False
     vol_lots = _parse_optional_num(row.get("vol_lots"))
+    close_px = _parse_optional_num(row.get("close"))
+    med_turn_yi = _parse_optional_num(row.get("med_turnover_20d_yi"))
     hard_metrics: dict[str, object] = {"vol_lots": vol_lots}
+    if close_px is not None and close_px > 0:
+        hard_metrics["close"] = close_px
+        if vol_lots is not None:
+            hard_metrics["turnover_twd"] = vol_lots * close_px * 1000.0
+    if med_turn_yi is not None and med_turn_yi > 0:
+        hard_metrics["med_turnover_20d_yi"] = med_turn_yi
 
     if cache is not None:
         try:
@@ -921,6 +930,14 @@ def hard_prefilter(
         vol = _parse_optional_num(row.get("vol_lots"))
         if vol is not None:
             metrics["vol_lots"] = vol
+        close_px = _parse_optional_num(row.get("close"))
+        if close_px is not None and close_px > 0:
+            metrics.setdefault("close", close_px)
+            if vol is not None:
+                metrics.setdefault("turnover_twd", vol * close_px * 1000.0)
+        med_turn_yi = _parse_optional_num(row.get("med_turnover_20d_yi"))
+        if med_turn_yi is not None and med_turn_yi > 0:
+            metrics.setdefault("med_turnover_20d_yi", med_turn_yi)
         warnings = build_hard_warnings(metrics)
         if warnings:
             pre_filtered.append({"stock_id": stock_id, "reason": HARD_FILTER_TAG + "；".join(warnings)})
