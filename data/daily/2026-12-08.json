@@ -102,6 +102,84 @@
       "watchlist": [],
       "avoid": [],
       "pending_candidates": []
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 22:00 型態A長均線反彈",
+      "status": "READY",
+      "status_badge": "",
+      "total_candidates": 1,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "美股連兩日重挫後12/08微幅止穩（那指+0.43%、台積電ADR+0.44%、費半-0.20%），惟VIX仍處22.48高檔。台股大盤續亮紅燈（收38,976.81，跌破17MA與45MA），融資達5,613.8億且單日再增11.9億，散戶凹單未洗清須嚴防多殺多斷頭。今日總投入上限嚴控20%，全面禁用開盤追價，僅鎖定低Beta防禦權值股採二階分批低接。",
+      "recommended_exposure_pct": 20,
+      "has_false_negative_alert": false,
+      "top_picks": [
+        {
+          "rank": 1,
+          "stock_id": "4904",
+          "stock_name": "遠傳",
+          "sector": "行動通訊與寬頻電信服務",
+          "score": 78,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 20.0,
+          "tactical_type": "⚖️ 低Beta防禦二階低接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/4904/technical-chart",
+            "war_room": "charts/4904_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 104.5,
+            "chase_limit": 104.5,
+            "weighted_avg_entry": 102.25,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 103.0,
+                "weight_pct": 50.0,
+                "text": "回測60日籌碼區下緣VAL(103.5元)與102.5~103.5元大量支撐區，量縮不破且見下影線承接時建倉防踏空。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 101.5,
+                "weight_pct": 50.0,
+                "text": "防範大盤紅燈系統性破線洗盤，掛於12/07法人大買低點(101.5元)與12/01前低左腳(101.0元)附近承接。"
+              }
+            ],
+            "tier1": {
+              "price": 103.0,
+              "text": "【第1批 50% 拉回限價】103.00元（回測60日籌碼區下緣VAL(103.5元)與102.5~103.5元大量支撐區，量縮不破且見下影線承接時建倉防踏空。）"
+            },
+            "tier2": {
+              "price": 101.5,
+              "text": "【第2批 50% 拉回限價】101.50元（防範大盤紅燈系統性破線洗盤，掛於12/07法人大買低點(101.5元)與12/01前低左腳(101.0元)附近承接。）"
+            },
+            "tier3": {
+              "price": 100.0,
+              "text": ""
+            },
+            "tp1": 108.0,
+            "tp2": 113.0,
+            "stop_loss": 99.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "本業獲利、自由現金流與投信鎖碼籌碼俱佳，惟25.00x PE估值偏高且短線量縮測117MA支撐，宜採回檔或帶量轉強波段操作。｜ROE攀升至17.11%，近8季FCF全數為正，屬充沛正現金流｜籌碼底氣：現金殖利率3.65%(配息3.81元)；投信近20日大買9,616張且融資減，屬法人鎖碼｜技術與支撐定位：近20日股價於12/01與12/03在101元築出雙腳長下影線，12/08量縮收黑4,925張回測117MA(104.63元)與0.786回檔(104.5元)。17MA(105元)即將扣低走平，189MA(99.95元)穩步上揚，上檔45MA(108.09元)與60日POC(107.5元)為主要反壓。KD低檔金叉(45.5/32.3)、MACD綠柱收斂至-0.03；投信20日大買9,616張、400張大戶持股93.5%，60日Beta僅0.09具抗跌鎖碼優勢。",
+            "invalidation_rule": "PE達25.00x是否透支未來獲利空間；2026-10營收YoY放緩至5.32%是否持續｜失效退場：若收盤跌破99.5元（失守189MA與百元關卡），或投信連續3日轉賣超逾2,000張且帶量跌破101元前低左腳，即刻執行停損退場。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 本益比25.00x高於同業中位數13.0x甚多，若後續營收成長續放緩，高估值面臨修正壓力；現價104.50元低於60日最大量POC(107.50元)及投信/外資20日成本(106.00~106.50元)，上檔106~108元具實質套牢反壓；12-08開高走低收實體黑K且量縮至4,925張(遠低於20MA量8,814張)，短線動能尚不足以直接突破17MA與45MA ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對25倍PE估值偏高、10月營收年增放緩至5.32%及106~108元套牢反壓之警示，且12/08量縮收黑顯示追價動能不足。故同意採二階配置並將進場價下移至103.0與101.5元，擴大安全邊際並維持逾2倍風報比，嚴守189MA防線。"
+          }
+        }
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }

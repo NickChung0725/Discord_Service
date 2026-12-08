@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-08 21:45:20",
+  "updated_at": "2026-12-08 23:44:40",
   "available_dates": [
     "2026-12-08",
     "2026-12-07",
@@ -2147,6 +2147,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/4904/technical-chart",
       "war_room_url": "charts/4904_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-08",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 78
+        },
         {
           "date": "2026-12-04",
           "strategy_id": "rebound_2200",
