@@ -12,28 +12,28 @@
   <title>MY_STOCK</title>
   <style>
     :root {
-      --bg: #0b0f14;
-      --surface: #111827;
-      --surface-2: #161f30;
-      --surface-3: #0d131f;
-      --border: #243042;
+      --bg: #080c12;
+      --surface: #0f1623;
+      --surface-2: #151f30;
+      --surface-3: #0b1019;
+      --border: #1e293b;
       --border-strong: #334155;
       --text: #e6edf3;
       --text-muted: #94a3b8;
       --text-dim: #64748b;
       --blue: #3b82f6;
-      --blue-soft: rgba(59, 130, 246, 0.14);
+      --blue-soft: rgba(59, 130, 246, 0.13);
       --blue-text: #93c5fd;
       --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.15);
+      --green-soft: rgba(16, 185, 129, 0.13);
       --green-text: #34d399;
       --amber: #f59e0b;
-      --amber-soft: rgba(245, 158, 11, 0.15);
+      --amber-soft: rgba(245, 158, 11, 0.14);
       --amber-text: #fbbf24;
       --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.16);
+      --red-soft: rgba(239, 68, 68, 0.15);
       --red-text: #f87171;
-      --purple-soft: rgba(168, 85, 247, 0.16);
+      --purple-soft: rgba(168, 85, 247, 0.14);
       --purple-text: #d8b4fe;
       --radius: 12px;
       --radius-sm: 8px;
@@ -138,28 +138,36 @@
 
     /* Gap Stress Slider */
     .gap-bar {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-      background: var(--surface-3); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); padding: 6px 12px; font-size: 12.5px;
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius-sm); padding: 7px 12px; font-size: 12px;
     }
-    .gap-bar input[type="range"] { width: 150px; accent-color: var(--amber); }
+    .gap-bar input[type="range"] { width: 130px; accent-color: var(--amber); }
+    .gap-presets { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+    .gap-chip {
+      border: 1px solid var(--border); background: var(--surface-3); color: var(--text-muted);
+      border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 600;
+    }
+    .gap-chip:hover { border-color: var(--amber); color: var(--amber-text); }
+    .gap-chip.active { border-color: var(--amber); background: var(--amber-soft); color: var(--amber-text); }
 
     /* Macro Strip */
     .macro-strip {
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px;
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 7px 10px; cursor: pointer;
+      padding: 8px 12px; cursor: pointer; transition: border-color 0.15s;
     }
+    .macro-strip:hover { border-color: var(--border-strong); }
     .macro-detail {
-      margin-top: 6px; padding: 10px 12px; background: var(--surface-3);
+      margin-top: 6px; padding: 12px 14px; background: var(--surface-3);
       border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px;
-      color: var(--text-muted);
+      color: var(--text-muted); line-height: 1.65;
     }
 
     /* Main Layout */
-    .container { max-width: 1320px; margin: 0 auto; padding: 14px 16px 80px; display: flex; flex-direction: column; gap: 16px; }
-    .section-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-    .section-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .container { max-width: 1280px; margin: 0 auto; padding: 16px 18px 84px; display: flex; flex-direction: column; gap: 18px; }
+    .section-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-title { margin: 0; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 6px; letter-spacing: 0.2px; }
 
     /* Pool Tabs & KPI Grid */
     .pill-group { display: inline-flex; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px; gap: 3px; }
@@ -168,51 +176,69 @@
       padding: 5px 12px; border-radius: 999px; font-weight: 600;
     }
     .pill-btn.active { background: var(--blue); color: #fff; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
     .card {
       background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px;
+      border-radius: var(--radius); padding: 15px 16px;
     }
-    .kpi-label { font-size: 12px; color: var(--text-muted); margin-bottom: 4px; }
+    .kpi-label { font-size: 11.5px; color: var(--text-muted); margin-bottom: 5px; font-weight: 600; letter-spacing: 0.2px; }
     .kpi-val { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; }
-    .kpi-sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 5px; }
 
     /* Boss Key Blur */
     body.boss-mode .money { filter: blur(8px); user-select: none; }
 
     /* Battle Queue */
     .brief-box {
-      background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(16,185,129,0.06));
-      border: 1px solid rgba(59,130,246,0.3); border-radius: var(--radius); padding: 12px 14px;
-      font-size: 13px;
+      background: linear-gradient(135deg, rgba(59,130,246,0.09), rgba(16,185,129,0.04));
+      border: 1px solid rgba(59,130,246,0.28); border-radius: var(--radius); padding: 14px 16px;
+      font-size: 13.5px; line-height: 1.6;
     }
     .brief-full {
       margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border);
       white-space: pre-wrap; font-size: 12.5px; color: var(--text-muted); max-height: 360px; overflow-y: auto;
     }
-    .queue-group { margin-top: 10px; }
+    .queue-group { margin-top: 12px; }
     .queue-group-hdr {
-      font-size: 13px; font-weight: 700; padding: 6px 10px; border-radius: var(--radius-sm);
+      font-size: 12.5px; font-weight: 700; padding: 7px 12px; border-radius: var(--radius-sm);
       display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; cursor: pointer;
     }
-    .q-p0 { background: rgba(239,68,68,0.14); border: 1px solid rgba(239,68,68,0.4); color: #fca5a5; }
-    .q-p1 { background: rgba(16,185,129,0.14); border: 1px solid rgba(16,185,129,0.4); color: #6ee7b7; }
-    .q-p2 { background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.4); color: #fcd34d; }
+    .q-p0 { background: rgba(239,68,68,0.13); border: 1px solid rgba(239,68,68,0.38); color: #fca5a5; }
+    .q-p1 { background: rgba(16,185,129,0.13); border: 1px solid rgba(16,185,129,0.38); color: #6ee7b7; }
+    .q-p2 { background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.38); color: #fcd34d; }
     .q-p3 { background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); }
 
     .action-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; }
     .action-card {
       background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 12px; display: flex; flex-direction: column; gap: 7px; transition: opacity 0.2s, border-color 0.15s;
+      padding: 13px 14px; display: flex; flex-direction: column; gap: 8px; transition: opacity 0.2s, border-color 0.15s;
     }
     .action-card:hover { border-color: var(--blue); }
     .action-card.done { opacity: 0.48; }
+    .line-clamp-2 {
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
     .copy-chip {
-      display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px;
       border-radius: 6px; background: var(--surface-3); border: 1px solid var(--border-strong);
-      font-size: 12.5px; font-weight: 700; cursor: pointer;
+      font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color 0.12s, color 0.12s;
     }
     .copy-chip:hover { border-color: var(--blue); color: var(--blue-text); }
+    .copy-chip.tranche-ready { border-color: rgba(59,130,246,0.45); background: var(--blue-soft); color: var(--blue-text); }
+    .copy-chip.tranche-deferred { border-style: dashed; border-color: rgba(245,158,11,0.45); color: var(--amber-text); opacity: 0.88; }
+    .opp-card {
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 10px;
+      background: var(--surface-3); display: flex; flex-direction: column; gap: 8px;
+    }
+    .opp-card:last-child { margin-bottom: 0; }
+    .subtle-details {
+      border-top: 1px solid var(--border); padding-top: 7px; font-size: 12px; color: var(--text-muted);
+    }
+    .subtle-details summary {
+      cursor: pointer; color: var(--text-dim); font-weight: 600; user-select: none; list-style: none;
+    }
+    .subtle-details summary:hover { color: var(--blue-text); }
+    .subtle-details[open] summary { color: var(--blue-text); margin-bottom: 6px; }
 
     /* Holdings Table */
     .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
@@ -431,26 +457,34 @@
     </header>
 
     <main class="container">
-      <!-- Scrollable Top Context (Alerts, Gap Stress Slider, Macro Strip) -->
+      <!-- Scrollable Top Context (Alerts, Pre-Open Gate, Macro Strip, Gap Stress Slider) -->
       <section id="sec-alerts" class="top-context">
         <div id="stale-banner" class="alert-bar alert-amber hidden"></div>
+        <div id="preopen-gate-banner" class="alert-bar hidden"></div>
         <div id="settlement-banner" class="hidden"></div>
       </section>
 
       <section id="sec-macro-gap" class="top-context">
-        <!-- Gap Stress-Test Slider -->
-        <div class="gap-bar">
-          <span style="font-weight:700;color:var(--amber-text);">⚡ 跳空試算：</span>
-          <input id="gap-slider" type="range" min="-5" max="5" step="0.5" value="0" />
-          <span id="gap-val" class="num" style="font-weight:700;min-width:46px;">0.0%</span>
-          <button id="btn-gap-reset" class="btn" style="height:26px;font-size:11.5px;">重置</button>
-          <span id="gap-impact-summary" style="color:var(--text-muted);"></span>
-        </div>
-
-        <!-- Macro Strip -->
+        <!-- Macro Strip (Compact 5-indicator bar, click to expand all 10 + headlines) -->
         <div>
           <div id="macro-strip" class="macro-strip"></div>
           <div id="macro-detail" class="macro-detail hidden"></div>
+        </div>
+
+        <!-- Gap Stress-Test Slider -->
+        <div class="gap-bar">
+          <span style="font-weight:700;color:var(--amber-text);">⚡ 跳空試算</span>
+          <input id="gap-slider" type="range" min="-5" max="5" step="0.5" value="0" />
+          <span id="gap-val" class="num" style="font-weight:700;min-width:44px;">0.0%</span>
+          <div class="gap-presets">
+            <button type="button" class="gap-chip" data-gap-preset="-3">-3%</button>
+            <button type="button" class="gap-chip" data-gap-preset="-1.5">-1.5%</button>
+            <button type="button" class="gap-chip" data-gap-preset="0">0%</button>
+            <button type="button" class="gap-chip" data-gap-preset="1.5">+1.5%</button>
+            <button type="button" class="gap-chip" data-gap-preset="3">+3%</button>
+          </div>
+          <button id="btn-gap-reset" class="btn" style="height:24px;font-size:11px;padding:0 8px;">重置</button>
+          <span id="gap-impact-summary" style="color:var(--text-muted);margin-left:auto;"></span>
         </div>
       </section>
       <!-- View A: Battle + Holdings + 0050 -->
@@ -886,11 +920,11 @@
           simAlert = `⚡ 模擬價達 TP1 ${tp1Px}`;
         } else if (mem.tier_blueprint) {
           const tb = mem.tier_blueprint;
-          const t2p = tb.tier2 && tb.tier2.price ? Number(tb.tier2.price) : 0;
-          const t3p = tb.tier3 && tb.tier3.price ? Number(tb.tier3.price) : 0;
-          if ((t3p > 0 && effPrice <= t3p * 1.005) || (t2p > 0 && !tb.tier2.filled && effPrice <= t2p * 1.005)) {
+          const trList = Array.isArray(tb.tranches) ? tb.tranches : [];
+          const hitUnfilled = trList.some((tr) => tr && !tr.filled && Number(tr.price || 0) > 0 && effPrice <= Number(tr.price) * 1.005);
+          if (hitUnfilled) {
             if (effPriority === "P3") effPriority = "P2";
-            simAlert = `⚡ 模擬價進入低接區`;
+            simAlert = `⚡ 模擬價進入下批低接區`;
           }
         }
       }
@@ -993,39 +1027,66 @@
         sBanner.className = "hidden";
         sBanner.innerHTML = "";
       }
+      // 07:30 Pre-Open Overnight US Gate Banner (always visible when triggered, even on empty-position days)
+      const m = d.macro || {};
+      const gate = m.preopen_gate || {};
+      const gapUps = Array.isArray(m.gap_up_warnings) ? m.gap_up_warnings : [];
+      const gateEl = document.getElementById("preopen-gate-banner");
+      if (gateEl) {
+        if (gate.triggered) {
+          gateEl.className = "alert-bar alert-red";
+          gateEl.innerHTML = `<div><strong>🚨 07:30 隔夜美股開盤前閘門觸發</strong>（${esc((gate.reasons || []).join("；"))}）➔ 昨夜所有 <code>DIRECT_MARKET_ENTRY</code> 自動降級改掛支撐限價或觀望，嚴禁開盤追價！</div>`;
+        } else if (gapUps.length > 0) {
+          gateEl.className = "alert-bar alert-amber";
+          gateEl.innerHTML = `<div><strong>⚡ 隔夜美股強漲提醒</strong>（${esc(gapUps.join("；"))}）➔ 早盤易跳空開高，新倉切勿追越各股追價上限 (Chase Limit)。</div>`;
+        } else {
+          gateEl.className = "alert-bar hidden";
+          gateEl.innerHTML = "";
+        }
+      }
+
       const secAlerts = document.getElementById("sec-alerts");
       if (secAlerts) {
-        const hasAlert = !staleEl.classList.contains("hidden") || !sBanner.classList.contains("hidden");
+        const hasAlert = !staleEl.classList.contains("hidden")
+          || (gateEl && !gateEl.classList.contains("hidden"))
+          || !sBanner.classList.contains("hidden");
         secAlerts.classList.toggle("hidden", !hasAlert);
       }
 
-      // Macro strip
-      const m = d.macro || {};
+      // Macro strip (Compact top 5 indicators inline; full 10 + trajectories + headlines on expand)
       const tw = m.tw_regime || {};
       const riskCls = m.risk_light === "RISK_ON" ? "badge-green" : (m.risk_light === "RISK_OFF" ? "badge-red" : "badge-amber");
-      const usPills = (m.us_indices || []).map((u) => {
+      const allUs = m.us_indices || [];
+      const compactKeys = new Set(["SOX", "TSM", "NVDA", "VIX", "USDTWD"]);
+      const renderUsPill = (u) => {
         const c = u.change_pct > 0 ? "up" : (u.change_pct < 0 ? "down" : "flat");
-        const valStr = (u.key === "VIX" || u.key === "USDTWD") && u.price != null
+        const valStr = (u.key === "VIX" || u.key === "USDTWD" || u.key === "TNX" || u.key === "DXY") && u.price != null
           ? `${u.price} (${fmtPct(u.change_pct)})`
           : fmtPct(u.change_pct);
         return `<span class="badge badge-muted">${esc(u.label)} <span class="${c} num">${esc(valStr)}</span></span>`;
-      }).join("");
+      };
+      const primaryUs = allUs.filter((u) => compactKeys.has(u.key));
+      const usPills = (primaryUs.length ? primaryUs : allUs.slice(0, 5)).map(renderUsPill).join("");
       const marginTxt = tw.margin_chg_1d_yi != null
-        ? `融資 ${tw.margin_chg_1d_yi > 0 ? "+" : ""}${tw.margin_chg_1d_yi}億${tw.margin_as_of ? ` (截至 ${tw.margin_as_of.slice(5)})` : ""}`
+        ? `融資 ${tw.margin_chg_1d_yi > 0 ? "+" : ""}${tw.margin_chg_1d_yi}億`
         : "";
       document.getElementById("macro-strip").innerHTML = `
         <span class="badge ${riskCls}">🌍 ${esc(m.risk_tone || m.risk_light || "NEUTRAL")}</span>
+        <span class="badge badge-blue">🇹🇼 ${esc(tw.light_text || "🟡黃燈")} · 上限 ${esc(tw.recommended_max_exposure_pct ?? 60)}%</span>
         ${usPills}
-        <span class="badge badge-blue">🇹🇼 ${esc(tw.light_text || "🟡黃燈")} ｜ 建議上限 ${esc(tw.recommended_max_exposure_pct ?? 60)}%</span>
         ${marginTxt ? `<span class="badge badge-muted">${esc(marginTxt)}</span>` : ""}
-        <span style="margin-left:auto;color:var(--text-dim);font-size:11.5px;">${state.macroExpanded ? "▲ 收合" : "▼ 展開軌跡與要聞"}</span>
+        <span style="margin-left:auto;color:var(--text-dim);font-size:11.5px;">${state.macroExpanded ? "▲ 收合" : "▼ 全部指標與要聞"}</span>
       `;
       const md = document.getElementById("macro-detail");
       if (state.macroExpanded) {
         md.classList.remove("hidden");
+        const allPills = allUs.length > primaryUs.length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">${allUs.map(renderUsPill).join("")}</div>`
+          : "";
         const traj = (m.trajectory_lines || []).map((t) => `<div>${esc(t)}</div>`).join("");
         const news = (m.headlines || []).map((n) => `<div>• ${esc(n.title)} <span style="color:var(--text-dim);">[${esc(n.source || "")} ${esc(n.pub_time || "")}]</span></div>`).join("");
         md.innerHTML = `
+          ${allPills}
           <div><strong>台股雙核心摘要：</strong>${esc(tw.summary || "無")}</div>
           ${m.risk_note ? `<div style="margin-top:4px;"><strong>國際盤解讀：</strong>${esc(m.risk_note)}</div>` : ""}
           ${traj ? `<div style="margin-top:6px;"><strong>近 3~5 日美股軌跡：</strong>${traj}</div>` : ""}
@@ -1034,6 +1095,10 @@
       } else {
         md.classList.add("hidden");
       }
+
+      document.querySelectorAll("[data-gap-preset]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.gapPreset) === Number(state.gapPct));
+      });
 
       // Gap impact summary
       const allEff = (d.holdings || []).map(computeEffectiveHolding);
@@ -1075,24 +1140,24 @@
 
       document.getElementById("kpi-grid").innerHTML = `
         <div class="card">
-          <div class="kpi-label">總市值 &amp; 投入成本（${list.length} 檔）</div>
+          <div class="kpi-label">總市值（${list.length} 檔）</div>
           <div class="kpi-val num money">${fmtMoney(mv)}</div>
-          <div class="kpi-sub">成本 <span class="num money">${fmtMoney(cb)}</span>${simDiff !== 0 ? ` ｜ <span class="${clsBySign(simDiff)} num">模擬 ${fmtMoney(simDiff, true)}</span>` : ""}</div>
+          <div class="kpi-sub">成本 <span class="num money">${fmtMoney(cb)}</span>${simDiff !== 0 ? ` · <span class="${clsBySign(simDiff)} num">模擬 ${fmtMoney(simDiff, true)}</span>` : ""}</div>
         </div>
         <div class="card">
           <div class="kpi-label">帳面未實現損益</div>
           <div class="kpi-val num ${clsBySign(upnl)}"><span class="money">${fmtMoney(upnl, true)}</span></div>
-          <div class="kpi-sub">報酬率 <strong class="num ${clsBySign(upct)}">${fmtPct(upct)}</strong> ｜ 基準日 ${esc(d.price_as_of_date || "--")}</div>
+          <div class="kpi-sub">報酬率 <strong class="num ${clsBySign(upct)}">${fmtPct(upct)}</strong> · 基準 ${esc(d.price_as_of_date || "--")}</div>
         </div>
         <div class="card">
-          <div class="kpi-label">本年度已實現損益 (YTD) &amp; 紀律</div>
+          <div class="kpi-label">本年已實現 (YTD) &amp; 紀律</div>
           <div class="kpi-val num ${clsBySign(sum.ytd_realized_pnl)}"><span class="money">${fmtMoney(sum.ytd_realized_pnl || 0, true)}</span></div>
-          <div class="kpi-sub">平倉勝率 <strong>${fmtNum(sum.closed_win_rate_pct || 0, 1)}%</strong> ｜ 知行合一 <strong>${fmtNum(sum.discipline_compliance_pct ?? 100, 1)}%</strong></div>
+          <div class="kpi-sub">勝率 <strong>${fmtNum(sum.closed_win_rate_pct || 0, 1)}%</strong> · 知行合一 <strong>${fmtNum(sum.discipline_compliance_pct ?? 100, 1)}%</strong></div>
         </div>
         <div class="card">
-          <div class="kpi-label">風控水位與產業集中度</div>
+          <div class="kpi-label">族群集中度</div>
           <div class="kpi-val num">${maxSecW >= 35 ? `<span class="up">⚠️ ${fmtNum(maxSecW, 1)}%</span>` : `${fmtNum(maxSecW, 1)}%`}</div>
-          <div class="kpi-sub">最大族群：${esc(exp.max_sector_name || "無")} ｜ 大盤上限 ${recCap}% ｜ 高相關 ${highCorrCnt} 對</div>
+          <div class="kpi-sub">${esc(exp.max_sector_name || "無")} · 上限 ${recCap}% · 高相關 ${highCorrCnt} 對</div>
         </div>
       `;
     }
@@ -1234,17 +1299,21 @@
       if (inlineMd && ov.full_markdown) renderSafeMarkdown(inlineMd, ov.full_markdown);
 
       const holdings = getFilteredHoldings();
+      const opps = d.opportunity_pool || [];
       const checklist = loadChecklist();
       const groups = { P0: [], P1: [], P2: [], P3: [] };
       holdings.forEach((h) => (groups[h.effPriority] || groups.P3).push(h));
 
       const qContainer = document.getElementById("queue-container");
-      if (holdings.length === 0) {
-        qContainer.innerHTML = `<div class="alert-bar alert-green" style="margin-top:10px;">🟢 目前所選資金池無庫存持股（0-Token 空手觀望模式）。</div>`;
-        return;
-      }
-      if (groups.P0.length === 0 && groups.P1.length === 0 && groups.P2.length === 0) {
-        qContainer.innerHTML = `<div class="alert-bar alert-green" style="margin-top:10px;">🟢 今日全數持股安全續抱，無急迫 P0～P2 掛單動作（下方可檢視 P3 續抱明細）。</div>`;
+      const swingCount = holdings.filter((h) => h.pool_type === "SWING").length;
+      if (holdings.length === 0 || (state.pool !== "long_term" && swingCount === 0)) {
+        const oppHint = opps.length > 0
+          ? `昨晚 4-Agent 投委會嚴選了 <strong>${opps.length} 檔新星</strong>，已於下方「嚴選新星機會池」與頂部「📋 掛單票匣」完成 07:30 隔夜校準。`
+          : `目前無未平倉波段追蹤持股，保持現金紀律觀望。`;
+        qContainer.innerHTML = `<div class="alert-bar ${opps.length ? "alert-amber" : "alert-green"}" style="margin-top:10px;"><div>${opps.length ? "🌟" : "🟢"} ${oppHint}</div></div>`;
+        if (holdings.length === 0) return;
+      } else if (groups.P0.length === 0 && groups.P1.length === 0 && groups.P2.length === 0) {
+        qContainer.innerHTML = `<div class="alert-bar alert-green" style="margin-top:10px;">🟢 今日全數持股安全續抱，無急迫 P0～P2 掛單動作（下方可展開 P3 續抱明細）。</div>`;
       } else {
         qContainer.innerHTML = "";
       }
@@ -1286,8 +1355,12 @@
       const tk = h.order_ticket || null;
       const disc = h.discipline_check || {};
       const resel = h.reselection || {};
+      const totalTiers = tb ? Math.max(1, Number(tb.bullets_total_tiers || (Array.isArray(tb.tranches) && tb.tranches.length) || 3)) : 0;
+      const pbBadge = tb && tb.execution_playbook_label
+        ? `<span class="badge badge-muted">${esc(tb.execution_playbook_label)}</span>`
+        : "";
       const bulletsHtml = tb ? `
-        <span class="badge badge-muted">🔫 子彈 ${esc(tb.bullets_fired_count)}/${esc(tb.bullets_total_tiers)}批</span>
+        <span class="badge badge-muted">🔫 ${esc(tb.bullets_fired_count)}/${totalTiers}批</span>
       ` : "";
       const refPrice = tk ? tk.ref_price : (mem.trailing_stop || h.effPrice);
       const tickPx = roundTwTick(refPrice, h.stock_id);
@@ -1296,9 +1369,9 @@
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <div style="font-weight:700;font-size:14px;">
               ${esc(h.stock_id)} ${esc(h.stock_name)}
-              <span class="badge badge-muted" style="margin-left:4px;">${esc(h.sub_industry)}</span>
+              <span style="font-weight:500;font-size:11.5px;color:var(--text-dim);margin-left:4px;">${esc(h.sub_industry)}</span>
             </div>
-            <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;" data-stop-prop="1">
+            <label style="display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;color:var(--text-muted);" data-stop-prop="1">
               <input type="checkbox" data-chk-stock="${esc(h.stock_id)}" ${isDone ? "checked" : ""} />
               <span>已掛單</span>
             </label>
@@ -1306,22 +1379,23 @@
           <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
             <span class="badge badge-blue">${esc(h.action_tag)}</span>
             ${bulletsHtml}
-            ${resel.is_reselected ? `<span class="badge badge-purple">🔥 昨晚再度入榜</span>` : ""}
+            ${pbBadge}
+            ${resel.is_reselected ? `<span class="badge badge-purple">🔥 再度入榜</span>` : ""}
             ${disc.status === "UNEXECUTED_STOP" ? `<span class="badge badge-red">⚠️ 破線未砍</span>` : ""}
             ${disc.status === "UNEXECUTED_TP1" ? `<span class="badge badge-amber">⚠️ 達標未鎖利</span>` : ""}
             ${h.simAlert ? `<span class="badge badge-amber">${esc(h.simAlert)}</span>` : ""}
           </div>
-          ${disc.unexecuted_alert ? `<div style="font-size:12px;color:#fca5a5;background:rgba(239,68,68,0.12);padding:5px 8px;border-radius:6px;">${esc(disc.unexecuted_alert)}</div>` : ""}
+          ${disc.unexecuted_alert ? `<div style="font-size:12px;color:#fca5a5;background:rgba(239,68,68,0.12);padding:6px 8px;border-radius:6px;">${esc(disc.unexecuted_alert)}</div>` : ""}
           <div style="font-size:12.5px;color:var(--text-muted);">
-            現價 <strong class="num">${fmtNum(h.effPrice, 2)}</strong>（均價 ${fmtNum(h.avg_cost, 2)} ｜ <strong class="num ${clsBySign(h.effUnrealizedPct)}">${fmtPct(h.effUnrealizedPct)}</strong>）
+            現價 <strong class="num" style="color:var(--text);">${fmtNum(h.effPrice, 2)}</strong> · 均價 ${fmtNum(h.avg_cost, 2)} · <strong class="num ${clsBySign(h.effUnrealizedPct)}">${fmtPct(h.effUnrealizedPct)}</strong>
           </div>
           ${tk ? `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--surface-3);padding:6px 8px;border-radius:8px;font-size:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--surface-3);padding:6px 9px;border-radius:8px;font-size:12px;border:1px solid var(--border);">
               <span>${tk.side === "SELL" ? "賣出" : "買進"} <strong>${fmtShares(tk.suggested_qty)}</strong>（${tk.order_type === "BOARD_LOT" ? "整張" : "盤中零股"}）</span>
-              <button class="copy-chip num" data-copy-price="${esc(tickPx)}" data-copy-label="${esc(h.stock_id)} 參考價 ${tickPx}">📋 ${fmtNum(tickPx, 2)}</button>
+              <button class="copy-chip tranche-ready num" data-copy-price="${esc(tickPx)}" data-copy-label="${esc(h.stock_id)} 參考價 ${tickPx}">📋 ${fmtNum(tickPx, 2)}</button>
             </div>
           ` : ""}
-          <div style="font-size:12px;color:var(--text-muted);">${esc((h.ai_morning_note || "").slice(0, 120))}</div>
+          <div class="line-clamp-2" style="font-size:12px;color:var(--text-muted);">${esc(h.ai_morning_note || "")}</div>
         </div>
       `;
     }
@@ -1357,6 +1431,8 @@
         const mem = h.memory || null;
         const tb = mem && mem.tier_blueprint ? mem.tier_blueprint : null;
         const fired = tb ? Number(tb.bullets_fired_count || 0) : 0;
+        const totalTiers = tb ? Math.max(1, Number(tb.bullets_total_tiers || (Array.isArray(tb.tranches) && tb.tranches.length) || 3)) : 0;
+        const tierSlots = Array.from({ length: totalTiers }, (_, idx) => idx + 1);
         const stopPx = mem ? Number(mem.trailing_stop || mem.initial_sl || 0) : 0;
         const targetPx = mem ? Number(mem.status === "TP1_PARTIAL_TAKEN" ? (mem.initial_tp2 || mem.initial_tp1) : mem.initial_tp1) : 0;
         let pctPos = 50;
@@ -1371,19 +1447,18 @@
         return `
           <tr data-open-stock="${esc(h.stock_id)}" class="${state.selectedStockId === h.stock_id ? "selected-row" : ""}">
             <td>
-              <div style="font-weight:700;">${esc(h.stock_id)} ${esc(h.stock_name)}</div>
+              <div style="font-weight:700;">${esc(h.stock_id)} ${esc(h.stock_name)} <span style="font-weight:500;font-size:11.5px;color:var(--text-dim);">${esc(h.sub_industry)}</span></div>
               <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
-                <span class="badge badge-muted">${esc(h.sub_industry)}</span>
                 <span class="badge ${h.effPriority === "P0" ? "badge-red" : h.effPriority === "P1" ? "badge-green" : h.effPriority === "P2" ? "badge-amber" : "badge-muted"}">${esc(h.action_tag)}</span>
                 ${resel.is_reselected ? `<span class="badge badge-purple">🔥 再度入榜</span>` : ""}
                 ${disc.status === "UNEXECUTED_STOP" ? `<span class="badge badge-red">⚠️ 破線未砍</span>` : ""}
               </div>
             </td>
             <td class="num">
-              <div><span class="money">${fmtShares(h.qty)}</span> ｜ <strong>${fmtNum(h.weight_pct, 1)}%</strong>${tb && tb.allocation_weight_pct ? `<span style="color:var(--text-dim);">/${tb.allocation_weight_pct}%</span>` : ""}</div>
-              ${tb ? `<div style="margin-top:4px;display:flex;align-items:center;gap:5px;">
-                <span class="bullets">${[1,2,3].map((i) => `<span class="bullet-seg ${fired >= i ? "fired" : ""}"></span>`).join("")}</span>
-                <span style="font-size:11.5px;color:var(--text-muted);">${fired}/3批</span>
+              <div><span class="money">${fmtShares(h.qty)}</span> · <strong>${fmtNum(h.weight_pct, 1)}%</strong>${tb && tb.allocation_weight_pct ? `<span style="color:var(--text-dim);">/${tb.allocation_weight_pct}%</span>` : ""}</div>
+              ${tb ? `<div style="margin-top:4px;display:flex;align-items:center;gap:5px;" title="${esc(tb.execution_playbook_label || "")}">
+                <span class="bullets">${tierSlots.map((i) => `<span class="bullet-seg ${fired >= i ? "fired" : ""}"></span>`).join("")}</span>
+                <span style="font-size:11.5px;color:var(--text-muted);">${fired}/${totalTiers}批</span>
               </div>` : `<div style="font-size:11.5px;color:var(--text-dim);">長投/定投池</div>`}
             </td>
             <td class="num">
@@ -1458,42 +1533,80 @@
         ${smileSvg}
       `;
 
-      // Right: Opportunity Pool with Weakest-Holding Swap Pairing
+      // Right: Opportunity Pool with v7.0 Playbooks, Orderability & Weakest-Holding Swap Pairing
       const opps = d.opportunity_pool || [];
       const portalUrl = d.public_portal_base_url ? `${d.public_portal_base_url}/` : "../";
       document.getElementById("opportunity-card").innerHTML = `
         <div class="section-hdr">
-          <h3 class="section-title">🌟 昨晚 AI 嚴選新星 &amp; 汰弱換股配對</h3>
-          <a class="btn" style="height:28px;font-size:12px;" href="${esc(portalUrl)}" target="_blank" rel="noopener noreferrer">🌐 公開戰情總部</a>
+          <h3 class="section-title">🌟 昨晚 4-Agent 嚴選新星 &amp; 開盤校準</h3>
+          <a class="btn" style="height:28px;font-size:12px;" href="${esc(portalUrl)}" target="_blank" rel="noopener noreferrer">🌐 公開總部</a>
         </div>
-        ${!opps.length ? `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過 AI 審計之新星標的（或大盤防禦空手觀望中）。</div>` : opps.map((o) => {
+        ${!opps.length ? `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過 4-Agent 投委會審計之新星標的（或大盤防禦空手觀望中）。</div>` : opps.map((o) => {
           const ex = o.exposure_check || {};
           const badgeCls = o.already_held ? "badge-purple"
             : ex.status === "SECTOR_OR_CORR_FULL_SWAP_ONLY" ? "badge-red"
             : ex.status === "HIGH_CORR_WARNING" ? "badge-amber"
             : "badge-green";
+          const tranches = Array.isArray(o.order_tranches) && o.order_tranches.length
+            ? o.order_tranches
+            : [
+                o.tier1_price ? { tranche_no: 1, limit_price_twd: o.tier1_price, weight_pct: 30, order_type: "LIMIT_PULLBACK" } : null,
+                o.tier2_price ? { tranche_no: 2, limit_price_twd: o.tier2_price, weight_pct: 40, order_type: "LIMIT_PULLBACK" } : null,
+                o.tier3_price ? { tranche_no: 3, limit_price_twd: o.tier3_price, weight_pct: 30, order_type: "LIMIT_PULLBACK" } : null,
+              ].filter(Boolean);
+          const pbLabel = o.execution_playbook_label || o.execution_playbook || "";
+          const pbCls = o.execution_playbook === "DIRECT_MARKET_ENTRY" ? "badge-amber" : "badge-blue";
+          const hasDebate = Boolean(o.committee_debate_summary || o.playbook_rationale || tranches.some((t) => t.trigger_rationale));
+
+          const trancheChipsHtml = tranches.map((tr) => {
+            const ord = tr.orderability_today || {};
+            const isDeferred = ord.status === "DEFERRED_BELOW_LIMIT_DOWN";
+            const px = roundTwTick(tr.limit_price_twd, o.stock_id);
+            const wt = tr.weight_pct ? `${Math.round(tr.weight_pct)}%` : "";
+            const otShort = tr.order_type === "OPEN_OR_LIMIT" ? "開盤" : `T${tr.tranche_no}`;
+            const cls = isDeferred ? "tranche-deferred" : "tranche-ready";
+            const statusSuffix = isDeferred ? " ⏳暫緩" : "";
+            return `<button class="copy-chip ${cls}" style="font-size:11.5px;" title="${esc(ord.note || tr.trigger_rationale || "點擊複製合法 Tick 限價")}" data-copy-price="${px}" data-copy-label="${esc(o.stock_id)} ${otShort} ${px}">${otShort}${wt ? ` ${wt}` : ""} · ${fmtNum(px, 2)}${statusSuffix}</button>`;
+          }).join("");
+
           return `
-            <div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface-3);">
+            <div class="opp-card">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                <div>
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong>
-                  <span class="badge badge-muted">${esc(o.sub_industry)}</span>
-                  <span class="badge badge-blue">${o.strategy === "rebound_2200" ? "型態A反彈" : "順勢TOP_PICK"}</span>
+                  <span style="font-size:11.5px;color:var(--text-dim);">${esc(o.sub_industry)}</span>
+                  <span class="badge badge-muted">${o.strategy === "rebound_2200" ? "型態A反彈" : "順勢"}</span>
+                  ${pbLabel ? `<span class="badge ${pbCls}">${esc(pbLabel)}</span>` : ""}
                 </div>
                 <div style="display:flex;gap:5px;">
-                  <a class="btn" style="height:26px;padding:0 7px;" href="${esc(o.war_room_url)}" target="_blank" rel="noopener noreferrer">📊</a>
-                  <a class="btn" style="height:26px;padding:0 7px;" href="${esc(o.wantgoo_url)}" target="_blank" rel="noopener noreferrer">📈</a>
+                  <a class="btn" style="height:26px;padding:0 7px;" href="${esc(o.war_room_url)}" target="_blank" rel="noopener noreferrer" title="公開個股戰情室">📊</a>
+                  <a class="btn" style="height:26px;padding:0 7px;" href="${esc(o.wantgoo_url)}" target="_blank" rel="noopener noreferrer" title="玩股網技術線圖">📈</a>
                 </div>
               </div>
-              <div style="margin:6px 0;"><span class="badge ${badgeCls}">${esc(ex.badge || "🟢 可直接新開倉")}</span></div>
-              <div class="num" style="font-size:12px;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:8px;">
-                <span>收盤 ${fmtNum(o.close_price, 2)}</span>
-                ${o.tier1_price ? `<button class="copy-chip" style="font-size:11.5px;" data-copy-price="${o.tier1_price}" data-copy-label="${esc(o.stock_id)} T1 ${o.tier1_price}">T1 ${o.tier1_price}</button>` : ""}
-                ${o.tier2_price ? `<button class="copy-chip" style="font-size:11.5px;" data-copy-price="${o.tier2_price}" data-copy-label="${esc(o.stock_id)} T2 ${o.tier2_price}">T2 ${o.tier2_price}</button>` : ""}
-                ${o.tier3_price ? `<button class="copy-chip" style="font-size:11.5px;" data-copy-price="${o.tier3_price}" data-copy-label="${esc(o.stock_id)} T3 ${o.tier3_price}">T3 ${o.tier3_price}</button>` : ""}
-                <span>TP1 ${fmtNum(o.tp1_price, 2)} / SL ${fmtNum(o.stop_loss_price, 2)}</span>
+              <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+                <span class="badge ${badgeCls}">${esc(ex.badge || "🟢 可直接新開倉")}</span>
+                ${o.red_team_severity ? `<span class="badge ${o.red_team_severity === "HIGH" || o.red_team_severity === "CRITICAL" ? "badge-red" : "badge-muted"}">紅軍:${esc(o.red_team_severity)}</span>` : ""}
+              </div>
+              ${o.preopen_gate_downgraded ? `<div style="font-size:12px;color:#fecaca;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.4);padding:6px 8px;border-radius:6px;">${esc(o.preopen_gate_note || "⬇️ 07:30 隔夜美股閘門降級：禁開盤直買，改掛支撐限價")}</div>` : ""}
+              <div class="num" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+                ${trancheChipsHtml || `<span style="font-size:12px;color:var(--text-dim);">無單價批次</span>`}
+              </div>
+              <div class="num" style="font-size:11.5px;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:10px;">
+                <span>昨收 ${fmtNum(o.close_price, 2)}</span>
+                ${o.chase_limit_price ? `<span>追上限 ${fmtNum(o.chase_limit_price, 2)}</span>` : ""}
+                <span>TP1 ${fmtNum(o.tp1_price, 2)}${o.tp2_price ? ` / TP2 ${fmtNum(o.tp2_price, 2)}` : ""}</span>
+                <span>SL ${fmtNum(o.stop_loss_price, 2)}</span>
+                ${o.rr_tp1 ? `<span>R/R ${fmtNum(o.rr_tp1, 2)}</span>` : ""}
                 ${o.allocation_weight_pct ? `<span>權重 ${o.allocation_weight_pct}%</span>` : ""}
               </div>
+              ${hasDebate ? `
+                <details class="subtle-details">
+                  <summary>🗣️ 查看投委會辯證與各批觸發條件</summary>
+                  ${o.committee_debate_summary ? `<div style="margin-bottom:4px;color:var(--text);">${esc(o.committee_debate_summary)}</div>` : ""}
+                  ${o.playbook_rationale ? `<div style="margin-bottom:4px;"><strong>劇本依據：</strong>${esc(o.playbook_rationale)}</div>` : ""}
+                  ${tranches.filter((t) => t.trigger_rationale).map((t) => `<div>• 第${t.tranche_no}批 (${fmtNum(t.limit_price_twd, 2)})：${esc(t.trigger_rationale)}</div>`).join("")}
+                </details>
+              ` : ""}
             </div>
           `;
         }).join("")}
@@ -1656,20 +1769,27 @@
         </div>
       ` : "";
 
-      // 3-Tier Bullet Blueprint Card
+      // Dynamic 1~3 Tranche Bullet Blueprint Card (v7.0 Playbook Aware)
+      const dynTranches = tb && Array.isArray(tb.tranches) && tb.tranches.length
+        ? tb.tranches
+        : (tb ? ["tier1", "tier2", "tier3"].map((k, idx) => ({ ...(tb[k] || {}), tranche_no: idx + 1 })) : []);
+      const totalTiersDrawer = tb ? Math.max(1, Number(tb.bullets_total_tiers || dynTranches.length || 3)) : 0;
+      const colCount = Math.min(3, Math.max(1, dynTranches.length));
       const tierHtml = tb ? `
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong>🔫 三階分批子彈藍圖</strong>
-            <span class="badge badge-blue">權重 ${fmtNum(h.weight_pct, 1)}% / 目標 ${tb.allocation_weight_pct ?? "--"}% ｜ 已打 ${tb.bullets_fired_count}/3 批</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong>🔫 動態分批子彈藍圖</strong>
+              ${tb.execution_playbook_label ? `<span class="badge badge-muted">${esc(tb.execution_playbook_label)}</span>` : ""}
+            </div>
+            <span class="badge badge-blue">權重 ${fmtNum(h.weight_pct, 1)}% / 目標 ${tb.allocation_weight_pct ?? "--"}% ｜ 已打 ${tb.bullets_fired_count}/${totalTiersDrawer} 批</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px;">
-            ${["tier1", "tier2", "tier3"].map((k) => {
-              const t = tb[k] || {};
-              return `<div style="padding:8px;border-radius:8px;border:1px solid ${t.filled ? "var(--blue)" : "var(--border)"};background:${t.filled ? "var(--blue-soft)" : "var(--surface-3)"};font-size:12px;">
-                <div style="font-weight:700;">${t.filled ? "✅" : "⏳"} ${esc(t.label || k)}</div>
-                <div style="color:var(--text-muted);margin-top:3px;">${esc(t.plan_text || "無規劃")}</div>
-                ${t.price ? `<button class="copy-chip" style="margin-top:5px;font-size:11px;" data-copy-price="${roundTwTick(t.price, h.stock_id)}" data-copy-label="${esc(h.stock_id)} ${esc(t.label)} ${roundTwTick(t.price, h.stock_id)}">📋 ${fmtNum(roundTwTick(t.price, h.stock_id), 2)}</button>` : ""}
+          <div style="display:grid;grid-template-columns:repeat(${colCount},minmax(0,1fr));gap:8px;margin-bottom:8px;">
+            ${dynTranches.map((t) => {
+              return `<div style="padding:9px;border-radius:8px;border:1px solid ${t.filled ? "var(--blue)" : "var(--border)"};background:${t.filled ? "var(--blue-soft)" : "var(--surface-3)"};font-size:12px;">
+                <div style="font-weight:700;">${t.filled ? "✅" : "⏳"} ${esc(t.label || `第${t.tranche_no}批`)}</div>
+                <div style="color:var(--text-muted);margin-top:3px;">${esc(t.plan_text || t.trigger_rationale || "無規劃")}</div>
+                ${t.price ? `<button class="copy-chip tranche-ready" style="margin-top:6px;font-size:11px;" data-copy-price="${roundTwTick(t.price, h.stock_id)}" data-copy-label="${esc(h.stock_id)} ${esc(t.label)} ${roundTwTick(t.price, h.stock_id)}">📋 ${fmtNum(roundTwTick(t.price, h.stock_id), 2)}</button>` : ""}
               </div>`;
             }).join("")}
           </div>
@@ -1798,15 +1918,16 @@
           </div>
         </div>
         <div class="card">
-          <div style="font-weight:700;margin-bottom:6px;">🛡️ 建倉紅藍軍審計備忘</div>
+          <div style="font-weight:700;margin-bottom:6px;">🛡️ 建倉投委會審計與辯證備忘</div>
           <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
             <span class="badge badge-blue">評級：${esc(aud.grade || "N/A")}</span>
-            <span class="badge badge-muted">戰術：${esc(aud.tactic || "N/A")}</span>
+            <span class="badge badge-muted">劇本：${esc(aud.playbook_label || aud.tactic || "N/A")}</span>
             <span class="badge badge-green">初始風報比：${aud.deterministic_rr ?? "N/A"}</span>
           </div>
-          <div style="font-size:12.5px;color:var(--text-muted);">
+          <div style="font-size:12.5px;color:var(--text-muted);display:flex;flex-direction:column;gap:5px;">
+            ${aud.committee_debate_summary ? `<div style="color:var(--text);background:var(--surface-3);padding:7px 9px;border-radius:6px;border:1px solid var(--border);"><strong>🗣️ 投委會辯證紀要：</strong>${esc(aud.committee_debate_summary)}</div>` : ""}
             <div><strong>空方死穴警告：</strong>${esc(aud.bear_case_warning || "無")}</div>
-            <div style="margin-top:4px;"><strong>砍倉觸發條件：</strong>${esc(aud.invalidation_triggers || "無")}</div>
+            <div><strong>砍倉觸發條件：</strong>${esc(aud.invalidation_triggers || "無")}</div>
           </div>
         </div>
         <div class="card">
@@ -1966,7 +2087,34 @@
           }).join("");
 
       const netDiff = sellTotal - buyTotal;
-      document.getElementById("ticket-body").innerHTML = bodyHtml;
+      const oppNewEntries = (d.opportunity_pool || []).filter((o) => !o.already_held && Array.isArray(o.order_tranches) && o.order_tranches.length > 0);
+      const oppSectionHtml = oppNewEntries.length ? `
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+          <div style="font-weight:700;font-size:13.5px;margin-bottom:8px;color:var(--blue-text);">🌟 昨夜 4-Agent 新星 — 今日可掛單參考（單一合法 Tick 限價）</div>
+          ${oppNewEntries.map((o) => {
+            const trChips = (o.order_tranches || []).map((tr) => {
+              const ord = tr.orderability_today || {};
+              const isDef = ord.status === "DEFERRED_BELOW_LIMIT_DOWN";
+              const px = roundTwTick(tr.limit_price_twd, o.stock_id);
+              if (!isDef) {
+                plainMemoLines.push(`新星掛買 ${o.stock_id} ${o.stock_name} T${tr.tranche_no}(${Math.round(tr.weight_pct || 0)}%) @ ${px}${o.preopen_gate_downgraded ? " [隔夜閘門降級]" : ""}`);
+              }
+              return `<button class="copy-chip ${isDef ? "tranche-deferred" : "tranche-ready"} num" data-copy-price="${px}" data-copy-label="${esc(o.stock_id)} T${tr.tranche_no} ${px}">T${tr.tranche_no} ${Math.round(tr.weight_pct || 0)}% · ${fmtNum(px, 2)}${isDef ? " ⏳暫緩" : ""}</button>`;
+            }).join("");
+            return `
+              <div style="padding:8px 10px;background:var(--surface-3);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                  <div><strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong> <span class="badge badge-muted">${esc(o.execution_playbook_label || o.execution_playbook || "")}</span></div>
+                  <span style="font-size:11.5px;color:var(--text-muted);">TP1 ${fmtNum(o.tp1_price, 2)} / SL ${fmtNum(o.stop_loss_price, 2)}</span>
+                </div>
+                ${o.preopen_gate_downgraded ? `<div style="font-size:11.5px;color:#fca5a5;margin-bottom:5px;">${esc(o.preopen_gate_note)}</div>` : ""}
+                <div style="display:flex;flex-wrap:wrap;gap:6px;">${trChips}</div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      ` : "";
+      document.getElementById("ticket-body").innerHTML = bodyHtml + oppSectionHtml;
       document.getElementById("ticket-footer").innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
           <div class="num" style="font-size:13px;">
@@ -2405,6 +2553,15 @@
       document.getElementById("gap-val").textContent = "0.0%";
       renderAll();
       showToast("已重置為昨收基準價");
+    });
+    document.querySelectorAll("[data-gap-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = Number(btn.dataset.gapPreset || 0);
+        state.gapPct = v;
+        document.getElementById("gap-slider").value = String(v);
+        document.getElementById("gap-val").textContent = fmtPct(v);
+        renderAll();
+      });
     });
     document.getElementById("macro-strip").addEventListener("click", () => {
       state.macroExpanded = !state.macroExpanded;
