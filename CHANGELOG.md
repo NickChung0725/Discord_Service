@@ -4,6 +4,20 @@
 
 ---
 
+## [v7.0.3] - 2026-12-09
+### ✨ 新增功能 & 🔧 優化與修正 — 階段 0.5：Prompt 數據地基修復 × 新聞路線 A「排雷＋硬事實雷達」× 美股盤中不再誤標收盤 × 去季節化前瞻 EPS
+* **新聞路線 A：確定性正則先行、AI 只做事實萃取（[`services/news_intel_service.py`](/services/news_intel_service.py)）**：
+  * **個股端三道規則門**：①排雷關鍵字（現增／私募／可轉債／`CB`／`ECB`／處置／注意股／董監轉讓減持／裁罰／訴訟／下修／砍單／資產減損／停工…，排除 `PCB` 與董監增持買超利多誤殺）命中者標記高優先，涵蓋一般媒體稿與 MOPS 官方實質重訊並一律優先置頂；②公關稿黑名單（參展／論壇／受邀／獲獎／攜手／MOU／賦能…）且無數字者剔除；③一般媒體稿須標題含硬事實關鍵字（營收／獲利／毛利／訂單／產能／財測／目標價／股利…）才放行，MOPS 實質重訊、法說日曆與 FactSet 不受影響。
+  * **國際端**：移除 `鉅亨網國際 (wd_macro)` 社會／政治雜訊來源，保留美股＋外匯，並新增「社會雜訊黑名單＋財經科技白名單」雙閘（保留半導體／台積電強震停機與總經關鍵詞）；提煉 Prompt 補上 Fed／半導體與 AI 龍頭／信用風險優先序與排雷事件必列 `risk_flags` 指示。
+* **`macro_context` 美股盤中不再誤標「收盤」且嚴防盤前誤砍（[`taishin/macro_context.py`](/taishin/macro_context.py)）**：以 Yahoo `currentTradingPeriod.regular` 完整區間（`reg_start <= reg_ts < reg_end - 300` 且 `reg_start <= now_ts < reg_end`）精準判讀盤中，丟棄當日未完成 K 棒並回退至最近完整收盤日，同時確保美股盤前（台灣冬令 21:30／22:00）與週末完整保留昨日收盤不退回 T-2，連帶恢復「時間軸防重複計價提醒」。
+* **去季節化前瞻 EPS 通用公式升級（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)）**：
+  * `_analyze_revenue_momentum()` 具備完整 12 個月營收與 YoY 時，採 `min(近2月×12, 近12月實績 × (1 + 近期年增率))` 作為旺季防灌水上限，消除電信／消費電子／營建在旺季月份浮報全年營收失真，同時 100% 保留結構性高成長股與景氣見頂股的靈敏度。
+  * `_compute_forward_valuation()` 升級智慧 OPM 視窗（最新 2 季全面擴張時保留近 2 季均值不誤傷轉機股，淡旺季震盪則改採近 4 季均值）與近 4 季 `parent_net_margin / op_margin` 中位數稅後轉化率（限幅 `[0.65, 0.85]`，免疫單季業外一次性損益並反映結構性利息費用）。
+* **Prompt 數據與籌碼分段摘要修復（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：新增 `backfill_market_regime_ma189()` 修 `189MA 資料不足` 與逐日表矛盾；反彈買區上緣鎖定不高於現價（連帶修正 `支撐#1 > 現價` 與 `TP1參考` 失真）；黃金分割依高低點時序區分「上漲拉回／下跌後反彈波」；K 棒長紅長黑新增實體 ≥2% 門檻；法人大買日改標「當日低~高（收）」；新增 Forward PE 口徑標示與「融資結構分段變化（近5日／10日／20日＋20日區間低點水位與中段急升接刀警示）」。
+* **其他**：`taxonomy_service` 細分產業 PE 中位數門檻放寬為 3 檔（修電信三雄回退 13x）；`signal_audit_service` 校準備忘錄補印「到期結算」筆數；單股快速通道消除 Agent 2 風險重複行並補傳 Stage 1 `valuation_band_twd`／`catalyst_timeline`。
+* **測試**：新增 [`tests/test_phase05_data_fixes.py`](/tests/test_phase05_data_fixes.py)（含盤前防誤砍、CB/PCB/董監買超邊界、去季節化前瞻 EPS 與分段融資警示測試）。
+
+---
 ## [v7.0.2] - 2026-12-08
 ### ✨ 新增功能 & 🔧 優化與修正 — 階段 0：4-Agent 動態劇本貫通持倉記憶 × 空手日 07:30 隔夜閘門修復 × `MY_STOCK` 介面簡潔升級
 * **4-Agent 動態 1~3 批劇本與投委會辯證貫通持倉記憶鏈路（[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)）**：

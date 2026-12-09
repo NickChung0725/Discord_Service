@@ -1918,7 +1918,14 @@ async def execute_v61_quality_and_strategic_pipeline(
                         "stock_id": only_sid,
                         "stock_name": only_sname,
                         "sector": only_sec,
-                        "bear_case_and_rebuttal": "；".join(flags) or "請獨立紅軍檢核近期量價籌碼與大盤共振風險",
+                        # v7.0.3：bear_case 僅放 Stage 1 風險總結；紅旗清單只放 assumptions_for_red_team（杜絕兩行逐字重複）
+                        "bear_case_and_rebuttal": (
+                            "；".join(str(x).strip() for x in (s1_obj.get("risks") or [])[:2] if str(x).strip())
+                            if isinstance(s1_obj.get("risks"), list) and s1_obj.get("risks")
+                            else "（單股快速通道：未啟用 Agent 2 跨股 PK，請紅軍自行檢核量價籌碼與大盤共振風險）"
+                        ),
+                        "stage1_valuation_band_twd": str(hf.get("valuation_band_twd") or "").strip(),
+                        "stage1_catalyst_timeline": str(hf.get("catalyst_timeline") or "").strip(),
                         "quality_score": int(s1_score),
                         "quality_grade": "S_TIER_CORE" if s1_score >= 82 else "A_TIER_GROWTH",
                         "outlook_verdict": str(g_dict.get("verdict") or "待驗證"),
@@ -2020,7 +2027,12 @@ async def execute_v61_quality_and_strategic_pipeline(
                 bench_prices_df = b_sub
                 break
 
-    from finmind_stock_scanner import fetch_or_cache_tdcc_holding
+    from finmind_stock_scanner import backfill_market_regime_ma189, fetch_or_cache_tdcc_holding
+
+    try:
+        backfill_market_regime_ma189(market_regime, bench_prices_df)
+    except Exception:  # noqa: BLE001
+        pass
 
     tdcc_cache_path = daily_dir.parent / ".state" / "tdcc_holding_cache.json"
     finmind_loader = getattr(cache, "_finmind", None)
@@ -2148,6 +2160,10 @@ async def execute_v61_quality_and_strategic_pipeline(
         rt_assumptions = q_item.get("assumptions_for_red_team") or []
         if isinstance(rt_assumptions, list) and rt_assumptions:
             block_lines.append("- **Agent 2 交棒紅軍必查假設**：" + "；".join(str(a) for a in rt_assumptions))
+        if str(q_item.get("stage1_valuation_band_twd") or "").strip():
+            block_lines.append("- **Stage 1 估值區間（悲觀/現價/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
+        if str(q_item.get("stage1_catalyst_timeline") or "").strip():
+            block_lines.append("- **Stage 1 催化劑時間軸**：" + str(q_item["stage1_catalyst_timeline"]))
         if sid in stock_intel_by_sid:
             s_card, s_reactions = stock_intel_by_sid[sid]
             news_txt = render_cross_stock_block(s_card, aligned_reactions=s_reactions)

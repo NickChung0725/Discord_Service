@@ -434,6 +434,65 @@ def is_spam_or_noise_title(title: str, category: str = "", *, is_macro: bool = F
     return any(p in title for p in patterns)
 
 
+# --------------------------------------------------------------------------- #
+# v7.0.3 路線 A：排雷＋硬事實雷達（確定性正則先行過濾，AI 只負責「對已過濾原文萃取事實」）
+# --------------------------------------------------------------------------- #
+_RISK_EVENT_RE = re.compile(
+    r"(現金增資|現增|私募|可轉換公司債|可轉債|(?<![A-Za-z])E?CB(?![A-Za-z])|轉換公司債|減資|處置|注意股|警示|裁罰|罰鍰|調查|約談|訴訟|起訴|違約|跳票|"
+    r"下修|砍單|掉單|轉單|停工|火災|停產|資產減損|商譽減損|虧損認列|減損|減值|轉虧|重編|更正財報|保留意見|質押|"
+    r"(董監|董事|大股東|內部人).{0,6}(轉讓|調節|減持|申報轉讓|賣超|出脫)|股東減持|豁免權|價格操縱|下市|停止買賣)",
+    re.IGNORECASE,
+)
+
+_PR_FLUFF_RE = re.compile(
+    r"(參展|展出|展覽|論壇|受邀|邀請|獲獎|榮獲|頒獎|得獎|贊助|公益|簽署|MOU|備忘錄|合作發表|攜手|協作|上線|開幕|盛會|峰會|"
+    r"記者會|擴大布局|深化布局|加速.{0,6}落地|點亮|賦能|永續獎|ESG|品牌大使|代言|電競|體驗營|捐贈|志工)",
+    re.IGNORECASE,
+)
+
+_HARD_FACT_RE = re.compile(
+    r"(營收|獲利|EPS|每股盈餘|毛利|營益|訂單|產能|擴產|財測|指引|展望|能見度|目標價|調升|調降|上修|漲價|調價|"
+    r"大單|出貨|認列|轉盈|創高|新高|法說|股利|配息|除息|資本支出|投資案|收購|合併|處分|資產活化)",
+    re.IGNORECASE,
+)
+
+_MACRO_FINANCE_WHITELIST_RE = re.compile(
+    r"(Fed|FOMC|聯準會|美聯儲|鮑爾|Powell|升息|降息|利率|通膨|CPI|PCE|非農|失業|GDP|PMI|衰退|美債|殖利率|關稅|量化|縮表|信用|CDS|債券|"
+    r"晶片|半導體|輝達|NVIDIA|NVDA|台積電|台積|TSM|超微|AMD|美光|博通|高通|英特爾|聯發科|甲骨文|Oracle|OpenAI|AI|人工智慧|"
+    r"資料中心|伺服器|CPO|光通訊|資本支出|財報|財測|營收|獲利|費半|SOX|那斯達克|標普|道瓊|美元|匯率|日圓|台幣|油價|原油|黃金|"
+    r"出口管制|制裁|供應鏈|蘋果|微軟|亞馬遜|Google|谷歌|Meta|特斯拉|手機|記憶體|DRAM|HBM|VIX|恐慌|美股)",
+    re.IGNORECASE,
+)
+
+_MACRO_NOISE_RE = re.compile(
+    r"(地鐵|襲擊|槍擊|殺害|警方|極右|邦總理|地方選舉|邦選舉|補選|總統接班|川普大廈|加密幣.{0,6}(賠|虧)|供股|穿搭|明星|王室|世界盃|奧運|天氣)",
+    re.IGNORECASE,
+)
+
+
+def is_risk_event_title(title: str) -> bool:
+    """排雷關鍵字（現增/私募/CB/處置/董監轉讓/裁罰/訴訟/下修/砍單…）——線型看不出、隔天直接跳空的制度型地雷。"""
+    return bool(_RISK_EVENT_RE.search(title or ""))
+
+
+def is_pr_fluff_title(title: str) -> bool:
+    """公關稿黑名單（參展/論壇/獲獎/簽 MOU/攜手/賦能…）。"""
+    return bool(_PR_FLUFF_RE.search(title or ""))
+
+
+def has_hard_fact_signal(title: str) -> bool:
+    """標題含可量化基本面硬事實關鍵字（營收/獲利/毛利/訂單/產能/財測/目標價/股利…）。"""
+    return bool(_HARD_FACT_RE.search(title or ""))
+
+
+def is_relevant_macro_article(title: str, body: str = "") -> bool:
+    """市場傳導白名單：標題不得含社會/政治雜訊詞，且標題或文首須命中財經/科技傳導關鍵字。"""
+    t = title or ""
+    if _MACRO_NOISE_RE.search(t):
+        return False
+    return bool(_MACRO_FINANCE_WHITELIST_RE.search(t) or _MACRO_FINANCE_WHITELIST_RE.search((body or "")[:160]))
+
+
 def classify_mops_or_notice(title: str, category: str = "") -> str:
     """Classify a stock item into 'calendar' | 'routine_skip' | 'factset' | 'editorial' | 'substantive_mops'."""
     t = (title or "").strip()
@@ -576,10 +635,9 @@ def fetch_macro_articles(
 
     # Category quotas focus strictly on US equities, Fed/macro/geopolitics & USD/rates (prevents 1 viral story from flooding)
     sources = (
-        (CNYES_US_STOCK_URL, {"limit": 15}, "鉅亨網美股", 6),
-        (CNYES_WD_MACRO_URL, {"limit": 10}, "鉅亨網國際", 4),
-        (CNYES_FOREX_URL, {"limit": 8}, "鉅亨網外匯", 2),
-    )
+        (CNYES_US_STOCK_URL, {"limit": 20}, "鉅亨網美股", 7),
+        (CNYES_FOREX_URL, {"limit": 10}, "鉅亨網外匯", 3),
+    )  # v7.0.3：移除 wd_macro（國際綜合社會/政治雜訊來源），改由美股＋外匯且再過白名單
 
     seen_ids: set[str] = set()
     seen_keys: set[str] = set()
@@ -619,6 +677,8 @@ def fetch_macro_articles(
             body_raw = str(item.get("content") or item.get("summary") or "")
             body = clean_yahoo_and_cnyes_chrome(strip_html_to_text(body_raw))[:900]
             if not body:
+                continue
+            if not is_relevant_macro_article(title, body):
                 continue
 
             if nid:
@@ -797,6 +857,13 @@ def fetch_stock_news_bundle(
         kind = classify_mops_or_notice(title, cat)
         if kind == "routine_skip":
             continue
+        # v7.0.3 路線 A：排雷＋硬事實雷達——一般媒體稿一律先過「排雷關鍵字 / 公關稿黑名單 / 硬事實白名單」三道規則門
+        if kind == "editorial":
+            if is_risk_event_title(title):
+                kind = "risk_event"
+            elif not has_hard_fact_signal(title) or (is_pr_fluff_title(title) and not re.search(r"\d", title)):
+                continue
+        is_risk_priority = (kind == "risk_event") or (kind == "substantive_mops" and is_risk_event_title(title))
 
         seen_keys.add(key)
 
@@ -814,7 +881,7 @@ def fetch_stock_news_bundle(
         has_outlook_kw = any(k in title for k in _OUTLOOK_KEYWORDS)
 
         if is_recent:
-            recent_candidates.append({**it, "_kind": kind})
+            recent_candidates.append({**it, "_kind": kind, "_is_risk": is_risk_priority})
 
         # Editorial articles within 180d are outlook candidates (prioritize keyword hits)
         if kind == "editorial" or has_outlook_kw:
@@ -824,6 +891,8 @@ def fetch_stock_news_bundle(
         key=lambda x: (int(x.get("_outlook_priority", 0)), float(x.get("pub_ts") or 0.0)),
         reverse=True,
     )
+    # 排雷事件（含官方 MOPS 現增/處置/董監轉讓重訊與媒體排雷稿）優先進入近期新聞名額（穩定排序，保留原時間序）
+    recent_candidates.sort(key=lambda x: 0 if x.get("_is_risk") else 1)
 
     # Hydrate calendar event dates from full notice body
     calendar_events: list[dict[str, str]] = []
@@ -896,7 +965,8 @@ _MACRO_SYSTEM_INSTRUCTION = (
     "1. 只准依據提供的原文撰寫，嚴禁補充任何原文沒寫的數據、政策或新聞。\n"
     "2. 嚴禁給出買進/賣出/抄底/逃命等投資操作建議。\n"
     "3. 每條重點控制在 45 字內，結尾必須附上溯源標籤 [MM-DD｜來源]。\n"
-    "4. 忽略農場標題、無關八卦或重複報導。"
+    "4. 忽略農場標題、無關八卦或重複報導。\n"
+    "5. 排雷優先序：Fed/利率/通膨、半導體與 AI 龍頭（輝達/台積電 ADR/甲骨文/OpenAI）財報與信用風險、出口管制與關稅、美債美元。社會事件、選舉政治、人物八卦一律不得列入。"
 )
 
 _STOCK_SYSTEM_INSTRUCTION = (
@@ -907,7 +977,9 @@ _STOCK_SYSTEM_INSTRUCTION = (
     "2. 寧缺勿濫：若某類別無實質新聞事實（例如僅例行公告或空泛標題），對應陣列必須輸出空陣列 []，嚴禁硬湊。\n"
     "3. 嚴禁給出買賣建議、目標價預測或主觀情緒評論。\n"
     "4. 每條重點控制在 55 字內，結尾必須附上溯源標籤（近期用 [MM-DD｜來源]，180 日法說展望用 [YYYY-MM-DD｜來源]）。\n"
-    "5. 唯有當原文有管理層具體談話或量化營運展望（產能/訂單/毛利/放量時程）時，outlook_has_substance 才設為 true。"
+    "5. 唯有當原文有管理層具體談話或量化營運展望（產能/訂單/毛利/放量時程）時，outlook_has_substance 才設為 true。\n"
+    "6. 公關稿（參展/論壇/獲獎/簽 MOU/合作發表且無營收獲利產能等量化數字）一律不得列為 catalysts。\n"
+    "7. 排雷事件（現金增資/私募/可轉債/CB/處置/注意股/董監轉讓減持/裁罰/訴訟/下修/砍單/停工）若原文出現，必須優先列入 risk_flags 並保留金額/折價/時程等數字。"
 )
 
 

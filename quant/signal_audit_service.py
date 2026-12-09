@@ -1318,6 +1318,7 @@ def build_recent_audit_calibration_memo(
     ]
     avg_ret = sum(filled_rets) / len(filled_rets) if filled_rets else 0.0
     n_filled = max(1, n_tot - n_unf)
+    n_expired = max(0, (n_tot - n_unf) - n_win - n_sl)  # T+10 到期結算（未觸 TP1 亦未觸停損）
 
     warn_line = (
         f"⚠️ 樣本數不足 (n={n_tot} < 15)，以下統計僅供微弱參考，嚴禁據此盲目改變作戰劇本！"
@@ -1326,7 +1327,7 @@ def build_recent_audit_calibration_memo(
     )
     parts = [
         f"- **近 {lookback_days} 日實戰校準 (`{strategy_id}`)**：{warn_line}",
-        f"  - TOP_PICK 成交 {n_tot - n_unf}/{n_tot} 筆（踏空率 {n_unf / n_tot * 100:.0f}%）｜停利勝率 {n_win / n_filled * 100:.0f}% ({n_win}勝/{n_sl}停損)｜成交均報酬 {avg_ret:+.2f}%｜洗盤被掃 {n_whip} 筆",
+        f"  - TOP_PICK 成交 {n_tot - n_unf}/{n_tot} 筆（踏空率 {n_unf / n_tot * 100:.0f}%）｜停利勝率 {n_win / n_filled * 100:.0f}% ({n_win}勝/{n_sl}停損/{n_expired}到期結算)｜成交均報酬 {avg_ret:+.2f}%｜洗盤被掃 {n_whip} 筆",
     ]
     if veto_rows:
         veto_fn = sum(1 for r in veto_rows if int(r.get("is_false_negative_miss") or 0) == 1)

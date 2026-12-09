@@ -44,6 +44,7 @@ MACRO_SYMBOLS: tuple[tuple[str, str, str], ...] = (
     ("TWD=X", "USDTWD", "美元/台幣"),
 )
 
+_FX_24H_YAHOO_SYMBOLS = frozenset({"TWD=X", "DX-Y.NYB"})  # 近 24h 報價商品，不套用美股盤中偵測
 _LEVEL_GAUGE_YAHOO_SYMBOLS = frozenset({"^VIX", "TWD=X", "^TNX", "DX-Y.NYB"})
 _LEVEL_GAUGE_KEYS = frozenset({"VIX", "USDTWD", "TNX", "DXY"})
 
@@ -99,6 +100,36 @@ def fetch_yahoo_quote_snapshot(
             if c_val is not None and c_val > 0:
                 ts = int(timestamps[idx]) if idx < len(timestamps) and timestamps[idx] is not None else None
                 valid_points.append((ts, c_val))
+
+        # v7.0.3：僅當美股處於「已開盤且尚未收盤」之盤中時段（reg_start <= reg_ts < reg_end - 300 且 reg_start <= now_ts < reg_end），
+        # 才丟棄當日未完成 K 棒並回退至最近一個已完成交易日；盤前（台灣 21:30 冬令）與週末 reg_ts < reg_start，必保留前一日真實收盤。
+        reg_period = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+        reg_start = _safe_float(reg_period.get("start"))
+        reg_end = _safe_float(reg_period.get("end"))
+        reg_ts = _safe_float(meta.get("regularMarketTime"))
+        now_ts = datetime.now(timezone.utc).timestamp()
+        is_intraday = bool(
+            yahoo_symbol not in _FX_24H_YAHOO_SYMBOLS
+            and reg_start
+            and reg_end
+            and reg_ts
+            and reg_start <= reg_ts < reg_end - 300
+            and reg_start <= now_ts < reg_end
+        )
+        intraday_dropped = False
+        if is_intraday and len(valid_points) >= 3:
+            last_ts_pt = valid_points[-1][0]
+            if last_ts_pt is not None and (
+                datetime.fromtimestamp(int(last_ts_pt), tz=timezone.utc).date()
+                == datetime.fromtimestamp(int(reg_ts), tz=timezone.utc).date()
+            ):
+                valid_points = valid_points[:-1]
+                meta = {
+                    **meta,
+                    "regularMarketPrice": valid_points[-1][1],
+                    "regularMarketTime": valid_points[-1][0],
+                }
+                intraday_dropped = True
 
         latest_price = _safe_float(meta.get("regularMarketPrice"))
         latest_ts: int | None = None
@@ -193,6 +224,7 @@ def fetch_yahoo_quote_snapshot(
             "change": round(change, 2),
             "change_pct": round(change_pct, 2),
             "as_of_date": as_of_date,
+            "intraday_dropped": intraday_dropped,
             "recent_3d": recent_3d,
             "trend_3d_str": trend_3d_str,
         }

@@ -21,6 +21,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import statistics
 from typing import Any
 import xml.etree.ElementTree as ET
 
@@ -1097,7 +1098,30 @@ def _analyze_revenue_momentum(
     avg_window = 3 if latest_month in (1, 2) else 2
     sample_revs = revs[:avg_window]
     avg_monthly_rev = (sum(sample_revs) / len(sample_revs)) if sample_revs else 0.0
-    implied_annual_revenue = avg_monthly_rev * 12.0
+    raw_annual_rev = avg_monthly_rev * 12.0
+    implied_annual_revenue = raw_annual_rev
+
+    # v7.0.3 去季節化防灌水上限：當具備完整 12 個月營收與近期 YoY 時，以「近 12 月實績 × (1 + 近期年增率)」
+    # 作為旺季年化上限，避免電信／消費電子／營建在旺季月份直接 ×12 浮報全年營收；
+    # 結構性高成長股（線性長紅或階梯式放量）與衰退見頂股因 raw_annual_rev <= cap，完整保留原靈敏度不誤傷。
+    if len(revs) >= 12:
+        ttm_12m_rev = sum(revs[:12])
+        yoy_candidates: list[float] = []
+        if latest_month in (1, 2) and jan_feb_combined_yoy_pct is not None:
+            yoy_candidates.append(float(jan_feb_combined_yoy_pct))
+        else:
+            if weighted_3m_yoy is not None:
+                yoy_candidates.append(float(weighted_3m_yoy))
+            if len(yoys_3m) >= 2:
+                yoy_candidates.append(sum(yoys_3m[:2]) / 2.0)
+            elif len(yoys_3m) == 1:
+                yoy_candidates.append(float(yoys_3m[0]))
+        if ttm_12m_rev > 0 and yoy_candidates:
+            growth_pct = max(yoy_candidates)
+            clamped_growth = max(-50.0, min(growth_pct, 200.0))
+            deseasonalized_cap = ttm_12m_rev * (1.0 + clamped_growth / 100.0)
+            if deseasonalized_cap > 0:
+                implied_annual_revenue = min(raw_annual_rev, deseasonalized_cap)
 
     return _AutoDictResult(
         mode=mode,
@@ -1139,6 +1163,13 @@ def _extract_quarter_opm_ratio(q_data: Mapping[str, Any]) -> float | None:
     return None
 
 
+def _extract_quarter_net_margin_ratio(q_data: Mapping[str, Any]) -> float | None:
+    for pct_key in ("parent_net_margin_pct", "net_margin_pct", "net_profit_margin_pct"):
+        if pct_key in q_data and _to_float(q_data.get(pct_key)) is not None:
+            return float(_to_float(q_data.get(pct_key)) or 0.0) / 100.0
+    return None
+
+
 def _compute_forward_valuation(
     implied_annual_revenue: float,
     quarterly_statements: list[dict[str, Any]] | pd.DataFrame | None = None,
@@ -1151,14 +1182,36 @@ def _compute_forward_valuation(
     config: FundamentalEngineConfig = DEFAULT_FUNDAMENTAL_ENGINE_CONFIG,
 ) -> _AutoDictResult:
     """本業前瞻 EPS (Implied Core Forward EPS) 與橫斷面同產業相對估值計算。"""
+    statements: list[dict[str, Any]] = []
+    after_tax_factor = float(config.EFFECTIVE_AFTER_TAX_FACTOR)
+
     if opm_avg_2q is None:
         statements = _normalize_statements_newest_first(quarterly_statements)
-        opms = [
+        opms_4q = [
             v
-            for v in (_extract_quarter_opm_ratio(q) for q in statements[:2])
+            for v in (_extract_quarter_opm_ratio(q) for q in statements[:4])
             if v is not None
         ]
-        opm_ratio = (sum(opms) / len(opms)) if opms else 0.0
+        # v7.0.3 智慧 OPM 視窗：若最新 2 季 OPM 明確全面高於前 2 季（結構性毛利升級／轉機股），
+        # 保留近 2 季均值以免誤傷轉機股；否則（淡旺季產品組合震盪）改採近 4 季均值平滑季節性錯配。
+        if len(opms_4q) >= 4 and min(opms_4q[0], opms_4q[1]) > max(opms_4q[2], opms_4q[3]):
+            opm_ratio = (opms_4q[0] + opms_4q[1]) / 2.0
+        elif len(opms_4q) >= 4:
+            opm_ratio = sum(opms_4q[:4]) / 4.0
+        elif opms_4q:
+            opm_ratio = sum(opms_4q[:2]) / len(opms_4q[:2])
+        else:
+            opm_ratio = 0.0
+
+        # v7.0.3 稅後轉化率貼近真實本業（反映結構性利息／少數股權影響，中位數免疫單季業外一次性損益）
+        conv_ratios: list[float] = []
+        for q in statements[:4]:
+            opm_q = _extract_quarter_opm_ratio(q)
+            nm_q = _extract_quarter_net_margin_ratio(q)
+            if opm_q is not None and opm_q > 0.01 and nm_q is not None and nm_q > 0:
+                conv_ratios.append(nm_q / opm_q)
+        if len(conv_ratios) >= 3:
+            after_tax_factor = max(0.65, min(0.85, float(statistics.median(conv_ratios))))
     else:
         opm_ratio = opm_avg_2q / 100.0 if abs(opm_avg_2q) > 1.0 else opm_avg_2q
 
@@ -1167,7 +1220,7 @@ def _compute_forward_valuation(
         implied_core_forward_eps = (
             float(implied_annual_revenue)
             * float(opm_ratio)
-            * config.EFFECTIVE_AFTER_TAX_FACTOR
+            * after_tax_factor
             / float(safe_weighted_shares)
         )
 

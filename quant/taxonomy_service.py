@@ -943,6 +943,8 @@ def format_stage1_taxonomy_header(rec: Mapping[str, Any] | None) -> str:
 
 DEFAULT_SECTOR_BENCHMARK_PE: float = 20.0
 MIN_VALID_SECTOR_PE_SAMPLES: int = 4
+# v7.0.3：寡占細分產業（如電信三雄）真實同業僅 3 檔，不應退回大類（13x）失真；細分產業門檻放寬為 3 檔
+MIN_SUBSECTOR_PE_SAMPLES: int = 3
 MAX_VALID_PE_THRESHOLD: float = 120.0
 
 
@@ -1005,7 +1007,7 @@ def compute_sector_median_pe(
     first_val = next(iter(stock_pe_map.values()))
     if isinstance(first_val, (list, tuple)):
         direct_pes = _filter_valid_pes(list(stock_pe_map.get(target_sector, [])))
-        if len(direct_pes) >= MIN_VALID_SECTOR_PE_SAMPLES:
+        if len(direct_pes) >= MIN_SUBSECTOR_PE_SAMPLES:
             return round(float(statistics.median(direct_pes)), 2)
         broad_Candidates = [
             fallback_sector,
@@ -1084,7 +1086,7 @@ def compute_sector_median_pe(
             return round(float(statistics.median(all_valid_pes)), 2)
         return float(default_pe)
 
-    if len(sub_sector_pes) >= MIN_VALID_SECTOR_PE_SAMPLES:
+    if len(sub_sector_pes) >= MIN_SUBSECTOR_PE_SAMPLES:
         return round(float(statistics.median(sub_sector_pes)), 2)
 
     if len(broad_sector_pes) >= MIN_VALID_SECTOR_PE_SAMPLES:

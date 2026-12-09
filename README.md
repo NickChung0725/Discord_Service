@@ -81,7 +81,7 @@ Discord_Service/
 ├── services/                    # [Discord 指令與共用外部服務層]
 │   ├── __init__.py
 │   ├── ai_service.py            # 雙軌 AI 服務：免費版 Google AI Studio 與付費版 Vertex AI 呼叫封裝與 /ai 指令
-│   ├── news_intel_service.py    # 共用新聞情報服務：鉅亨網多區 JSON API＋Yahoo MOPS 去表頭＋差異化 TTL 快取＋免費輕量 AI 事實整理與 4 套 View Adapter（供 07:30/21:30/22:00//stock_ai 共用）
+│   ├── news_intel_service.py    # 共用新聞情報服務：鉅亨網美股/外匯＋個股 JSON API（v7.0.3 起移除國際綜合雜訊源，並以排雷關鍵字／公關稿黑名單／硬事實白名單先行過濾）＋Yahoo MOPS 去表頭＋差異化 TTL 快取＋免費輕量 AI 事實整理與 4 套 View Adapter（供 07:30/21:30/22:00//stock_ai 共用）
 │   ├── github_uploader.py       # 透過 GitHub Contents API 與 Git Trees API 發布個股戰情室、公開戰情總部與私人加密戰情中心（雙向路徑隔離）
 │   ├── my_stock_publisher.py    # MY_STOCK 私人戰情中心打包與模式 B 端到端加密發布器（Gzip+32KB填充+AES-256-GCM+AAD、知行合一紀律檢核、14日清理）
 │   ├── portal_publisher.py      # 量化戰情總部打包器（近 30 交易日 JSON、manifest/audit_summary/robots.txt 重建、檔案鎖與 30 日過期清理）
@@ -97,7 +97,7 @@ Discord_Service/
 │   ├── ai_committee_schemas.py  # [v7.0] 4-Agent 自回歸 Pydantic Schema、Tick 對齊、規劃/執行分離、匿名曝險與客觀風控護欄
 │   ├── fundamental_config.py    # 12 張 Google Sheets Schema、會計科目錨點與 4-Agent 法人級 Prompt 模板
 │   ├── fundamental_cache.py     # Google Sheets 增量同步、事件驅動快取繞過、累季轉單季與衍生指標計算
-│   ├── fundamental_analyzer.py  # 單股 Step 1~7 財報診斷、三層防呆股數、春節豁免營收動能、本業前瞻估值與戰情室發布
+│   ├── fundamental_analyzer.py  # 單股 Step 1~7 財報診斷、三層防呆股數、春節豁免營收動能、去季節化本業前瞻估值與戰情室發布
 │   ├── alignment_ai_picker.py   # 21:30/22:00 訊號預篩（含冷啟動中性分與 lake 備援）與 v7.0 4-Agent 投委會管線（審計➔研究➔紅軍A2➔CIO 5劇本）
 │   ├── market_lake.py           # [v6.5.0] 本地 SQLite 全市場資料湖（免費官方 TWSE/TPEx/TDCC、減資前複權、Point-in-Time、斷點續傳與私人隔離鏡像）
 │   ├── early_radar.py           # [v6.5.0] 三軌「起漲前」早期潛伏雷達（A 營收籌碼 / B VCP 壓縮 / C Stage1→2 底部翻揚，Shadow 模式）
