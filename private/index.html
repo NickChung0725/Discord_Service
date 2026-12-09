@@ -440,7 +440,7 @@
               <button class="btn btn-primary" data-main-view="battle">🎯 戰情總覽</button>
               <button class="btn" data-main-view="perf">📈 績效與風控</button>
             </div>
-            <button id="btn-top-strategy" class="btn hidden" style="background:var(--blue-soft);color:var(--blue-text);border-color:rgba(59,130,246,0.4);" title="開啟今日 Stage 1 完整盤前戰略書">📜 戰略書</button>
+            <button id="btn-top-strategy" class="btn hidden" style="background:var(--blue-soft);color:var(--blue-text);border-color:rgba(59,130,246,0.4);" title="開啟今日完整盤前戰略書">📜 戰略書</button>
             <button id="btn-order-ticket" class="btn btn-primary" title="快捷鍵 O">📋 <span class="desktop-only">掛單</span>票匣</button>
             <button id="btn-mobile-tools" class="btn mobile-only" title="展開工具列" aria-expanded="false">☰</button>
           </div>
@@ -1035,7 +1035,7 @@
       if (gateEl) {
         if (gate.triggered) {
           gateEl.className = "alert-bar alert-red";
-          gateEl.innerHTML = `<div><strong>🚨 07:30 隔夜美股開盤前閘門觸發</strong>（${esc((gate.reasons || []).join("；"))}）➔ 昨夜所有 <code>DIRECT_MARKET_ENTRY</code> 自動降級改掛支撐限價或觀望，嚴禁開盤追價！</div>`;
+          gateEl.innerHTML = `<div><strong>🚨 盤前隔夜美股開盤前閘門觸發</strong>（${esc((gate.reasons || []).join("；"))}）➔ 昨夜所有 <code>DIRECT_MARKET_ENTRY</code> 自動降級改掛支撐限價或觀望，嚴禁開盤追價！</div>`;
         } else if (gapUps.length > 0) {
           gateEl.className = "alert-bar alert-amber";
           gateEl.innerHTML = `<div><strong>⚡ 隔夜美股強漲提醒</strong>（${esc(gapUps.join("；"))}）➔ 早盤易跳空開高，新倉切勿追越各股追價上限 (Chase Limit)。</div>`;
@@ -1278,9 +1278,23 @@
       if (!d) return;
       const ov = d.morning_brief_overview || {};
       const briefEl = document.getElementById("brief-card");
+      const modeLabels = {
+        UNIFIED: "⚔️ 持股＋新星聯審",
+        HOLDINGS_ONLY: "🛡️ 持股防守專審",
+        EMPTY_PREOPEN_REVIEW: "🌟 新星覆核開倉",
+        ZERO_TOKEN_WATCH: "☕ 空倉觀望休兵",
+        STATE_A_HOLDINGS_AND_PICKS: "⚔️ 持股＋新星聯審",
+        STATE_B_HOLDINGS_ONLY: "🛡️ 持股防守專審",
+        STATE_C_FRESH_PICKS_ONLY: "🌟 新星覆核開倉",
+        STATE_D_ZERO_TOKEN: "☕ 空倉觀望休兵",
+      };
+      const modeText = ov.morning_mode ? (modeLabels[ov.morning_mode] || ov.morning_mode) : "";
       briefEl.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-          <div style="font-size:12.5px;color:var(--blue-text);font-weight:700;">🧭 AI 盤前戰略總綱摘要</div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:12.5px;color:var(--blue-text);font-weight:700;">🧭 AI 盤前戰略總綱摘要</span>
+            ${modeText ? `<span class="badge badge-blue">${esc(modeText)}</span>` : ""}
+          </div>
           ${ov.full_markdown ? `
             <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;">
               <button id="btn-open-strategy" class="btn" style="height:28px;font-size:12px;background:var(--blue-soft);color:var(--blue-text);border-color:rgba(59,130,246,0.4);">📜 閱讀完整盤前戰略書</button>
@@ -1288,6 +1302,7 @@
             </div>
           ` : ""}
         </div>
+        ${ov.portfolio_exposure_directive ? `<div class="alert-bar alert-amber" style="margin:6px 0 8px;padding:7px 10px;font-size:12.5px;"><strong>🎛️ 盤前總曝險與資金調度：</strong>${esc(ov.portfolio_exposure_directive)}</div>` : ""}
         <div>${esc(ov.headline_summary || "尚無晨報摘要")}</div>
         ${state.briefExpanded && ov.full_markdown ? `<div id="brief-md-inline" class="brief-full" style="white-space:normal;"></div>` : ""}
       `;
@@ -1308,7 +1323,7 @@
       const swingCount = holdings.filter((h) => h.pool_type === "SWING").length;
       if (holdings.length === 0 || (state.pool !== "long_term" && swingCount === 0)) {
         const oppHint = opps.length > 0
-          ? `昨晚 4-Agent 投委會嚴選了 <strong>${opps.length} 檔新星</strong>，已於下方「嚴選新星機會池」與頂部「📋 掛單票匣」完成 07:30 隔夜校準。`
+          ? `昨晚投資委員會嚴選了 <strong>${opps.length} 檔新星</strong>，已於下方「嚴選新星機會池」與頂部「📋 掛單票匣」完成盤前隔夜校準。`
           : `目前無未平倉波段追蹤持股，保持現金紀律觀望。`;
         qContainer.innerHTML = `<div class="alert-bar ${opps.length ? "alert-amber" : "alert-green"}" style="margin-top:10px;"><div>${opps.length ? "🌟" : "🟢"} ${oppHint}</div></div>`;
         if (holdings.length === 0) return;
@@ -1380,11 +1395,14 @@
             <span class="badge badge-blue">${esc(h.action_tag)}</span>
             ${bulletsHtml}
             ${pbBadge}
+            ${h.anti_early_exit_mode === "STRONG_ONE_THIRD" ? `<span class="badge badge-green">🚀 防賣飛 1/3 鎖利</span>` : ""}
+            ${h.red_flag_warning ? `<span class="badge badge-red" title="${esc(h.red_flag_warning)}">🚩 變臉預警</span>` : ""}
             ${resel.is_reselected ? `<span class="badge badge-purple">🔥 再度入榜</span>` : ""}
             ${disc.status === "UNEXECUTED_STOP" ? `<span class="badge badge-red">⚠️ 破線未砍</span>` : ""}
             ${disc.status === "UNEXECUTED_TP1" ? `<span class="badge badge-amber">⚠️ 達標未鎖利</span>` : ""}
             ${h.simAlert ? `<span class="badge badge-amber">${esc(h.simAlert)}</span>` : ""}
           </div>
+          ${h.red_flag_warning ? `<div style="font-size:12px;color:#fecaca;background:rgba(239,68,68,0.12);padding:5px 8px;border-radius:6px;">🚩 ${esc(h.red_flag_warning)}</div>` : ""}
           ${disc.unexecuted_alert ? `<div style="font-size:12px;color:#fca5a5;background:rgba(239,68,68,0.12);padding:6px 8px;border-radius:6px;">${esc(disc.unexecuted_alert)}</div>` : ""}
           <div style="font-size:12.5px;color:var(--text-muted);">
             現價 <strong class="num" style="color:var(--text);">${fmtNum(h.effPrice, 2)}</strong> · 均價 ${fmtNum(h.avg_cost, 2)} · <strong class="num ${clsBySign(h.effUnrealizedPct)}">${fmtPct(h.effUnrealizedPct)}</strong>
@@ -1450,6 +1468,8 @@
               <div style="font-weight:700;">${esc(h.stock_id)} ${esc(h.stock_name)} <span style="font-weight:500;font-size:11.5px;color:var(--text-dim);">${esc(h.sub_industry)}</span></div>
               <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
                 <span class="badge ${h.effPriority === "P0" ? "badge-red" : h.effPriority === "P1" ? "badge-green" : h.effPriority === "P2" ? "badge-amber" : "badge-muted"}">${esc(h.action_tag)}</span>
+                ${h.anti_early_exit_mode === "STRONG_ONE_THIRD" ? `<span class="badge badge-green">🚀 防賣飛 1/3 鎖利</span>` : ""}
+                ${h.red_flag_warning ? `<span class="badge badge-red" title="${esc(h.red_flag_warning)}">🚩 變臉預警</span>` : ""}
                 ${resel.is_reselected ? `<span class="badge badge-purple">🔥 再度入榜</span>` : ""}
                 ${disc.status === "UNEXECUTED_STOP" ? `<span class="badge badge-red">⚠️ 破線未砍</span>` : ""}
               </div>
@@ -1533,15 +1553,33 @@
         ${smileSvg}
       `;
 
-      // Right: Opportunity Pool with v7.0 Playbooks, Orderability & Weakest-Holding Swap Pairing
+      // Right: Opportunity Pool with v7.0 Playbooks, v7.1 07:30 Verdicts & Weakest-Holding Swap Pairing
       const opps = d.opportunity_pool || [];
       const portalUrl = d.public_portal_base_url ? `${d.public_portal_base_url}/` : "../";
+      const verdictBadgeCls = {
+        EXECUTE: "badge-green",
+        DOWNGRADE_DEEP: "badge-amber",
+        NO_CHASE_HIGH: "badge-amber",
+        VETO_WATCH: "badge-red",
+        SKIP_FULL_EXPOSURE: "badge-muted",
+        UNVERIFIED_MANUAL_CHECK: "badge-red",
+        STALE_EXPIRED: "badge-muted",
+      };
+      const verdictFallbackLabel = {
+        EXECUTE: "🟢 照劇本執行",
+        DOWNGRADE_DEEP: "🟡 降檔改掛深支撐",
+        NO_CHASE_HIGH: "🟠 嚴禁開盤追高",
+        VETO_WATCH: "🛑 盤前隔夜否決",
+        SKIP_FULL_EXPOSURE: "⏸️ 總倉位已滿",
+        UNVERIFIED_MANUAL_CHECK: "⚠️ 隔夜未覆核・人工確認",
+        STALE_EXPIRED: "⌛ 選股過期",
+      };
       document.getElementById("opportunity-card").innerHTML = `
         <div class="section-hdr">
-          <h3 class="section-title">🌟 昨晚 4-Agent 嚴選新星 &amp; 開盤校準</h3>
+          <h3 class="section-title">🌟 昨晚 AI 嚴選新星 &amp; 盤前校準</h3>
           <a class="btn" style="height:28px;font-size:12px;" href="${esc(portalUrl)}" target="_blank" rel="noopener noreferrer">🌐 公開總部</a>
         </div>
-        ${!opps.length ? `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過 4-Agent 投委會審計之新星標的（或大盤防禦空手觀望中）。</div>` : opps.map((o) => {
+        ${!opps.length ? `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過投資委員會審計之新星標的（或大盤防禦空手觀望中）。</div>` : opps.map((o) => {
           const ex = o.exposure_check || {};
           const badgeCls = o.already_held ? "badge-purple"
             : ex.status === "SECTOR_OR_CORR_FULL_SWAP_ONLY" ? "badge-red"
@@ -1556,7 +1594,11 @@
               ].filter(Boolean);
           const pbLabel = o.execution_playbook_label || o.execution_playbook || "";
           const pbCls = o.execution_playbook === "DIRECT_MARKET_ENTRY" ? "badge-amber" : "badge-blue";
-          const hasDebate = Boolean(o.committee_debate_summary || o.playbook_rationale || tranches.some((t) => t.trigger_rationale));
+          const mv = String(o.morning_verdict || "").toUpperCase();
+          const mvLabel = o.verdict_label || verdictFallbackLabel[mv] || mv;
+          const mvCls = verdictBadgeCls[mv] || "badge-blue";
+          const isTicketBlocked = o.order_ticket_eligible === false;
+          const hasDebate = Boolean(o.committee_debate_summary || o.playbook_rationale || o.overnight_impact_rationale || o.adjusted_entry_instruction || tranches.some((t) => t.trigger_rationale));
 
           const trancheChipsHtml = tranches.map((tr) => {
             const ord = tr.orderability_today || {};
@@ -1569,8 +1611,14 @@
             return `<button class="copy-chip ${cls}" style="font-size:11.5px;" title="${esc(ord.note || tr.trigger_rationale || "點擊複製合法 Tick 限價")}" data-copy-price="${px}" data-copy-label="${esc(o.stock_id)} ${otShort} ${px}">${otShort}${wt ? ` ${wt}` : ""} · ${fmtNum(px, 2)}${statusSuffix}</button>`;
           }).join("");
 
+          const origW = o.original_allocation_weight_pct;
+          const adjW = o.adjusted_allocation_pct != null ? o.adjusted_allocation_pct : o.allocation_weight_pct;
+          const allocDisplay = (origW != null && adjW != null && Math.abs(Number(origW) - Number(adjW)) >= 0.1)
+            ? `原 ${origW}% → 終審 ${adjW}%`
+            : (adjW != null ? `權重 ${adjW}%` : "");
+
           return `
-            <div class="opp-card">
+            <div class="opp-card" style="${isTicketBlocked ? "opacity:0.68;border-color:rgba(239,68,68,0.35);" : ""}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong>
@@ -1584,10 +1632,12 @@
                 </div>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">
+                ${mvLabel ? `<span class="badge ${mvCls}">${esc(mvLabel)}</span>` : ""}
                 <span class="badge ${badgeCls}">${esc(ex.badge || "🟢 可直接新開倉")}</span>
                 ${o.red_team_severity ? `<span class="badge ${o.red_team_severity === "HIGH" || o.red_team_severity === "CRITICAL" ? "badge-red" : "badge-muted"}">紅軍:${esc(o.red_team_severity)}</span>` : ""}
               </div>
-              ${o.preopen_gate_downgraded ? `<div style="font-size:12px;color:#fecaca;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.4);padding:6px 8px;border-radius:6px;">${esc(o.preopen_gate_note || "⬇️ 07:30 隔夜美股閘門降級：禁開盤直買，改掛支撐限價")}</div>` : ""}
+              ${o.overnight_impact_rationale ? `<div style="font-size:12px;color:${isTicketBlocked ? "#fca5a5" : "var(--text)"};background:${isTicketBlocked ? "rgba(239,68,68,0.12)" : "rgba(59,130,246,0.10)"};border:1px solid ${isTicketBlocked ? "rgba(239,68,68,0.35)" : "rgba(59,130,246,0.28)"};padding:6px 8px;border-radius:6px;"><strong>盤前隔夜終審：</strong>${esc(o.overnight_impact_rationale)}${o.adjusted_entry_instruction ? ` ｜ ${esc(o.adjusted_entry_instruction)}` : ""}</div>` : ""}
+              ${o.preopen_gate_downgraded ? `<div style="font-size:12px;color:#fecaca;background:rgba(239,68,68,0.16);border:1px solid rgba(239,68,68,0.4);padding:6px 8px;border-radius:6px;">${esc(o.preopen_gate_note || "⬇️ 盤前隔夜美股閘門降級：禁開盤直買，改掛支撐限價")}</div>` : ""}
               <div class="num" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
                 ${trancheChipsHtml || `<span style="font-size:12px;color:var(--text-dim);">無單價批次</span>`}
               </div>
@@ -1597,7 +1647,7 @@
                 <span>TP1 ${fmtNum(o.tp1_price, 2)}${o.tp2_price ? ` / TP2 ${fmtNum(o.tp2_price, 2)}` : ""}</span>
                 <span>SL ${fmtNum(o.stop_loss_price, 2)}</span>
                 ${o.rr_tp1 ? `<span>R/R ${fmtNum(o.rr_tp1, 2)}</span>` : ""}
-                ${o.allocation_weight_pct ? `<span>權重 ${o.allocation_weight_pct}%</span>` : ""}
+                ${allocDisplay ? `<span>${esc(allocDisplay)}</span>` : ""}
               </div>
               ${hasDebate ? `
                 <details class="subtle-details">
@@ -1931,7 +1981,7 @@
           </div>
         </div>
         <div class="card">
-          <div style="font-weight:700;margin-bottom:8px;">📜 近 5 日「晨報預期 vs 收盤事實」滾動戰略日記（含 0-Token 知行合一檢核）</div>
+          <div style="font-weight:700;margin-bottom:8px;">📜 近 5 日「晨報預期 vs 收盤事實」滾動戰略日記（含自動知行合一紀律檢核）</div>
           ${!tl.length ? `<div style="color:var(--text-muted);font-size:12.5px;">尚無滾動戰略日記紀錄</div>` : `
             <div style="display:flex;flex-direction:column;gap:8px;">
               ${tl.map((it) => `
@@ -2087,26 +2137,32 @@
           }).join("");
 
       const netDiff = sellTotal - buyTotal;
-      const oppNewEntries = (d.opportunity_pool || []).filter((o) => !o.already_held && Array.isArray(o.order_tranches) && o.order_tranches.length > 0);
+      const oppNewEntries = (d.opportunity_pool || []).filter(
+        (o) => !o.already_held && o.order_ticket_eligible !== false && Array.isArray(o.order_tranches) && o.order_tranches.length > 0
+      );
+      const oppBlockedEntries = (d.opportunity_pool || []).filter(
+        (o) => !o.already_held && o.order_ticket_eligible === false
+      );
       const oppSectionHtml = oppNewEntries.length ? `
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-          <div style="font-weight:700;font-size:13.5px;margin-bottom:8px;color:var(--blue-text);">🌟 昨夜 4-Agent 新星 — 今日可掛單參考（單一合法 Tick 限價）</div>
+          <div style="font-weight:700;font-size:13.5px;margin-bottom:8px;color:var(--blue-text);">🌟 昨夜 AI 嚴選新星 — 盤前放行可掛單參考（單一合法 Tick 限價）</div>
           ${oppNewEntries.map((o) => {
             const trChips = (o.order_tranches || []).map((tr) => {
               const ord = tr.orderability_today || {};
               const isDef = ord.status === "DEFERRED_BELOW_LIMIT_DOWN";
               const px = roundTwTick(tr.limit_price_twd, o.stock_id);
               if (!isDef) {
-                plainMemoLines.push(`新星掛買 ${o.stock_id} ${o.stock_name} T${tr.tranche_no}(${Math.round(tr.weight_pct || 0)}%) @ ${px}${o.preopen_gate_downgraded ? " [隔夜閘門降級]" : ""}`);
+                plainMemoLines.push(`新星掛買 ${o.stock_id} ${o.stock_name} T${tr.tranche_no}(${Math.round(tr.weight_pct || 0)}%) @ ${px}${o.morning_verdict ? ` [${o.morning_verdict}]` : ""}${o.preopen_gate_downgraded ? " [隔夜閘門降級]" : ""}`);
               }
               return `<button class="copy-chip ${isDef ? "tranche-deferred" : "tranche-ready"} num" data-copy-price="${px}" data-copy-label="${esc(o.stock_id)} T${tr.tranche_no} ${px}">T${tr.tranche_no} ${Math.round(tr.weight_pct || 0)}% · ${fmtNum(px, 2)}${isDef ? " ⏳暫緩" : ""}</button>`;
             }).join("");
             return `
               <div style="padding:8px 10px;background:var(--surface-3);border:1px solid var(--border);border-radius:8px;margin-bottom:6px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-                  <div><strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong> <span class="badge badge-muted">${esc(o.execution_playbook_label || o.execution_playbook || "")}</span></div>
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;"><strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong> <span class="badge badge-muted">${esc(o.execution_playbook_label || o.execution_playbook || "")}</span>${o.verdict_label ? `<span class="badge ${o.morning_verdict === "EXECUTE" ? "badge-green" : "badge-amber"}">${esc(o.verdict_label)}</span>` : ""}${o.adjusted_allocation_pct != null ? `<span class="badge badge-blue">倉位 ${o.adjusted_allocation_pct}%</span>` : ""}</div>
                   <span style="font-size:11.5px;color:var(--text-muted);">TP1 ${fmtNum(o.tp1_price, 2)} / SL ${fmtNum(o.stop_loss_price, 2)}</span>
                 </div>
+                ${o.overnight_impact_rationale ? `<div style="font-size:11.5px;color:var(--text-muted);margin-bottom:5px;">${esc(o.overnight_impact_rationale)}</div>` : ""}
                 ${o.preopen_gate_downgraded ? `<div style="font-size:11.5px;color:#fca5a5;margin-bottom:5px;">${esc(o.preopen_gate_note)}</div>` : ""}
                 <div style="display:flex;flex-wrap:wrap;gap:6px;">${trChips}</div>
               </div>
@@ -2114,7 +2170,23 @@
           }).join("")}
         </div>
       ` : "";
-      document.getElementById("ticket-body").innerHTML = bodyHtml + oppSectionHtml;
+      const oppBlockedHtml = oppBlockedEntries.length ? `
+        <details class="subtle-details" style="margin-top:12px;">
+          <summary style="color:#fca5a5;">🛑 盤前推翻／暫緩／待人工確認清單（${oppBlockedEntries.length} 檔，禁止自動掛單）</summary>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:8px;">
+            ${oppBlockedEntries.map((o) => `
+              <div style="padding:7px 9px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.28);border-radius:6px;font-size:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong>
+                  <span class="badge badge-red">${esc(o.verdict_label || o.morning_verdict || "暫緩")}</span>
+                </div>
+                ${o.overnight_impact_rationale ? `<div style="color:var(--text-muted);margin-top:4px;">${esc(o.overnight_impact_rationale)}</div>` : ""}
+              </div>
+            `).join("")}
+          </div>
+        </details>
+      ` : "";
+      document.getElementById("ticket-body").innerHTML = bodyHtml + oppSectionHtml + oppBlockedHtml;
       document.getElementById("ticket-footer").innerHTML = `
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
           <div class="num" style="font-size:13px;">
