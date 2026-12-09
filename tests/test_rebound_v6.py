@@ -515,10 +515,7 @@ class ReboundV6Tests(unittest.TestCase):
                     )
                 )
 
-            mock_macro.assert_called_once()
-            _, macro_kwargs = mock_macro.call_args
-            self.assertEqual(macro_kwargs.get("context_mode"), "post_market")
-            self.assertTrue(bool(macro_kwargs.get("tw_latest_date")))
+            mock_macro.assert_not_called()
             self.assertIsNotNone(decision)
             self.assertEqual(model_ver, "gemini-4-argon")
             self.assertEqual(len(decision["top_picks"]), 1)
@@ -869,7 +866,8 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertIn("### 🏆 【入選績優股 #1】2207", txt)
             self.assertIn("投資組合集中度與相關性風險（匿名化）", txt)
             self.assertNotIn("台新帳戶庫存共伴曝險", txt)
-            self.assertIn("極端股災", txt)
+            self.assertIn("overnight_sensitivity", txt)
+            self.assertNotIn("美股測試", txt)
             self.assertIn("單週快照", txt)
 
     def test_ai2_ai3_antibias_prompt_order_and_parser_bugfixes(self) -> None:
@@ -1127,7 +1125,7 @@ class ReboundV6Tests(unittest.TestCase):
                 )
 
             self.assertEqual(len(captured_s3_prompts), 1)
-            self.assertIn("Agent 2 自評風險與反方重點", captured_s3_prompts[0])
+            self.assertIn("產業研究總監自評風險與反方重點", captured_s3_prompts[0])
             self.assertIn("OCF/NI 降至 23%", captured_s3_prompts[0])
             # 最終榜單重排：可買 60% 的 2207 排 #1，0% 觀望的 3293 排 #2
             self.assertEqual([p["stock_id"] for p in dec["top_picks"]], ["2207", "3293"])

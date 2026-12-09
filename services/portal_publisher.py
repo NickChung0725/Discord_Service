@@ -75,12 +75,12 @@ _MANUAL_QUERY_CATEGORY = "MANUAL_QUERY"
 DEFAULT_STRATEGIES_CATALOG: list[dict[str, str]] = [
     {
         "id": STRATEGY_ALIGNMENT_2130,
-        "tab_name": "🔥 21:30 右側順勢強勢股",
-        "description": "五線多頭排列 ＋ 基本面績優選拔 ＋ 三階拉回低接",
+        "tab_name": "🔥 右側順勢強勢股",
+        "description": "五線多頭排列 ＋ 基本面績優選拔 ＋ 動態作戰低接",
     },
     {
         "id": STRATEGY_REBOUND_2200,
-        "tab_name": "🛡️ 22:00 型態A長均線反彈",
+        "tab_name": "🛡️ 型態A長均線反彈",
         "description": "高點回跌 ≥10% 且 ≥3.5 ATR 回踩 117/189MA 長均線支撐 ＋ W 底右腳 / 止穩錯殺歸因低接",
     },
 ]
@@ -775,7 +775,7 @@ def _build_pending_strategy_from_csv(
         "tab_name": strategy_id,
         "description": "",
     }
-    wait_label = "⏳ 等待 21:30 AI 審計" if strategy_id == STRATEGY_ALIGNMENT_2130 else "⏳ 等待 22:00 AI 審計"
+    wait_label = "⏳ 等待盤後 AI 審計"
     pending_list: list[dict[str, Any]] = []
     for row in csv_rows:
         sid = str(row.get("stock_id") or "").strip()

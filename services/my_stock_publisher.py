@@ -323,8 +323,12 @@ def save_morning_brief_state(
     decisions_by_sno: Mapping[str, Mapping[str, Any]],
     macro_context: Mapping[str, Any] | None = None,
     model_version: str = "",
+    pick_verdicts: Mapping[str, Mapping[str, Any]] | None = None,
+    portfolio_exposure_directive: str = "",
+    morning_mode: str = "",
+    stale_picks: Sequence[Mapping[str, Any]] | None = None,
 ) -> Path:
-    """將當日盤前晨報結果落盤於本地 `.state`，供同日 0050 評估與盤後同步刷新時無損合併。"""
+    """將當日盤前晨報結果落盤於本地 `.state` 與 `daily/`，供同日 0050 評估、盤後同步與 3 日回溯記憶卡無損合併。"""
     dt_str = trade_date.isoformat() if isinstance(trade_date, date) else str(trade_date)[:10]
     slim_decisions: dict[str, dict[str, Any]] = {}
     for sno, dec in (decisions_by_sno or {}).items():
@@ -346,18 +350,33 @@ def save_morning_brief_state(
             "limit_up_price": _safe_float_opt(dec.get("limit_up_price")),
             "limit_down_price": _safe_float_opt(dec.get("limit_down_price")),
             "reselection": dict(resel) if isinstance(resel, Mapping) else None,
+            "anti_early_exit_mode": str(dec.get("anti_early_exit_mode") or ""),
+            "red_flag_warning": str(dec.get("red_flag_warning") or ""),
         }
+    slim_verdicts: dict[str, dict[str, Any]] = {}
+    for sno, v in (pick_verdicts or {}).items():
+        code = _clean_code(sno)
+        if code and isinstance(v, Mapping):
+            slim_verdicts[code] = dict(v)
+    slim_stale = [dict(x) for x in (stale_picks or []) if isinstance(x, Mapping)]
+
     payload = {
         "trade_date": dt_str,
         "saved_at": datetime.now(TAIPEI_TIMEZONE).isoformat(timespec="seconds"),
         "model_version": str(model_version or ""),
+        "morning_mode": str(morning_mode or ""),
+        "portfolio_exposure_directive": str(portfolio_exposure_directive or ""),
         "headline_summary": str(headline_summary or ""),
         "full_markdown": str(full_markdown or ""),
         "decisions_by_sno": slim_decisions,
+        "pick_verdicts": slim_verdicts,
+        "stale_picks": slim_stale,
         "macro_context": dict(macro_context) if isinstance(macro_context, Mapping) else {},
     }
     state_path = Path(reports_dir) / ".state" / MORNING_STATE_FILENAME
     _atomic_write_json(state_path, payload)
+    daily_state_path = Path(reports_dir) / "daily" / f"{dt_str}_morning_brief_state.json"
+    _atomic_write_json(daily_state_path, payload)
     return state_path
 
 
@@ -1222,20 +1241,34 @@ def _build_exposure_and_opportunities(
     taxonomy_map: Mapping[str, Mapping[str, Any]],
     public_portal_base: str,
     macro_context: Mapping[str, Any] | None = None,
+    pick_verdicts: Mapping[str, Mapping[str, Any]] | None = None,
+    stale_picks: Sequence[Mapping[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """計算庫存次產業集中度、60 日相關性矩陣，以及昨晚嚴選機會池之汰弱換股配對與 07:30 隔夜閘門狀態。"""
+    """計算庫存次產業集中度、60 日相關性矩陣，以及昨晚嚴選機會池之汰弱換股配對與 07:30 晨報裁決整合。"""
     from ai_committee_schemas import PLAYBOOK_LABELS, classify_orderability_today, evaluate_preopen_direct_entry_gate
     from taishin_portfolio_service import (
+        _BLOCK_ORDER_TICKET_VERDICTS,
         EXPOSURE_CORR_WARN,
         EXPOSURE_HIGH_CORR,
         EXPOSURE_SWAP_ONLY,
+        MORNING_VERDICT_LABELS,
         _is_ai_selected_rebound_row,
         compute_return_correlation,
         evaluate_candidate_exposure,
         resolve_dynamic_tranches_from_record,
     )
 
-    preopen_gate = evaluate_preopen_direct_entry_gate(macro_context)
+    verdicts_map: dict[str, dict[str, Any]] = {}
+    for k, v in (pick_verdicts or {}).items():
+        code = _clean_code(k)
+        if code and isinstance(v, Mapping):
+            verdicts_map[code] = dict(v)
+    stale_by_sid: dict[str, dict[str, Any]] = {}
+    for item in stale_picks or []:
+        if isinstance(item, Mapping):
+            code = _clean_code(item.get("stock_id") or item.get("stock_no") or "")
+            if code:
+                stale_by_sid[code] = dict(item)
 
     # 1. 次產業集中度
     sector_map: dict[str, dict[str, Any]] = {}
@@ -1410,12 +1443,70 @@ def _build_exposure_and_opportunities(
                     }
                 )
 
+        raw_sens = row.get("Overnight_Sensitivity")
+        sens_dict: dict[str, Any] = {}
+        if isinstance(raw_sens, Mapping):
+            sens_dict = dict(raw_sens)
+        elif isinstance(raw_sens, str) and raw_sens.strip().startswith("{"):
+            try:
+                parsed_sens = json.loads(raw_sens)
+                if isinstance(parsed_sens, Mapping):
+                    sens_dict = dict(parsed_sens)
+            except Exception:
+                sens_dict = {}
+        trans_type = str(sens_dict.get("transmission_type") or "").strip().upper() or None
+        cand_beta = _safe_float_opt(row.get("Beta_60d") or tax.get("beta_60d"))
+        preopen_gate = evaluate_preopen_direct_entry_gate(
+            macro_context,
+            transmission_type=trans_type,
+            beta_60d=cand_beta,
+        )
         gate_downgraded = bool(preopen_gate.get("triggered") and pb_code == "DIRECT_MARKET_ENTRY")
         gate_note = (
-            "⬇️ 07:30 隔夜美股閘門觸發（" + "；".join(preopen_gate.get("reasons") or []) + "）：禁開盤直買，改掛支撐限價或觀望"
+            "⬇️ 盤前隔夜美股閘門觸發（" + "；".join(preopen_gate.get("reasons") or []) + "）：禁開盤直買，改掛支撐限價或觀望"
             if gate_downgraded
             else ""
         )
+
+        v_obj = verdicts_map.get(sid) or {}
+        morning_verdict = str(v_obj.get("morning_verdict") or "").strip().upper()
+        if not morning_verdict and sid in stale_by_sid:
+            morning_verdict = "STALE_EXPIRED"
+        verdict_label = str(
+            v_obj.get("verdict_label")
+            or MORNING_VERDICT_LABELS.get(morning_verdict, "")
+        ).strip()
+        adjusted_alloc = _safe_float_opt(v_obj.get("adjusted_allocation_pct"))
+        rec_entry_px = _safe_float_opt(v_obj.get("recommended_entry_price_twd"))
+        adjusted_entry_instruction = str(v_obj.get("adjusted_entry_instruction") or "").strip()
+        overnight_impact_rationale = str(v_obj.get("overnight_impact_rationale") or "").strip()
+        if morning_verdict == "STALE_EXPIRED" and not overnight_impact_rationale:
+            stale_reason = str((stale_by_sid.get(sid) or {}).get("reason") or "非最近一個台股交易日夜間選股，已過期禁作為今日開盤依據。")
+            overnight_impact_rationale = stale_reason
+
+        if morning_verdict:
+            order_ticket_eligible = (
+                bool(v_obj.get("order_ticket_eligible"))
+                if "order_ticket_eligible" in v_obj
+                else (morning_verdict not in _BLOCK_ORDER_TICKET_VERDICTS)
+            )
+        else:
+            order_ticket_eligible = True
+
+        # DOWNGRADE_DEEP：多批隱藏 T1（改等 T2/T3）；單批改用降檔深支撐限價（避免空票匣）
+        if morning_verdict == "DOWNGRADE_DEEP" and order_tranches:
+            if len(order_tranches) >= 2:
+                order_tranches = order_tranches[1:]
+            elif len(order_tranches) == 1 and rec_entry_px is not None and rec_entry_px > 0:
+                down_px = round_tw_tick(rec_entry_px, stock_id=sid)
+                tr0 = dict(order_tranches[0])
+                tr0["limit_price_twd"] = down_px
+                tr0["order_type"] = "LIMIT_PULLBACK"
+                tr0["orderability_today"] = classify_orderability_today(down_px, close_px, stock_id=sid)
+                base_rat = str(tr0.get("trigger_rationale") or "").strip()
+                tr0["trigger_rationale"] = f"[盤前降檔深支撐] {adjusted_entry_instruction or base_rat}".strip()
+                order_tranches = [tr0]
+
         t1_out = order_tranches[0]["limit_price_twd"] if len(order_tranches) >= 1 else (round_tw_tick(t1, stock_id=sid) if t1 else None)
         t2_out = order_tranches[1]["limit_price_twd"] if len(order_tranches) >= 2 else (round_tw_tick(t2, stock_id=sid) if t2 else None)
         t3_out = order_tranches[2]["limit_price_twd"] if len(order_tranches) >= 3 else (round_tw_tick(t3, stock_id=sid) if t3 else None)
@@ -1429,7 +1520,16 @@ def _build_exposure_and_opportunities(
                 "rank": _safe_int(row.get("rank") or row.get("source_rank"), 0) or None,
                 "sub_industry": sub_ind,
                 "close_price": close_px,
-                "allocation_weight_pct": alloc_w,
+                "allocation_weight_pct": adjusted_alloc if adjusted_alloc is not None else alloc_w,
+                "original_allocation_weight_pct": alloc_w,
+                "adjusted_allocation_pct": adjusted_alloc,
+                "morning_verdict": morning_verdict,
+                "verdict_label": verdict_label,
+                "recommended_entry_price_twd": round_tw_tick(rec_entry_px, stock_id=sid) if rec_entry_px else None,
+                "adjusted_entry_instruction": adjusted_entry_instruction,
+                "overnight_impact_rationale": overnight_impact_rationale,
+                "order_ticket_eligible": order_ticket_eligible,
+                "transmission_type": trans_type or "",
                 "execution_playbook": pb_code,
                 "execution_playbook_label": pb_label,
                 "playbook_rationale": str(row.get("Playbook_Rationale") or "").strip(),
@@ -1631,6 +1731,10 @@ def build_my_stock_bundles(
     audit_db_path: Path | None = None,
     retention_trading_days: int = DEFAULT_RETENTION_TRADING_DAYS,
     public_portal_base_url: str | None = None,
+    pick_verdicts: Mapping[str, Mapping[str, Any]] | None = None,
+    portfolio_exposure_directive: str = "",
+    morning_mode: str = "",
+    stale_picks: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """組裝完整 `latest`、`daily/{date}`、`history_pnl` 與 `manifest` 明文 dict（加密前）。"""
     from taishin_portfolio_service import (
@@ -1650,6 +1754,8 @@ def build_my_stock_bundles(
     morning_state = load_morning_brief_state(root, trade_date=trade_date)
     merged_headline = headline_summary or str(morning_state.get("headline_summary") or "")
     merged_markdown = full_markdown or str(morning_state.get("full_markdown") or "")
+    merged_morning_mode = str(morning_mode or morning_state.get("morning_mode") or "")
+    merged_exposure_directive = str(portfolio_exposure_directive or morning_state.get("portfolio_exposure_directive") or "")
     merged_decisions: dict[str, dict[str, Any]] = {}
     for k, v in (morning_state.get("decisions_by_sno") or {}).items():
         if isinstance(v, Mapping):
@@ -1657,6 +1763,18 @@ def build_my_stock_bundles(
     for k, v in (decisions_by_sno or {}).items():
         if isinstance(v, Mapping):
             merged_decisions[_clean_code(k)] = dict(v)
+    merged_pick_verdicts: dict[str, dict[str, Any]] = {}
+    for k, v in (morning_state.get("pick_verdicts") or {}).items():
+        if isinstance(v, Mapping):
+            merged_pick_verdicts[_clean_code(k)] = dict(v)
+    for k, v in (pick_verdicts or {}).items():
+        if isinstance(v, Mapping):
+            merged_pick_verdicts[_clean_code(k)] = dict(v)
+    merged_stale_picks: list[dict[str, Any]] = (
+        [dict(x) for x in stale_picks if isinstance(x, Mapping)]
+        if stale_picks is not None
+        else [dict(x) for x in (morning_state.get("stale_picks") or []) if isinstance(x, Mapping)]
+    )
 
     resolved_macro = macro_context or (morning_state.get("macro_context") if isinstance(morning_state.get("macro_context"), Mapping) else {})
 
@@ -1926,6 +2044,22 @@ def build_my_stock_bundles(
         )
 
         dec_pb = dec.get("intraday_playbook") if isinstance(dec.get("intraday_playbook"), Mapping) else {}
+        anti_prof = gk.get("anti_early_exit_profile") if isinstance(gk.get("anti_early_exit_profile"), Mapping) else {}
+        anti_early_exit_mode = str(
+            dec.get("anti_early_exit_mode")
+            or anti_prof.get("mode")
+            or ""
+        ).strip()
+        red_flags_fallback = (
+            "；".join(str(x) for x in (anti_prof.get("red_flags") or []) if x)
+            if isinstance(anti_prof.get("red_flags"), (list, tuple))
+            else ""
+        )
+        red_flag_warning = str(
+            dec.get("red_flag_warning")
+            or red_flags_fallback
+            or ""
+        ).strip()
         holdings_out.append(
             {
                 "stock_id": sno,
@@ -1956,6 +2090,8 @@ def build_my_stock_bundles(
                 "memory": mem_payload,
                 "microstructure": microstructure,
                 "ai_morning_note": ai_morning_note,
+                "anti_early_exit_mode": anti_early_exit_mode,
+                "red_flag_warning": red_flag_warning,
                 "intraday_playbook": dict(dec_pb),
                 "capital_efficiency_verdict": str(dec.get("capital_efficiency_verdict") or ""),
                 "tp_upgrade_proposal": str(dec.get("tp_upgrade_proposal") or ""),
@@ -2001,6 +2137,8 @@ def build_my_stock_bundles(
         taxonomy_map=taxonomy_map,
         public_portal_base=portal_base,
         macro_context=resolved_macro,
+        pick_verdicts=merged_pick_verdicts,
+        stale_picks=merged_stale_picks,
     )
     dca_section = _build_dca_0050_section(dca_rows, statement_rows, trade_date=trade_date)
     macro_section = _build_macro_section(resolved_macro, market_regime)
@@ -2029,8 +2167,11 @@ def build_my_stock_bundles(
             "net_amount": sell_ticket_total - buy_ticket_total,
         },
         "morning_brief_overview": {
+            "morning_mode": merged_morning_mode,
+            "portfolio_exposure_directive": merged_exposure_directive,
             "headline_summary": merged_headline or "目前無嚴選波段持股或尚未產出早盤總評。",
             "full_markdown": merged_markdown,
+            "stale_picks": merged_stale_picks,
         },
         "holdings": holdings_out,
         "exposure_matrix": exposure_matrix,
@@ -2121,6 +2262,10 @@ def publish_my_stock_portal(
     dry_run: bool = False,
     rotate_all: bool = False,
     raise_on_error: bool = False,
+    pick_verdicts: Mapping[str, Mapping[str, Any]] | None = None,
+    portfolio_exposure_directive: str = "",
+    morning_mode: str = "",
+    stale_picks: Sequence[Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """加密打包並透過 Git Trees API (`scope='private'`) 發布至 GitHub Pages `/private/`。"""
     from taishin_config import (
@@ -2233,6 +2378,10 @@ def publish_my_stock_portal(
                 reports_dir=root,
                 audit_db_path=audit_db_path,
                 retention_trading_days=resolved_retention,
+                pick_verdicts=pick_verdicts,
+                portfolio_exposure_directive=portfolio_exposure_directive,
+                morning_mode=morning_mode,
+                stale_picks=stale_picks,
             )
 
             _assert_no_forbidden_keys(bundles["latest"], "latest")

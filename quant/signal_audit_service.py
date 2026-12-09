@@ -19,7 +19,7 @@ import shutil
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -149,6 +149,9 @@ _SIGNAL_AUDIT_TABLE_DEF = """
   , timing_regime TEXT
   , cf_direct_return_10d_pct REAL
   , cf_3tier_return_10d_pct REAL
+  , morning_verdict TEXT
+  , morning_adjusted_alloc_pct REAL
+  , morning_rationale TEXT
   , created_at TEXT NOT NULL
   , updated_at TEXT NOT NULL
   , UNIQUE (signal_date, strategy_id, stock_id)
@@ -184,6 +187,9 @@ _EXPECTED_NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("timing_regime", "TEXT"),
     ("cf_direct_return_10d_pct", "REAL"),
     ("cf_3tier_return_10d_pct", "REAL"),
+    ("morning_verdict", "TEXT"),
+    ("morning_adjusted_alloc_pct", "REAL"),
+    ("morning_rationale", "TEXT"),
 )
 
 _RE_BRACKET_PREFIX = re.compile(r"【[^】]*】")
@@ -1268,6 +1274,80 @@ def build_local_and_finmind_bars_fetcher(
     return _fetch
 
 
+def record_morning_pick_verdicts(
+    db_path: Path | str,
+    trade_date: str | date,
+    pick_verdicts: Sequence[Mapping[str, Any]],
+) -> int:
+    """回寫 07:30 隔夜終審裁決 (`morning_verdict` / 仲裁權重 / 理由) 至最近 5 日內對應夜間訊號。
+
+    注意：此紀錄僅用於檢驗 07:30 VETO 救命 vs 錯殺之「訊號級事後 T+10 理論反事實表現」，
+    與券商個人實際成交損益分開計算。
+    """
+    if not pick_verdicts:
+        return 0
+    t_str = trade_date.isoformat() if isinstance(trade_date, date) else str(trade_date or "").strip()[:10]
+    try:
+        ref_d = date.fromisoformat(t_str)
+    except ValueError:
+        ref_d = datetime.now().date()
+        t_str = ref_d.isoformat()
+    cutoff = (ref_d - timedelta(days=5)).isoformat()
+
+    store = SignalAuditStore(db_path)
+    conn = store._connect()  # noqa: SLF001
+    updated = 0
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    with closing(conn) if str(store.db_path) != ":memory:" else _noclose(conn):
+        for item in pick_verdicts:
+            if not isinstance(item, Mapping):
+                continue
+            sid = str(item.get("stock_no") or item.get("stock_id") or "").strip()
+            if not sid:
+                continue
+            verdict = str(item.get("morning_verdict") or "").strip().upper()
+            if not verdict:
+                continue
+            strategy_id = str(item.get("source_strategy") or "").strip()
+            try:
+                adj_alloc = float(item.get("adjusted_allocation_pct")) if item.get("adjusted_allocation_pct") not in (None, "") else None
+            except (TypeError, ValueError):
+                adj_alloc = None
+            rationale = str(item.get("overnight_impact_rationale") or item.get("adjusted_entry_instruction") or "").strip()[:240]
+
+            if strategy_id:
+                row = conn.execute(
+                    """
+                    SELECT audit_id FROM signal_audit_log
+                    WHERE stock_id = ? AND strategy_id = ? AND signal_date <= ? AND signal_date >= ?
+                    ORDER BY signal_date DESC, audit_id DESC LIMIT 1
+                    """,
+                    (sid, strategy_id, t_str, cutoff),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    SELECT audit_id FROM signal_audit_log
+                    WHERE stock_id = ? AND signal_date <= ? AND signal_date >= ?
+                    ORDER BY signal_date DESC, audit_id DESC LIMIT 1
+                    """,
+                    (sid, t_str, cutoff),
+                ).fetchone()
+            if not row:
+                continue
+            conn.execute(
+                """
+                UPDATE signal_audit_log
+                SET morning_verdict = ?, morning_adjusted_alloc_pct = ?, morning_rationale = ?, updated_at = ?
+                WHERE audit_id = ?
+                """,
+                (verdict, adj_alloc, rationale, now_iso, int(row["audit_id"])),
+            )
+            updated += 1
+        conn.commit()
+    return updated
+
+
 def build_recent_audit_calibration_memo(
     db_path: Path | str,
     *,
@@ -1291,7 +1371,8 @@ def build_recent_audit_calibration_memo(
                 for r in conn.execute(
                     """
                     SELECT pick_category, outcome_status_10d, net_return_10d_pct, is_whipsawed,
-                           is_false_negative_miss, execution_playbook, cf_direct_return_10d_pct, cf_3tier_return_10d_pct
+                           is_false_negative_miss, execution_playbook, cf_direct_return_10d_pct, cf_3tier_return_10d_pct,
+                           morning_verdict
                     FROM signal_audit_log
                     WHERE strategy_id = ? AND signal_date >= ? AND outcome_status_10d != ?
                     """,
@@ -1332,6 +1413,13 @@ def build_recent_audit_calibration_memo(
     if veto_rows:
         veto_fn = sum(1 for r in veto_rows if int(r.get("is_false_negative_miss") or 0) == 1)
         parts.append(f"  - CIO 否決股追蹤：共 {len(veto_rows)} 檔，其中事後大漲 >=8% 錯殺 {veto_fn} 檔")
+    m_veto_rows = [r for r in top_rows if str(r.get("morning_verdict") or "").upper() == "VETO_WATCH"]
+    if m_veto_rows:
+        mv_saved = sum(1 for r in m_veto_rows if r.get("outcome_status_10d") == OUTCOME_STOP)
+        mv_miss = sum(1 for r in m_veto_rows if r.get("outcome_status_10d") in (OUTCOME_TP1, OUTCOME_TP2))
+        parts.append(
+            f"  - 盤前隔夜 VETO 反事實追蹤（訊號級理論表現，非實盤損益）：共 {len(m_veto_rows)} 檔，避開停損 {mv_saved} 檔 / 錯殺達標 {mv_miss} 檔"
+        )
     return "\n".join(parts)
 
 

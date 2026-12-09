@@ -888,7 +888,7 @@ class TestTaishinNova(unittest.TestCase):
             self.assertEqual(res_zero_token["active_tracked_count"], 0)
             mock_vertex.assert_not_called()
             joined_zero = "\n".join(res_zero_token["messages"])
-            self.assertIn("0 Token 快報模式", joined_zero)
+            self.assertIn("純規則觀望模式", joined_zero)
             self.assertIn("費半指數 +2.45%", joined_zero)
 
         # Path B: Tracked 2330 holding (1,000 shares single lot reaching TP1 1120) -> calls AI_MODEL_HIGH!
@@ -2262,7 +2262,7 @@ class TestTaishinNova(unittest.TestCase):
         self.assertEqual(len(batch_calls), 1)
         self.assertEqual(batch_calls[0]["kwargs"]["task_type"], "MORNING_BRIEF_STRATEGY")
         self.assertEqual(batch_calls[0]["kwargs"]["model"], "gemini-4-neon")
-        self.assertEqual(batch_calls[0]["kwargs"]["timeout_seconds"], 3600.0)
+        self.assertEqual(batch_calls[0]["kwargs"]["timeout_seconds"], 4500.0)
         cid = next(iter(batch_calls[0]["requests_map"]))
         self.assertTrue(cid.endswith("_S1"))
         self.assertEqual(batch_calls[0]["kwargs"]["stock_ids"], {cid: "PORTFOLIO"})

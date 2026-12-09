@@ -26,7 +26,7 @@ from collections.abc import Mapping, Sequence
 from enum import Enum
 import math
 import re
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -265,7 +265,7 @@ class QualityPickItem(BaseModel):
     chip_and_institutional_backing: str = Field(..., description="法人與集保大戶底氣佐證，130字內")
     assumptions_for_red_team: list[str] = Field(
         default_factory=list,
-        description="交棒給下一棒獨立紅軍（Agent 3）重點查核的 1~2 個最脆弱多頭假設或技術/籌碼疑點",
+        description="交棒給下一棒獨立紅軍風控官重點查核的 1~2 個最脆弱多頭假設或技術/籌碼疑點",
     )
     fundamental_invalidation: str = Field(..., description="基本面或長線籌碼失效退場條件，120字內")
     outlook_verdict: str = Field(..., description="高度可信 | 待驗證 | 存疑 | 無資料")
@@ -293,7 +293,7 @@ class RedTeamStockChallenge(BaseModel):
     """Independent adversarial audit & entry-timing urgency diagnosis per Top candidate."""
     stock_id: str
     stock_name: str
-    assumption_stress_test: str = Field(..., description="針對 Agent 2 多頭假設與 Agent 1 疑點的實證反駁或驗證，150字內")
+    assumption_stress_test: str = Field(..., description="針對產業研究總監多頭假設與基本面審計疑點的實證反駁或驗證，150字內")
     key_objections: list[str] = Field(
         default_factory=list,
         description="1~3 條具體可驗證的紅軍反對理由（量價背離、融資過熱、假外資、事件地雷、下檔真空等）",
@@ -311,8 +311,8 @@ class RedTeamStockChallenge(BaseModel):
 
 
 class RedTeamChallengeResponse(BaseModel):
-    """Agent 3 output: macro risk backdrop FIRST, then per-stock challenges."""
-    macro_risk_assessment: str = Field(..., description="從風控視角對台美股總經、大盤融資與近期戰績校準的簡評，160字內")
+    """Agent 3 output: Taiwan market risk backdrop FIRST, then per-stock challenges."""
+    macro_risk_assessment: str = Field(..., description="從風控視角對台股大盤氣候、大盤融資與近期戰績校準的簡評，160字內")
     stock_challenges: list[RedTeamStockChallenge] = Field(default_factory=list)
 
 
@@ -330,6 +330,30 @@ class CIODebateResolution(BaseModel):
     """Explicit point-by-point CIO ruling on Agent 3's Red-Team challenge."""
     red_team_stance: str = Field(..., description="ACCEPT_AND_ADJUST | OVERRIDE_WITH_EVIDENCE | VETO_CONCEDE")
     cio_ruling: str = Field(..., description="CIO 正面回應紅軍核心質疑的終審裁決依據，130字內")
+
+
+class OvernightSensitivity(BaseModel):
+    """Structured night-to-07:30 overnight US/macro sensitivity contract (Scheme 2)."""
+    transmission_type: Literal[
+        "HIGH_TECH_BETA",
+        "MACRO_RATE_FX",
+        "DOMESTIC_INSULATED",
+        "DEFENSIVE_ROTATION",
+    ] = Field(
+        ...,
+        description=(
+            "隔夜傳導性質：HIGH_TECH_BETA(美股半導體/AI直連) | MACRO_RATE_FX(利率匯率原物料) | "
+            "DOMESTIC_INSULATED(內需/遊戲/生技低連動) | DEFENSIVE_ROTATION(電信/高息避險型)"
+        ),
+    )
+    watch_factors: list[str] = Field(
+        default_factory=list,
+        description="次日盤前必盯指標或美股巨頭（如 SOX/NVDA/TSM 或 VIX/個股重訊）",
+    )
+    veto_trigger_hint: str = Field(
+        default="",
+        description="交棒給次日盤前終審之精準降檔或轉觀望觸發條件，70字內",
+    )
 
 
 class CIOStrategicPick(BaseModel):
@@ -371,6 +395,10 @@ class CIOStrategicPick(BaseModel):
         default="watchlist",
         description="僅於 execution_playbook=VETO_DEMOTE 時生效：降級移入 watchlist 或 avoid",
     )
+    overnight_sensitivity: OvernightSensitivity | None = Field(
+        default=None,
+        description="交棒給次日盤前終審之隔夜美股/總經傳導分類與降檔否決條件",
+    )
     score: int = Field(..., ge=0, le=100, description="0~100 綜合推薦分（最後才打分）")
 
 
@@ -382,10 +410,10 @@ class FinalAllocationItem(BaseModel):
 
 
 class CIOExecutionResponse(BaseModel):
-    """Agent 4 CIO final structured output."""
-    market_comment: str = Field(..., description="台美股總經、大盤融資與今日操作節奏總評，200字內")
+    """Agent 4 CIO final structured output (Night pure-TW blueprint)."""
+    market_comment: str = Field(..., description="台股大盤結構、大盤融資、30日校準與今日操作節奏總評，200字內")
     market_light: str = Field(..., description="🟢綠燈 | 🟡黃燈 | 🔴紅燈")
-    recommended_total_exposure_pct: int = Field(..., ge=0, le=100, description="今日建議總投入資金上限 0~100%")
+    recommended_total_exposure_pct: int = Field(..., ge=0, le=100, description="今日主動波段資金池建議總投入上限 0~100%")
     strategic_picks: list[CIOStrategicPick] = Field(default_factory=list)
     final_ranking_and_allocation: list[FinalAllocationItem] = Field(default_factory=list)
 
@@ -738,13 +766,26 @@ def evaluate_preopen_direct_entry_gate(
     sox_drop_threshold_pct: float = -2.5,
     tsm_adr_drop_threshold_pct: float = -3.0,
     vix_threshold: float = 25.0,
+    transmission_type: str | None = None,
+    beta_60d: float | None = None,
 ) -> dict[str, Any]:
     """07:30 Morning Brief & MY_STOCK deterministic overnight US-market gate for DIRECT_MARKET_ENTRY.
 
-    Returns `{triggered: bool, reasons: list[str], action: 'ALLOW' | 'DOWNGRADE_TO_PULLBACK'}`.
+    When `transmission_type` / `beta_60d` are supplied:
+    - Global meltdown (VIX >= 30.0) always enforces downgrade (`global_meltdown=True`).
+    - Local tech/semi shock only enforces downgrade for `HIGH_TECH_BETA` or `beta_60d >= 0.85`;
+      low-beta DOMESTIC_INSULATED / DEFENSIVE_ROTATION picks are exempted for 07:30 AI review.
+    Returns `{triggered, reasons, action, global_meltdown, enforce_downgrade, exempted_low_beta}`.
     """
     if not isinstance(macro_ctx, Mapping):
-        return {"triggered": False, "reasons": [], "action": "ALLOW"}
+        return {
+            "triggered": False,
+            "reasons": [],
+            "action": "ALLOW",
+            "global_meltdown": False,
+            "enforce_downgrade": False,
+            "exempted_low_beta": False,
+        }
 
     sources: list[Mapping[str, Any]] = []
     for sub_k in ("quotes", "metrics"):
@@ -796,8 +837,31 @@ def evaluate_preopen_direct_entry_gate(
         reasons.append(f"VIX 恐慌指數 {vix:.2f} >= {vix_threshold:.1f}")
 
     triggered = bool(reasons)
+    global_meltdown = bool(vix is not None and vix >= 30.0)
+
+    exempted_low_beta = False
+    enforce_downgrade = triggered
+    if triggered and not global_meltdown and (transmission_type is not None or beta_60d is not None):
+        tt = str(transmission_type or "").strip().upper()
+        is_high_beta = beta_60d is not None and float(beta_60d) >= 0.85
+        if is_high_beta or tt == "HIGH_TECH_BETA":
+            enforce_downgrade = True
+        elif tt in ("DOMESTIC_INSULATED", "DEFENSIVE_ROTATION", "MACRO_RATE_FX"):
+            enforce_downgrade = False
+            exempted_low_beta = True
+        elif beta_60d is not None and float(beta_60d) < 0.85 and not tt:
+            enforce_downgrade = False
+            exempted_low_beta = True
+
+    action = "ALLOW"
+    if triggered:
+        action = "DOWNGRADE_TO_PULLBACK" if enforce_downgrade else "ALLOW_AI_REVIEW"
+
     return {
         "triggered": triggered,
         "reasons": reasons,
-        "action": "DOWNGRADE_TO_PULLBACK" if triggered else "ALLOW",
+        "action": action,
+        "global_meltdown": global_meltdown,
+        "enforce_downgrade": enforce_downgrade,
+        "exempted_low_beta": exempted_low_beta,
     }

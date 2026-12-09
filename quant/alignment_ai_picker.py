@@ -17,7 +17,7 @@ import os
 import re
 import time
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -633,7 +633,7 @@ def build_dossier(index: int, row: Mapping[str, object], snapshot: str, summary:
         f"  {summary}",
     ]
     if handoff_lines:
-        parts.extend(["- [C2. Agent 1 交棒投委會重點摘要]", *handoff_lines])
+        parts.extend(["- [C2. 基本面審計交棒重點摘要]", *handoff_lines])
     return "\n".join(parts)
 
 
@@ -1187,13 +1187,13 @@ def format_audit_lines(pick: Mapping[str, object]) -> list[str]:
 # SASD v7.0：4-Agent 投委會（Agent 1 審計 ➔ Agent 2 研究 ➔ Agent 3 紅軍 ➔ Agent 4 CIO）
 # --------------------------------------------------------------------------- #
 _QUALITY_LENS_TREND = (
-    "1. 【21:30 順勢強勢股視角 — 成長動能真實性驗證】：本批候選股處於均線多頭排列，請優先檢驗股價轉強背後是否有『實質本業三率擴張、前瞻 EPS 爆發與訂單能見度』支撐，剔除無業績支撐之純題材炒作股。\n"
-    "2. 【選股與擇時解耦】：勿因短線正乖離偏大或大盤紅黃燈誤殺頂級好公司，請選出基本面與產業催化最紮實之標的，並明確寫出 `assumptions_for_red_team` 交棒給下一棒獨立紅軍（Agent 3）與 CIO（Agent 4）決定最適合的作戰劇本！"
+    "1. 【順勢強勢股視角 — 成長動能真實性驗證】：本批候選股處於均線多頭排列，請優先檢驗股價轉強背後是否有『實質本業三率擴張、前瞻 EPS 爆發與訂單能見度』支撐，剔除無業績支撐之純題材炒作股。\n"
+    "2. 【選股與擇時解耦】：勿因短線正乖離偏大或大盤紅黃燈誤殺頂級好公司，請選出基本面與產業催化最紮實之標的，並明確寫出 `assumptions_for_red_team` 交棒給下一棒獨立紅軍風控官與首席投資長（CIO）決定最適合的作戰劇本！"
 )
 
 _QUALITY_LENS_REBOUND = (
-    "1. 【22:00 型態 A 反彈視角 — 急跌賣壓歸因（錯殺 vs 基本面崩壞）】：本批候選股已通過 v6.5.2 篩選，從高點急跌 10~30% 回踩長均線（`117MA / 189MA` 機構支撐牆），請優先辨識是否為『大盤系統性修正或外資短線提款造成之流動性錯殺（且投信或千張大戶逆勢鎖碼）』，剔除掉單或毛利崩跌之價值陷阱。\n"
-    "2. 【豁免 17MA 下彎與戰略擴產負 FCF】：回踩長均線之反彈股 17MA 必為下彎，且高成長股投入 CapEx 擴產（`STRATEGIC_CAPEX_EXPANSION`）屬良性資本支出，請選出基本面最硬的錯殺真龍頭，交棒給獨立紅軍（Agent 3）與 CIO（Agent 4）決定右腳卡位或分批低接劇本！"
+    "1. 【型態 A 長均線反彈視角 — 急跌賣壓歸因（錯殺 vs 基本面崩壞）】：本批候選股已通過長均線回檔篩選，從高點急跌 10~30% 回踩長均線（`117MA / 189MA` 機構支撐牆），請優先辨識是否為『大盤系統性修正或外資短線提款造成之流動性錯殺（且投信或千張大戶逆勢鎖碼）』，剔除掉單或毛利崩跌之價值陷阱。\n"
+    "2. 【豁免 17MA 下彎與戰略擴產負 FCF】：回踩長均線之反彈股 17MA 必為下彎，且高成長股投入 CapEx 擴產（`STRATEGIC_CAPEX_EXPANSION`）屬良性資本支出，請選出基本面最硬的錯殺真龍頭，交棒給獨立紅軍風控官與首席投資長（CIO）決定右腳卡位或分批低接劇本！"
 )
 
 
@@ -1446,16 +1446,16 @@ async def run_red_team_challenge(
     prompt_parts = [
         PROMPT_TEMPLATES["red_team_challenge"],
         "\n==================================================",
-        "【一、台美股總經與大盤融資背景】",
+        "【一、台股大盤結構與大盤融資背景（純台股盤後結構藍圖；隔夜美股由次日盤前終審）】",
         f"- 大盤即時狀態：{market_light_str}",
-        macro_block.strip() or "（無國際盤快取資料）",
+        macro_block.strip() if macro_block and macro_block.strip() else "",
         market_daily_block.strip() or "",
     ]
     if calibration_memo.strip():
         prompt_parts.extend(
             [
                 "\n==================================================",
-                "【二、近 30 日實戰結算校準備忘錄（0-Token 歷史回饋）】",
+                "【二、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
                 calibration_memo.strip(),
             ]
         )
@@ -1463,7 +1463,7 @@ async def run_red_team_challenge(
         prompt_parts.extend(
             [
                 "\n==================================================",
-                "【三、Agent 2 跨股研究總監 PK 推理交棒】",
+                "【三、產業研究總監跨股 PK 推理交棒】",
                 cross_stock_pk_reasoning.strip(),
             ]
         )
@@ -1626,6 +1626,11 @@ def parse_strategic_layout_json(raw: str, valid_ids: set[str], max_top: int) -> 
                         "invalidation_rule": str(item.get("invalidation_rule") or "").strip(),
                         "rr_math_and_sizing_rationale": str(item.get("rr_math_and_sizing_rationale") or "").strip(),
                         "sizing_note": sizing_note,
+                        "overnight_sensitivity": (
+                            dict(item["overnight_sensitivity"])
+                            if isinstance(item.get("overnight_sensitivity"), Mapping)
+                            else None
+                        ),
                     },
                 )
             )
@@ -1683,19 +1688,28 @@ async def run_strategic_entry_planner(
     )
     sections = [
         PROMPT_TEMPLATES[template_key],
-        "\n==================================================",
-        "【一、隔夜美股與國際總經環境（費半 SOX / 那指 IXIC / 標普 GSPC / 台積電 ADR / NVDA / VIX / 台幣匯率）】",
-        macro_block.strip() or "（無國際盤快取資料）",
-        "\n==================================================",
-        "【二、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢】",
-        f"- 大盤即時狀態：{market_light_str}",
-        market_daily_block.strip() or "",
     ]
+    if macro_block and macro_block.strip():
+        sections.extend(
+            [
+                "\n==================================================",
+                "【零、外部總經參考（手動覆寫）】",
+                macro_block.strip(),
+            ]
+        )
+    sections.extend(
+        [
+            "\n==================================================",
+            "【一、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢（純台股盤後結構藍圖）】",
+            f"- 大盤即時狀態：{market_light_str}",
+            market_daily_block.strip() or "",
+        ]
+    )
     if calibration_memo.strip():
         sections.extend(
             [
                 "\n==================================================",
-                "【三、近 30 日實戰結算校準備忘錄（0-Token 歷史回饋）】",
+                "【三、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
                 calibration_memo.strip(),
             ]
         )
@@ -1703,7 +1717,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【四、Agent 2 產業研究總監跨股 PK 推理與總評交棒】",
+                "【四、產業研究總監跨股 PK 推理與總評交棒】",
                 f"- 跨股 PK 推理：{cross_stock_pk_reasoning.strip()}" if cross_stock_pk_reasoning.strip() else "",
                 f"- 產業趨勢總評：{selection_summary.strip()}" if selection_summary.strip() else "",
             ]
@@ -1712,7 +1726,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【五、Agent 3 獨立紅軍風控官逐檔質詢與進場節奏診斷】",
+                "【五、獨立紅軍風控官逐檔質詢與進場節奏診斷】",
                 red_team_block.strip(),
             ]
         )
@@ -1891,9 +1905,9 @@ async def execute_v61_quality_and_strategic_pipeline(
         if (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic) or has_dist_news:
             reason_fp = (
                 "單股前置門檻攔截："
-                + (f"Stage 1 體質分 {int(s1_score)} < 70" if (s1_score is not None and s1_score < 70) else "")
+                + (f"單股基本面體質分 {int(s1_score)} < 70" if (s1_score is not None and s1_score < 70) else "")
                 + ("｜疑似利多出貨" if has_dist_news else "")
-                + ("｜Stage 1 評定觀望避開" if "觀望避開" in s1_tactic else "")
+                + ("｜單股診斷評定觀望避開" if "觀望避開" in s1_tactic else "")
             ).strip("｜")
             q_parsed = {
                 "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔）：{reason_fp}",
@@ -1910,19 +1924,19 @@ async def execute_v61_quality_and_strategic_pipeline(
                 flags = [str(x).strip() for x in s1_obj["risks"][:2] if str(x).strip()]
             g_dict = s1_obj.get("guidance") if isinstance(s1_obj.get("guidance"), Mapping) else {}
             q_parsed = {
-                "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔，Stage 1 體質分 {int(s1_score)} >= 70 通過門檻，直接交棒獨立紅軍與 CIO 深度審查）。",
-                "selection_summary": str(s1_obj.get("verdict") or f"{only_sid} {only_sname} 通過 Stage 1 體質門檻"),
+                "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔，單股基本面體質分 {int(s1_score)} >= 70 通過門檻，直接交棒獨立紅軍風控官與首席投資長（CIO）深度審查）。",
+                "selection_summary": str(s1_obj.get("verdict") or f"{only_sid} {only_sname} 通過單股基本面體質門檻"),
                 "quality_picks": [
                     {
                         "rank": 1,
                         "stock_id": only_sid,
                         "stock_name": only_sname,
                         "sector": only_sec,
-                        # v7.0.3：bear_case 僅放 Stage 1 風險總結；紅旗清單只放 assumptions_for_red_team（杜絕兩行逐字重複）
+                        # 僅放單股基本面風險總結；紅旗清單只放 assumptions_for_red_team（杜絕兩行逐字重複）
                         "bear_case_and_rebuttal": (
                             "；".join(str(x).strip() for x in (s1_obj.get("risks") or [])[:2] if str(x).strip())
                             if isinstance(s1_obj.get("risks"), list) and s1_obj.get("risks")
-                            else "（單股快速通道：未啟用 Agent 2 跨股 PK，請紅軍自行檢核量價籌碼與大盤共振風險）"
+                            else "（單一標的免跨股 PK，請獨立紅軍風控官自行檢核量價籌碼與大盤共振風險）"
                         ),
                         "stage1_valuation_band_twd": str(hf.get("valuation_band_twd") or "").strip(),
                         "stage1_catalyst_timeline": str(hf.get("catalyst_timeline") or "").strip(),
@@ -1969,10 +1983,28 @@ async def execute_v61_quality_and_strategic_pipeline(
     watchlist_items = temp_dec["watchlist"]
     avoid_items = temp_dec["avoid"]
 
+    # v7.1.0 多股無損交棒修復：無論單股或 >=2 檔經 Agent 2 選拔，皆自 Stage 1 回填估值帶與催化劑時間軸直達紅軍與 CIO
+    for _qp in quality_picks:
+        _sid_q = str(_qp.get("stock_id") or "").strip()
+        if not _sid_q:
+            continue
+        if not str(_qp.get("stage1_valuation_band_twd") or "").strip() or not str(_qp.get("stage1_catalyst_timeline") or "").strip():
+            _s1_str = str((stage1_results.get(_sid_q) or {}).get("summary") or "").strip()
+            try:
+                _s1_dict = json.loads(_s1_str) if _s1_str else {}
+            except (json.JSONDecodeError, ValueError):
+                _s1_dict = {}
+            _hf_q = _s1_dict.get("handoff_for_committee") if isinstance(_s1_dict, Mapping) else None
+            if isinstance(_hf_q, Mapping):
+                if not str(_qp.get("stage1_valuation_band_twd") or "").strip():
+                    _qp["stage1_valuation_band_twd"] = str(_hf_q.get("valuation_band_twd") or "").strip()
+                if not str(_qp.get("stage1_catalyst_timeline") or "").strip():
+                    _qp["stage1_catalyst_timeline"] = str(_hf_q.get("catalyst_timeline") or "").strip()
+
     if not quality_picks:
         empty_decision = {
             "market_light": str((market_regime or {}).get("light", "")),
-            "market_comment": q_parsed.get("selection_summary") or (NO_PICK_MESSAGE + "（AI #2 績優股選拔無合格標的）。"),
+            "market_comment": q_parsed.get("selection_summary") or (NO_PICK_MESSAGE + "（跨股體質選拔無合格標的）。"),
             "top_picks": [],
             "watchlist": watchlist_items,
             "avoid": avoid_items,
@@ -1994,23 +2026,8 @@ async def execute_v61_quality_and_strategic_pipeline(
             )
         return empty_decision, {}, q_raw, q_model_ver
 
-    # Step 2: 為入選之 Top 3~5 績優股組裝「20日逐日價量均線指標籌碼大表 ＋ 三大大量支撐定位器 ＋ 台美股總經」
-    tw_latest_date_str = ""
-    if prices is not None and not prices.empty and "date" in prices.columns:
-        try:
-            tw_latest_date_str = str(pd.to_datetime(prices["date"], errors="coerce").dropna().max().strftime("%Y-%m-%d"))
-        except Exception:  # noqa: BLE001
-            tw_latest_date_str = ""
-    try:
-        macro_ctx = await asyncio.to_thread(
-            fetch_global_macro_context,
-            context_mode="post_market",
-            tw_latest_date=tw_latest_date_str or None,
-        )
-        macro_block = str(macro_ctx.get("prompt_block") or "")
-    except Exception as exc:  # noqa: BLE001
-        print(f"[warn] 抓取隔夜美股總經環境失敗（略過）：{exc}")
-        macro_block = ""
+    # Step 2: 為入選之 Top 3~5 績優股組裝「20日逐日價量均線指標籌碼大表 ＋ 三大大量支撐定位器」（方案 2：夜間徹底移除美股與國際新聞，留交 07:30 終審）
+    macro_block = ""
 
     benchmark_id = str(_cfg(config, "market_benchmark_id", "0050"))
     market_daily_block = build_market_daily_trend_block(
@@ -2151,19 +2168,19 @@ async def execute_v61_quality_and_strategic_pipeline(
         exp_status = _exposure_field(exposure, "exposure_status", "OPEN")
 
         block_lines = [
-            f"### 🏆 【入選績優股 #{q_item['rank']}】{sid} {sname}（{sub_ind}｜Agent 2 體質評級：{q_item['quality_grade']}｜體質分：{q_item['quality_score']}｜法說展望：{q_item['outlook_verdict']}）",
-            f"- **Agent 2 研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
-            f"- **Agent 2 法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
+            f"### 🏆 【入選績優股 #{q_item['rank']}】{sid} {sname}（{sub_ind}｜產業研究評級：{q_item['quality_grade']}｜體質分：{q_item['quality_score']}｜法說展望：{q_item['outlook_verdict']}）",
+            f"- **產業研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
+            f"- **法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
         ]
         if q_item.get("bear_case_and_rebuttal"):
-            block_lines.append(f"- **Agent 2 自評風險與反方重點**：{q_item['bear_case_and_rebuttal']}")
+            block_lines.append(f"- **產業研究總監自評風險與反方重點**：{q_item['bear_case_and_rebuttal']}")
         rt_assumptions = q_item.get("assumptions_for_red_team") or []
         if isinstance(rt_assumptions, list) and rt_assumptions:
-            block_lines.append("- **Agent 2 交棒紅軍必查假設**：" + "；".join(str(a) for a in rt_assumptions))
+            block_lines.append("- **交棒紅軍必查假設**：" + "；".join(str(a) for a in rt_assumptions))
         if str(q_item.get("stage1_valuation_band_twd") or "").strip():
-            block_lines.append("- **Stage 1 估值區間（悲觀/現價/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
+            block_lines.append("- **基本面估值區間（悲觀/現價/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
         if str(q_item.get("stage1_catalyst_timeline") or "").strip():
-            block_lines.append("- **Stage 1 催化劑時間軸**：" + str(q_item["stage1_catalyst_timeline"]))
+            block_lines.append("- **基本面催化劑時間軸**：" + str(q_item["stage1_catalyst_timeline"]))
         if sid in stock_intel_by_sid:
             s_card, s_reactions = stock_intel_by_sid[sid]
             news_txt = render_cross_stock_block(s_card, aligned_reactions=s_reactions)
@@ -2265,13 +2282,9 @@ async def execute_v61_quality_and_strategic_pipeline(
     resolved_light = (
         str(s_parsed.get("market_light") or "") if isinstance(s_parsed, dict) else ""
     ) or str((market_regime or {}).get("light", "🟡黃燈"))
-    meltdown_check = evaluate_preopen_direct_entry_gate(
-        macro_ctx if "macro_ctx" in locals() and isinstance(macro_ctx, Mapping) else None,
-        sox_drop_threshold_pct=-5.0,
-        tsm_adr_drop_threshold_pct=-5.0,
-        vix_threshold=30.0,
-    )
-    extreme_meltdown = bool(meltdown_check.get("triggered"))
+    # v7.1.0 方案 2：夜間已剝離美股，不再檢查過期/盤中 macro_ctx；🔴紅燈已於 validate_and_normalize_cio_plan 禁用 DIRECT
+    extreme_meltdown = False
+    night_generated_at = datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds")
 
     top_picks_final: list[dict] = []
     cio_veto_items: list[dict] = []
@@ -2394,6 +2407,9 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "Hard_Stop_Loss": sl_num,
                 "TP1_Target_Or_POC": tp1_num,
                 "TP2_Target_Price": tp2_num,
+                "TP1_Basis": tp1_basis,
+                "TP2_Basis": tp2_basis,
+                "SL_Basis": sl_basis,
                 "Deterministic_RR": rr_val,
                 "RR_TP1": rr_val,
                 "RR_Blended": val_res["rr_blended"],
@@ -2407,6 +2423,11 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "Bear_Case_Warning": q_bear or tech_diag,
                 "Invalidation_Triggers": [inv_rule] if inv_rule else [],
                 "Exposure_Status": _exposure_field(exposure, "exposure_status", "OPEN"),
+                "Overnight_Sensitivity": s_item.get("overnight_sensitivity"),
+                "Sub_Industry": str(q_item.get("sector") or row_map.get(sid, {}).get("sub_industry") or ""),
+                "Beta_60d": (pkg.get("rs_beta") or {}).get("beta_60d") if isinstance(pkg.get("rs_beta"), Mapping) else None,
+                "Stage1_Valuation_Band_Twd": str(q_item.get("stage1_valuation_band_twd") or ""),
+                "Generated_At": night_generated_at,
             }
         else:
             # Backward-compatible v6.1 legacy text-range parser path (for legacy mocks/tests)
@@ -2493,6 +2514,14 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "Invalidation_Triggers": [inv_rule] if inv_rule else [],
                 "Exposure_Status": _exposure_field(exposure, "exposure_status", "OPEN"),
                 "Swap_Banner": format_swap_banner(exposure) if swap else "",
+                "TP1_Basis": str(s_item.get("target_price_1_basis") or ""),
+                "TP2_Basis": str(s_item.get("target_price_2_basis") or ""),
+                "SL_Basis": str(s_item.get("stop_loss_basis") or ""),
+                "Overnight_Sensitivity": s_item.get("overnight_sensitivity"),
+                "Sub_Industry": str(q_item.get("sector") or row_map.get(sid, {}).get("sub_industry") or ""),
+                "Beta_60d": (pkg.get("rs_beta") or {}).get("beta_60d") if isinstance(pkg.get("rs_beta"), Mapping) else None,
+                "Stage1_Valuation_Band_Twd": str(q_item.get("stage1_valuation_band_twd") or ""),
+                "Generated_At": night_generated_at,
             }
 
         audit_records[sid] = audit_rec
@@ -2554,6 +2583,7 @@ async def execute_v61_quality_and_strategic_pipeline(
         m_comment = f"【建議總持倉水位：{rec_exp_pct}%】{m_comment}"
 
     final_decision = {
+        "generated_at": night_generated_at,
         "market_light": (
             str(s_parsed.get("market_light") or "") if isinstance(s_parsed, dict) else ""
         )
@@ -2987,6 +3017,7 @@ def format_compact_pick_notification(
         f"🎯 **【{title_label}】{target_date.isoformat()}**"
         f"｜候選 {total_signals} ➔ 深度 {analyzed_count} ➔ 嚴選 **{len(top_picks)} 檔**"
     )
+    lines.append("※ 本報為台股盤後基本面與結構基準藍圖（不含當晚美股波動）；次日開盤前請自行留意美股收盤與突發重訊。")
 
     regime_parts: list[str] = []
     if market_regime and market_regime.get("light"):
@@ -3081,6 +3112,7 @@ def format_pick_report(
         heading += f"\n🚦 大盤紅綠燈：{market_regime['summary']}"
         if "🔴" in str(market_regime.get("light", "")):
             heading += "\n🛡️ **空頭防禦警示**：目前大盤跌破 45MA 且下彎，請縮小部位、嚴格過濾基本面與現金流並收緊停損！"
+    heading += "\n※ 本報為台股盤後基本面與結構基準藍圖（不含當晚美股波動）；次日開盤前請自行留意美股收盤與突發重訊。"
     blocks: list[str] = []
 
     def name_of(stock_id: str) -> str:
@@ -3629,7 +3661,7 @@ async def run_pipeline(
     else:
         decision = {
             "market_light": str((market_regime or {}).get("light", "")),
-            "market_comment": "今日候選股皆被 Stage 0 硬性排雷攔截，無符合條件之進場標的。",
+            "market_comment": "今日候選股皆未通過流動性與財報硬性排雷門檻，無符合條件之進場標的。",
             "top_picks": [],
             "watchlist": [],
             "avoid": [],
@@ -3729,6 +3761,7 @@ async def run_pipeline(
 
     payload = {
         "date": target_date.isoformat(),
+        "generated_at": (decision or {}).get("generated_at") or datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
         "portfolio_model": portfolio_model,
         "portfolio_model_version": portfolio_model_version,
         "total_signals": total_signals,
@@ -4035,7 +4068,7 @@ async def run_rebound_pipeline(
             else:
                 decision = {
                     "market_light": str((market_regime or {}).get("light", "")),
-                    "market_comment": "今日型態 A 候選股皆被 Stage 0 硬性排雷攔截，建議觀望。",
+                    "market_comment": "今日型態 A 候選股皆未通過流動性與財報硬性排雷門檻，建議觀望。",
                     "top_picks": [],
                     "watchlist": [],
                     "avoid": [],
@@ -4110,6 +4143,7 @@ async def run_rebound_pipeline(
             if not dry_run:
                 payload = {
                     "date": target_date.isoformat(),
+                    "generated_at": (decision or {}).get("generated_at") or datetime.now(timezone(timedelta(hours=8))).isoformat(timespec="seconds"),
                     "market_regime": market_regime,
                     "portfolio_model": portfolio_model,
                     "portfolio_model_version": portfolio_model_version,
@@ -4267,7 +4301,6 @@ def dump_strategic_layout_prompt_only(
         except Exception:  # noqa: BLE001
             tw_latest_date_str = as_of.isoformat()
 
-    from taishin.macro_context import fetch_global_macro_context
     from taishin_portfolio_service import evaluate_candidate_exposure, load_portfolio_exposure_inputs
     from finmind_stock_scanner import (
         build_market_daily_trend_block,
@@ -4278,11 +4311,6 @@ def dump_strategic_layout_prompt_only(
     )
 
     benchmark_id = str(_cfg(config, "market_benchmark_id", "TAIEX"))
-    macro_ctx = fetch_global_macro_context(
-        context_mode="post_market",
-        tw_latest_date=tw_latest_date_str or as_of.isoformat(),
-    )
-    macro_block = str(macro_ctx.get("prompt_block") or "")
     market_regime = fetch_or_load_market_regime(
         daily_directory=daily_dir,
         as_of=as_of,
@@ -4439,9 +4467,9 @@ def dump_strategic_layout_prompt_only(
         from ai_committee_schemas import anonymize_exposure_for_prompt
 
         block_lines = [
-            f"### 🏆 【入選績優股 #{rank_i}】{sid} {sname}（{sub_ind}｜AI#2 體質評級：PREVIEW_0_TOKEN｜體質分：N/A｜法說展望：PREVIEW）",
-            "- **AI #2 績優選拔核心理由**：（--dump-prompt-only 0-Token 預覽模式：未呼叫 AI #2）",
-            "- **AI #2 法人與大戶底氣**：（--dump-prompt-only 0-Token 預覽模式：未呼叫 AI #2）",
+            f"### 🏆 【入選績優股 #{rank_i}】{sid} {sname}（{sub_ind}｜產業研究評級：PREVIEW｜體質分：N/A｜法說展望：PREVIEW）",
+            "- **產業研究核心理由**：（預覽模式：未呼叫跨股產業研究模型）",
+            "- **法人與大戶底氣**：（預覽模式：未呼叫跨股產業研究模型）",
             f"- **投資組合集中度與相關性風險（匿名化）**：{anonymize_exposure_for_prompt(exposure)}",
             str(pkg.get("prompt_block") or ""),
         ]
@@ -4452,14 +4480,11 @@ def dump_strategic_layout_prompt_only(
     full_prompt = (
         PROMPT_TEMPLATES[template_key]
         + "\n\n==================================================\n"
-        + "【一、隔夜美股與國際總經環境（費半 SOX / 那指 IXIC / 標普 GSPC / 台積電 ADR / NVDA / VIX / 台幣匯率）】\n"
-        + (macro_block.strip() or "（無國際盤快取資料）")
-        + "\n\n==================================================\n"
-        + "【二、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢】\n"
+        + "【一、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢（純台股盤後結構藍圖）】\n"
         + f"- 大盤即時狀態：{market_light_str}\n"
         + (market_daily_block.strip() or "")
         + "\n\n==================================================\n"
-        + f"【三、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 三大大量支撐定位器】\n\n"
+        + f"【二、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 三大大量支撐定位器】\n\n"
         + "\n\n---\n\n".join(strategic_blocks)
     )
     mode_tag = "rebound" if is_rebound else "trend"

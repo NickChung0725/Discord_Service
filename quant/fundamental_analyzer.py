@@ -1870,7 +1870,7 @@ class FundamentalAnalyzer:
         parts: list[str] = []
         parts.append(f"【標的：{title_name} — Google Sheets 法人級深度財報與籌碼數據包】")
         if tax_header_line:
-            parts.append(f"【Stage 0 產業定錨】{tax_header_line}")
+            parts.append(f"【產業分類與同業定錨】{tax_header_line}")
         parts.append(
             f"【Python 預先計算估值與技術錨點（請直接引用，嚴禁自行心算除法）】"
             f"最新收盤價：{close_str}｜最新 PE：{pe_str}｜PB：{pb_str}｜近一年現金殖利率：{div_yield_str}"

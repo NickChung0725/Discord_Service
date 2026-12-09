@@ -264,7 +264,7 @@ class SnapshotTrendTests(unittest.TestCase):
         analyzer.fetch_free_stock_news_and_search = Mock(return_value="")  # type: ignore[method-assign]
         ctx = analyzer.build_markdown_context("2618", include_outlook=False)
 
-        self.assertIn("【Stage 0 產業定錨】", ctx)
+        self.assertIn("【產業分類與同業定錨】", ctx)
         self.assertIn("【Python 預先計算估值與技術錨點", ctx)
         self.assertIn("753.03", ctx)  # 75,302,959,000 元 -> 753.03 億
         self.assertNotIn("75302959000", ctx)

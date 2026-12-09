@@ -352,7 +352,7 @@ class TestPortalPublisher(unittest.TestCase):
             day19 = bundle["daily_payloads"]["2026-11-19"]
             self.assertEqual(len(day19["strategies"]), 1)
             self.assertEqual(day19["strategies"][0]["status"], "PENDING_AI")
-            self.assertIn("等待 21:30 AI 審計", day19["strategies"][0]["status_badge"])
+            self.assertIn("等待盤後 AI 審計", day19["strategies"][0]["status_badge"])
             self.assertEqual(day19["strategies"][0]["pending_candidates"][0]["stock_id"], "2330")
 
             # 驗證 2026-11-05 對答案與單一玩股網外部連結
@@ -459,7 +459,7 @@ class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):
         self.assertIn("price-ruler", content)
         for section in ("今日結論", "大盤環境儀表", "近 30 日已結算績效", "今日名單", "方法與資料透明度", "免責聲明"):
             self.assertIn(section, content)
-        for guide_key in ("查看進入 AI 篩選的量化漏斗與完整公式", "四級價位流動性 AND 護欄", "117MA（半年線）與 189MA（年線）", "Stage 0 硬性排雷"):
+        for guide_key in ("查看進入 AI 篩選的量化漏斗與完整公式", "四級價位流動性 AND 護欄", "117MA（半年線）與 189MA（年線）", "財務與籌碼硬性排雷"):
             self.assertIn(guide_key, content)
         # 原型的佔位文字不得進入正式頁
         for placeholder in ("示意", "待標示", "優化原型"):

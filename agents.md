@@ -19,3 +19,13 @@ $env:PYTHONIOENCODING = "utf-8"
    * 每次完成功能開發、邏輯調整或 Bug 修正後，於 `CHANGELOG.md` 最上方新增或擴充當日版本區塊（標註日期、✨ 新增功能、🔧 優化與修正、涉及之檔案連結）。
 3. **更新 [`discord_service_sasd.md`](/Discord_Service/discord_service_sasd.md)（系統架構與設計文件）**：
    * 每次對 **系統架構、模組設計、資料流程或資料結構** 進行修改時，必須同步更新此文件。
+
+## 3. Prompt 與使用者介面文案純淨規範 (No Dev/Conversation Jargon Rule)
+為確保 LLM 與終端使用者閱讀的訊息專業、清晰且無內部開發對話痕跡，**所有寫入 AI Prompts、Pydantic `Field(description=...)`、Discord 推播訊息與 Web 戰情室前端 (`web/`) 的可見文案，一律嚴禁出現以下開發／對話內部術語**：
+* **版本／規格／方案／路線代號**：如 `v6.5.2`、`v7.0`、`v7.1.0`、`SASD`、`方案 1/2`、`路線 A/B`、`Phase 0~3`、`階段 0/1`。
+* **內部管線與開發者代名詞**：如 `4-Agent`、`Agent 1~4`、`AI #1~4`、`Stage 0/1/2`、`State A~D`、`0-Token` / `0 Token`、`ZERO_TOKEN_WATCH`（UI 與報告應改以「持股＋新星聯審」「空手觀望」「純規則觀望模式」等使用者語意呈現）。
+* **系統內部排程時刻**：如 `07:30`、`19:00`、`21:30`、`22:00`、`22:45` 等 Cron 觸發時間（應改寫為「盤前」「盤後」「昨夜盤後分析」「次日盤前終審」等業務語意；**真實台股交易時間如 `09:00 開盤`、`08:00~08:45` 不在此限**）。
+* **職稱與流程改以業務語言描述**：對 AI 與使用者統稱「基本面審計師」「產業研究總監」「獨立紅軍風控官」「首席投資長（CIO）」「盤前終審官」「投資委員會」。開發文件（`README.md`、`CHANGELOG.md`、`discord_service_sasd.md`）、程式註解／docstring 及內部程式識別字不受此限。
+
+## 4. Commit Message 語言規範 (Traditional Chinese Commit Message Rule)
+* 每當 AI 助理為使用者撰寫或提供 `git commit` 訊息時，**必須使用繁體中文撰寫**，簡潔明確說明本次異動的核心目的與主要修改模組。

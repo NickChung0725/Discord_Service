@@ -439,12 +439,12 @@ class TestPhase0MorningAndMemoryAlignment(unittest.TestCase):
                 picks_bundle_override=picks_bundle,
             )
 
-        self.assertFalse(res["ai_called"])
+        self.assertEqual(res["morning_mode"], "EMPTY_PREOPEN_REVIEW")
         self.assertTrue(res["preopen_gate"]["triggered"])
         joined = "\n".join(res["messages"])
-        self.assertIn("07:30 隔夜美股開盤前閘門觸發", joined)
-        self.assertIn("昨夜 4-Agent 嚴選新星 — 今早開盤前校準", joined)
-        self.assertIn("隔夜美股閘門降級", joined)
+        self.assertIn("盤前隔夜美股警報", joined)
+        self.assertIn("盤前隔夜終審裁決", joined)
+        self.assertIn("隔夜未覆核", joined)
         self.assertIn("2330", joined)
 
 

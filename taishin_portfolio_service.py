@@ -102,13 +102,25 @@ TAIPEI_TIMEZONE = ZoneInfo("Asia/Taipei")
 DISCORD_API_BASE_URL = "https://discord.com/api/v10"
 DISCORD_CHUNK_LIMIT = 1800
 REQUEST_TIMEOUT_SECONDS = 30
-# 07:30 晨報 Vertex Batch 輪詢上限預設 60 分鐘（最壞情況 08:30 自動降級 Online，仍確保 09:00 開盤前送達）
-DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS = 3600.0
+# 07:30 晨報 Vertex Batch 輪詢上限預設 4500 秒（1 小時 15 分鐘 ➔ 最晚 08:45 自動降級 Online 確保開盤前送達）
+DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS = 4500.0
 DEFAULT_MORNING_BRIEF_EXTRACT_BATCH_TIMEOUT_SECONDS = 1200.0
 
 
+def _resolve_morning_brief_use_batch(override: bool | None = None) -> bool:
+    """Resolve whether 07:30 morning-brief uses Vertex Batch (defaults to Batch ON unless MORNING_BRIEF_USE_VERTEX_BATCH=false)."""
+    if override is not None:
+        return bool(override)
+    raw = (os.getenv("MORNING_BRIEF_USE_VERTEX_BATCH") or "").strip().lower()
+    if raw in ("0", "false", "no", "off"):
+        return False
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    return is_vertex_batch_enabled(None)
+
+
 def _resolve_morning_brief_batch_timeout(override: float | None = None) -> float:
-    """Resolve Stage 1 Vertex Batch timeout for morning-brief (default 3600s so 07:30 run falls back before 09:00)."""
+    """Resolve Stage 1 Vertex Batch timeout for morning-brief (default 4500s = 1h15m so 07:30 falls back by 08:45)."""
     if override is not None and float(override) > 0:
         return float(override)
     raw = (os.getenv("MORNING_BRIEF_VERTEX_BATCH_TIMEOUT_SECONDS") or "").strip()
@@ -915,6 +927,10 @@ def load_local_technical_context(
                     ma117 = round(float(closes.tail(117).mean()), 2)
                     ma189 = round(float(closes.tail(189).mean()), 2)
 
+                    ma17_series = closes.rolling(window=17, min_periods=1).mean()
+                    ma17_prev5 = float(ma17_series.iloc[-6]) if len(ma17_series) >= 6 else float(ma17_series.iloc[0])
+                    ma17_slope5 = round(((ma17 - ma17_prev5) / ma17_prev5 * 100.0), 2) if ma17_prev5 > 0 else 0.0
+
                     bias_17 = round(((latest_close - ma17) / ma17 * 100.0), 2) if ma17 > 0 else 0.0
                     bias_189 = round(((latest_close - ma189) / ma189 * 100.0), 2) if ma189 > 0 else 0.0
 
@@ -922,6 +938,21 @@ def load_local_technical_context(
                     lows = g[low_col].fillna(closes) if low_col else closes
                     prev_high = round(float(highs.iloc[-1]), 2)
                     prev_low = round(float(lows.iloc[-1]), 2)
+                    prev_open = round(float(g["open"].iloc[-1]), 2) if "open" in g.columns and pd.notna(g["open"].iloc[-1]) else prev_close
+
+                    vol_ratio = 1.0
+                    if vol_col and g[vol_col].notna().any():
+                        v_series = g[vol_col].fillna(0.0)
+                        v_last = float(v_series.iloc[-1])
+                        v_ma20 = float(v_series.tail(20).mean())
+                        if v_ma20 > 0:
+                            vol_ratio = round(v_last / v_ma20, 2)
+                    rng_last = prev_high - prev_low
+                    upper_last = prev_high - max(prev_open, latest_close)
+                    body_pct_last = ((latest_close - prev_open) / prev_open * 100.0) if prev_open > 0 else 0.0
+                    is_long_black_last = body_pct_last <= -2.0 and rng_last > 0 and abs(latest_close - prev_open) >= rng_last * 0.65
+                    is_upper_shadow_last = rng_last > 0 and upper_last >= rng_last * 0.42 and upper_last > (min(prev_open, latest_close) - prev_low) * 1.3
+                    is_climax_sell_bar = bool(vol_ratio >= 2.0 and (is_long_black_last or is_upper_shadow_last))
 
                     # ATR(14) calculation
                     prev_closes = closes.shift(1).fillna(closes)
@@ -994,6 +1025,10 @@ def load_local_technical_context(
                         "rsi_14": round(float(rsi_14), 1),
                         "daily_return_pct": round(daily_ret, 2),
                         "daily_return_pr": 50.0,
+                        "ma17_slope5_pct": ma17_slope5,
+                        "vol_ratio": vol_ratio,
+                        "is_climax_sell_bar": is_climax_sell_bar,
+                        "latest_bar_date": str(g["date"].iloc[-1]).strip()[:10] if "date" in g.columns else "",
                         "recent_bars_by_date": recent_bars_by_date,
                     }
 
@@ -1635,7 +1670,7 @@ def find_latest_pick_reselection(
                     w_txt = f"｜建議權重 `{w_pct}%`" if w_pct not in ("", None) else ""
                     return {
                         "scan_date": latest_date,
-                        "source_type": f"21:30 順勢嚴選 {cat} #{rank}".strip(),
+                        "source_type": f"盤後順勢嚴選 {cat} #{rank}".strip(),
                         "audit_grade": grade,
                         "allocation_weight_pct": w_pct,
                         "tier1_plan": t1,
@@ -1643,7 +1678,7 @@ def find_latest_pick_reselection(
                         "tier3_plan": t3,
                         "ideal_buy_ref": ideal,
                         "summary_line": (
-                            f"🔥【昨晚最新 AI 嚴選再度入榜（`{latest_date}` 21:30 {cat} #{rank}｜評級 `{grade}`{w_txt}）】"
+                            f"🔥【昨晚最新 AI 嚴選再度入榜（`{latest_date}` 順勢 {cat} #{rank}｜評級 `{grade}`{w_txt}）】"
                             f"最新支撐與低接參考：{tier_txt}（註：僅供低接加碼支撐參考，原建倉收割目標 TP1/TP2 釘死不變）"
                         ),
                     }
@@ -1672,7 +1707,7 @@ def find_latest_pick_reselection(
                     w_txt = f"｜建議權重 `{w_pct}%`" if w_pct not in ("", None) else ""
                     return {
                         "scan_date": latest_r_date,
-                        "source_type": "22:00 型態A反彈嚴選",
+                        "source_type": "盤後型態A反彈嚴選",
                         "audit_grade": grade,
                         "allocation_weight_pct": w_pct,
                         "tier1_plan": t1,
@@ -1680,7 +1715,7 @@ def find_latest_pick_reselection(
                         "tier3_plan": t3,
                         "ideal_buy_ref": ideal,
                         "summary_line": (
-                            f"🔥【昨晚最新 AI 嚴選再度入榜（`{latest_r_date}` 22:00 型態A反彈｜評級 `{grade}`{w_txt}）】"
+                            f"🔥【昨晚最新 AI 嚴選再度入榜（`{latest_r_date}` 型態A反彈｜評級 `{grade}`{w_txt}）】"
                             f"最新支撐與低接參考：{tier_txt}（註：僅供低接加碼支撐參考，原建倉收割目標 TP1/TP2 釘死不變）"
                         ),
                     }
@@ -1871,13 +1906,13 @@ def build_fresh_top_picks_block(
     lines: list[str] = []
     if preopen_gate.get("triggered"):
         lines.append(
-            "- ⚠️ **【07:30 隔夜美股開盤前閘門觸發】**："
+            "- ⚠️ **【盤前隔夜美股開盤前閘門觸發】**："
             + "；".join(preopen_gate.get("reasons") or [])
             + " ➔ 昨夜所有 `DIRECT_MARKET_ENTRY`（直接開盤進場）標的自動降級為「改掛支撐限價或觀望」，嚴禁開盤追價！"
         )
     elif gap_up_reasons:
         lines.append(
-            "- ⚡ **【07:30 隔夜跳空追價提醒】**："
+            "- ⚡ **【盤前隔夜跳空追價提醒】**："
             + "；".join(gap_up_reasons)
             + " ➔ 早盤易跳空開高，新倉切勿追越各股 `追價上限 (Chase Limit)`，拉回支撐限價再承接！"
         )
@@ -1998,6 +2033,467 @@ def build_fresh_top_picks_block(
                 lines.append(f"- 型態 A 反彈 (`{latest_r_date}`) 無通過 AI 戰略布局之嚴選標的（不列入換股建議）。")
 
     return "\n".join(lines) if lines else "- 暫無昨晚最新 AI 嚴選或型態 A 反彈紀錄。"
+
+
+MORNING_VERDICT_LABELS: dict[str, str] = {
+    "EXECUTE": "🟢 維持原劇本執行",
+    "DOWNGRADE_DEEP": "🟡 隔夜偏空・降檔改掛深支撐",
+    "NO_CHASE_HIGH": "🟠 隔夜過熱・嚴禁開盤追高",
+    "VETO_WATCH": "🛑 隔夜重大利空推翻・轉持續觀望",
+    "SKIP_FULL_EXPOSURE": "⏸️ 波段總倉位已滿・僅列觀察",
+    "UNVERIFIED_MANUAL_CHECK": "⚠️ 隔夜未覆核・請人工檢視戰略書確認",
+    "STALE_EXPIRED": "⌛ 選股已過期・不列入今日掛單",
+}
+_VALID_MORNING_VERDICTS = frozenset(MORNING_VERDICT_LABELS.keys())
+_BLOCK_ORDER_TICKET_VERDICTS = frozenset(
+    {"VETO_WATCH", "SKIP_FULL_EXPOSURE", "UNVERIFIED_MANUAL_CHECK", "STALE_EXPIRED"}
+)
+
+
+def _resolve_latest_tw_trade_date(
+    eval_date: date,
+    *,
+    tech_map: Mapping[str, Mapping[str, Any]] | None = None,
+    market_regime: Mapping[str, Any] | None = None,
+) -> str:
+    """Resolve the most recent Taiwan trading day strictly on or before yesterday (or latest bar in tech_map)."""
+    latest_bar = ""
+    if isinstance(market_regime, Mapping):
+        for k in ("latest_trade_date", "as_of_date", "date"):
+            cand = str(market_regime.get(k) or "").strip()[:10]
+            if len(cand) == 10 and cand <= eval_date.isoformat():
+                latest_bar = max(latest_bar, cand)
+    if tech_map:
+        for entry in tech_map.values():
+            if not isinstance(entry, Mapping):
+                continue
+            cand = str(entry.get("latest_bar_date") or "").strip()[:10]
+            if len(cand) == 10 and cand <= eval_date.isoformat():
+                latest_bar = max(latest_bar, cand)
+    if latest_bar:
+        return latest_bar
+
+    # Fallback: most recent weekday strictly prior to eval_date (e.g. Friday for Monday 07:30)
+    probe = eval_date - timedelta(days=1)
+    while probe.weekday() >= 5:
+        probe -= timedelta(days=1)
+    return probe.isoformat()
+
+
+def _build_us_holiday_notice(
+    macro_context: Mapping[str, Any] | None,
+    latest_tw_trade_date: str,
+) -> str:
+    """Detect when US market was closed on `latest_tw_trade_date` night so 07:30 AI does not double-count."""
+    if not isinstance(macro_context, Mapping) or not latest_tw_trade_date:
+        return ""
+    us_dt = str(macro_context.get("us_as_of_date") or "").strip()[:10]
+    if len(us_dt) == 10 and us_dt < latest_tw_trade_date:
+        return (
+            f"⚠️ **【美股休市防重複計價提醒】**：美股昨日休市（最新完整收盤仍停留在 `{us_dt}`），"
+            f"無新增隔夜美股盤勢衝擊，嚴禁對前日美股漲跌重複扣分。"
+        )
+    return ""
+
+
+def _parse_iso_ts_epoch(raw_ts: Any) -> float | None:
+    s = str(raw_ts or "").strip()
+    if not s:
+        return None
+    try:
+        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=TAIPEI_TIMEZONE)
+        return dt.timestamp()
+    except ValueError:
+        return None
+
+
+def _norm_news_title_key(title: str) -> str:
+    return re.sub(r"[\W_]+", "", (title or "")).lower()[:24]
+
+
+def extract_valid_fresh_picks(
+    picks_bundle: Mapping[str, Any] | None,
+    *,
+    eval_date: date,
+    latest_tw_trade_date: str = "",
+    tracked_stock_ids: set[str] | None = None,
+    max_per_strategy: int = 2,
+    max_total: int = 3,
+    tech_map: Mapping[str, Mapping[str, Any]] | None = None,
+    market_regime: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Extract only picks from the latest Taiwan trading day; mark older picks STALE_EXPIRED."""
+    ref_tw_date = latest_tw_trade_date or _resolve_latest_tw_trade_date(
+        eval_date, tech_map=tech_map, market_regime=market_regime
+    )
+    held_set = {clean_leading_zero_code(s) for s in (tracked_stock_ids or set()) if clean_leading_zero_code(s)}
+    if not picks_bundle:
+        return {
+            "valid_picks": [],
+            "stale_picks": [],
+            "latest_tw_trade_date": ref_tw_date,
+            "same_sub_industry_pairs": [],
+        }
+
+    raw_items: list[dict[str, Any]] = []
+
+    ai_picks = list(picks_bundle.get("ai_daily_picks") or [])
+    if ai_picks:
+        valid_dates = [str(r.get("scan_date") or "").strip() for r in ai_picks if str(r.get("scan_date") or "").strip()]
+        if valid_dates:
+            latest_ai_dt = max(valid_dates)
+            for row in ai_picks:
+                if str(row.get("scan_date") or "").strip() != latest_ai_dt:
+                    continue
+                if str(row.get("category") or row.get("pick_category") or "").strip().upper() != "TOP_PICK":
+                    continue
+                raw_items.append({**row, "_source_strategy": "alignment_2130", "_strategy_label": "順勢突破嚴選", "_scan_date": latest_ai_dt})
+
+    reb_picks = list(picks_bundle.get("rebound_watchlist") or [])
+    if reb_picks:
+        r_dates = [str(r.get("scan_date") or "").strip() for r in reb_picks if str(r.get("scan_date") or "").strip()]
+        if r_dates:
+            latest_r_dt = max(r_dates)
+            r_rows = [
+                row
+                for row in reb_picks
+                if str(row.get("scan_date") or "").strip() == latest_r_dt and _is_ai_selected_rebound_row(row)
+            ]
+            r_rows.sort(
+                key=lambda r: (
+                    -_to_float(r.get("Allocation_Weight_Pct"), default=-1.0),
+                    -_rebound_audit_grade_rank(r.get("Audit_Grade")),
+                    -_to_float(r.get("potential_return_pct"), default=-1.0),
+                )
+            )
+            for row in r_rows:
+                raw_items.append({**row, "_source_strategy": "rebound_2200", "_strategy_label": "型態A反彈嚴選", "_scan_date": latest_r_dt})
+
+    valid_candidates: list[dict[str, Any]] = []
+    stale_picks: list[dict[str, Any]] = []
+    per_strategy_count: dict[str, int] = {}
+
+    for row in raw_items:
+        sid = clean_leading_zero_code(row.get("stock_id") or row.get("stock_no") or "")
+        if not sid:
+            continue
+        scan_dt = str(row.get("_scan_date") or row.get("scan_date") or "").strip()[:10]
+        sname = str(row.get("stock_name") or "").strip()
+        src_strat = str(row["_source_strategy"])
+
+        # Only accept picks generated on the latest Taiwan trading day (or eval_date itself); mark older STALE_EXPIRED
+        is_fresh = bool(scan_dt and (scan_dt == ref_tw_date or scan_dt >= ref_tw_date))
+        if not is_fresh:
+            stale_picks.append(
+                {
+                    "stock_no": sid,
+                    "stock_name": sname,
+                    "source_strategy": src_strat,
+                    "scan_date": scan_dt,
+                    "expected_date": ref_tw_date,
+                    "morning_verdict": "STALE_EXPIRED",
+                }
+            )
+            continue
+
+        if per_strategy_count.get(src_strat, 0) >= max_per_strategy:
+            continue
+
+        tech_entry = (tech_map or {}).get(sid) or {}
+        close_ref = _to_float(
+            row.get("close_price") or row.get("close_at_pick") or row.get("close") or tech_entry.get("close"),
+            0.0,
+        )
+        dyn_tr = resolve_dynamic_tranches_from_record(row)
+        norm_tranches: list[dict[str, Any]] = []
+        for tr in dyn_tr["tranches"]:
+            px = tr.get("limit_price_twd")
+            ord_info = tr.get("orderability_today")
+            if px and not ord_info and close_ref > 0:
+                from ai_committee_schemas import classify_orderability_today
+
+                ord_info = classify_orderability_today(float(px), close_ref, stock_id=sid)
+            norm_tranches.append({**tr, "orderability_today": ord_info})
+
+        limit_up, limit_down = compute_tw_daily_price_limits(close_ref, sid) if close_ref > 0 else (0.0, 0.0)
+        beta_60d = row.get("Beta_60d")
+        try:
+            beta_val = float(beta_60d) if beta_60d not in (None, "") else None
+        except (TypeError, ValueError):
+            beta_val = None
+
+        ov_sens = row.get("Overnight_Sensitivity") if isinstance(row.get("Overnight_Sensitivity"), Mapping) else {}
+        sub_ind = str(row.get("Sub_Industry") or row.get("sub_industry") or row.get("sector") or "").strip()
+
+        pick_obj = {
+            "stock_no": sid,
+            "stock_name": sname,
+            "source_strategy": src_strat,
+            "strategy_label": row["_strategy_label"],
+            "scan_date": scan_dt,
+            "generated_at": str(row.get("Generated_At") or "").strip(),
+            "already_held": sid in held_set,
+            "sub_industry": sub_ind,
+            "beta_60d": beta_val,
+            "close_ref": round(close_ref, 2),
+            "limit_up_price": limit_up,
+            "limit_down_price": limit_down,
+            "audit_grade": str(row.get("Audit_Grade") or "").strip(),
+            "tactical_type": str(row.get("tactical_type") or "").strip(),
+            "execution_playbook": dyn_tr["execution_playbook"],
+            "execution_playbook_label": dyn_tr["execution_playbook_label"],
+            "tranches": norm_tranches,
+            "total_tiers": len(norm_tranches),
+            "allocation_weight_pct": _to_float(row.get("Allocation_Weight_Pct"), 0.0),
+            "chase_limit_price": _to_float(row.get("Chase_Limit_Price"), 0.0),
+            "tp1_price": _to_float(_pick_first(row, "TP1_Target_Or_POC", "target_price_1", default=0.0), 0.0),
+            "tp2_price": _to_float(_pick_first(row, "TP2_Target_Price", "target_price_2", default=0.0), 0.0),
+            "sl_price": _to_float(_pick_first(row, "Hard_Stop_Loss", "stop_loss_price", default=0.0), 0.0),
+            "tp1_basis": str(row.get("TP1_Basis") or "").strip(),
+            "tp2_basis": str(row.get("TP2_Basis") or "").strip(),
+            "sl_basis": str(row.get("SL_Basis") or "").strip(),
+            "deterministic_rr": str(row.get("Deterministic_RR") or "").strip(),
+            "bear_case_warning": str(row.get("Bear_Case_Warning") or "").strip(),
+            "invalidation_triggers": str(row.get("Invalidation_Triggers") or "").strip(),
+            "committee_debate_summary": str(row.get("Committee_Debate_Summary") or "").strip(),
+            "stage1_valuation_band_twd": str(row.get("Stage1_Valuation_Band_Twd") or "").strip(),
+            "overnight_sensitivity": dict(ov_sens),
+            "ma17": _to_float(tech_entry.get("ma17"), 0.0),
+            "support_price": _to_float(row.get("support_price"), 0.0),
+            "entry_thesis": str(_pick_first(row, "entry_thesis", "bull_thesis", default="")).strip(),
+            "raw_row": row,
+        }
+        valid_candidates.append(pick_obj)
+        per_strategy_count[src_strat] = per_strategy_count.get(src_strat, 0) + 1
+
+    # Cap total valid picks prioritized by allocation weight / grade
+    valid_candidates.sort(key=lambda x: (-float(x.get("allocation_weight_pct") or 0.0), str(x.get("stock_no") or "")))
+    valid_picks = valid_candidates[:max_total]
+
+    # Check same sub_industry overlap across the 1~3 picks (simple deterministic check)
+    sub_groups: dict[str, list[str]] = {}
+    for vp in valid_picks:
+        si = vp.get("sub_industry") or ""
+        if si:
+            sub_groups.setdefault(si, []).append(f"{vp['stock_no']} {vp['stock_name']}({vp['strategy_label']})")
+    same_sub_industry_pairs = [
+        f"{si}: {' ⚔️ '.join(members)}" for si, members in sub_groups.items() if len(members) >= 2
+    ]
+
+    return {
+        "valid_picks": valid_picks,
+        "stale_picks": stale_picks,
+        "latest_tw_trade_date": ref_tw_date,
+        "same_sub_industry_pairs": same_sub_industry_pairs,
+    }
+
+
+def _fetch_overnight_stock_news_delta(
+    pick_obj: Mapping[str, Any],
+    *,
+    eval_date: date,
+) -> tuple[list[str], list[str]]:
+    """Fetch stock intel and split news into 🆕 overnight-after-night-pick vs ☑️ already-known."""
+    sid = str(pick_obj.get("stock_no") or "").strip()
+    sname = str(pick_obj.get("stock_name") or "").strip()
+    if not sid:
+        return [], []
+    gen_epoch = _parse_iso_ts_epoch(pick_obj.get("generated_at"))
+    if gen_epoch is None and pick_obj.get("scan_date"):
+        try:
+            sd = date.fromisoformat(str(pick_obj["scan_date"])[:10])
+            gen_epoch = datetime(sd.year, sd.month, sd.day, 22, 15, tzinfo=TAIPEI_TIMEZONE).timestamp()
+        except ValueError:
+            gen_epoch = None
+
+    try:
+        from services.news_intel_service import get_stock_intel
+
+        card = get_stock_intel(sid, sname, recent_ttl_seconds=3 * 3600)
+    except Exception:  # noqa: BLE001
+        return [], []
+
+    pre_titles: set[str] = set()
+    overnight_items: list[str] = []
+    known_items: list[str] = []
+
+    raw_arts = list(getattr(card, "raw_recent_articles", None) or [])
+    if raw_arts and gen_epoch is not None:
+        # First collect normalized titles published before night pick generation to catch syndicated duplicates
+        for art in raw_arts:
+            if not isinstance(art, Mapping):
+                continue
+            ts = float(art.get("pub_ts") or 0.0)
+            t_key = _norm_news_title_key(str(art.get("title") or ""))
+            if t_key and 0 < ts <= gen_epoch:
+                pre_titles.add(t_key)
+
+        seen_overnight: set[str] = set()
+        for art in raw_arts:
+            if not isinstance(art, Mapping):
+                continue
+            title = str(art.get("title") or "").strip()
+            src = str(art.get("source") or "").strip()
+            mm_dd = str(art.get("mm_dd") or "").strip()
+            ts = float(art.get("pub_ts") or 0.0)
+            t_key = _norm_news_title_key(title)
+            if not title:
+                continue
+            kind = str(art.get("_kind") or "")
+            prefix = "⚠️[排雷]" if kind == "risk_event" else ""
+            label = f"{prefix}{title} [{mm_dd}｜{src}]"
+            if ts > gen_epoch and t_key not in pre_titles and t_key not in seen_overnight:
+                seen_overnight.add(t_key)
+                overnight_items.append(label)
+            elif len(known_items) < 2:
+                known_items.append(label)
+
+    # Include distilled risk_flags / catalysts only if no raw articles breakdown existed
+    if not raw_arts:
+        for rf in list(getattr(card, "risk_flags", None) or [])[:2]:
+            known_items.append(f"⚠️[風險] {rf}")
+        for cat in list(getattr(card, "recent_catalysts", None) or [])[:2]:
+            known_items.append(f"{cat}")
+
+    return overnight_items[:3], known_items[:2]
+
+
+def build_fresh_top_picks_dossier(
+    valid_picks: Sequence[Mapping[str, Any]],
+    *,
+    eval_date: date,
+    macro_ctx: Mapping[str, Any] | None = None,
+    tracked_stock_mv: float = 0.0,
+    available_cash_twd: float | None = None,
+    tw_regime: Mapping[str, Any] | None = None,
+    same_sub_industry_pairs: Sequence[str] = (),
+    stale_picks: Sequence[Mapping[str, Any]] = (),
+    fetch_overnight_news: bool = True,
+) -> str:
+    """Build lossless night-to-07:30 handoff dossier for valid overnight picks with swing pool math."""
+    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+
+    lines: list[str] = []
+    if stale_picks:
+        stale_desc = "、".join(f"`{s['stock_no']} {s['stock_name']}`({s['scan_date']})" for s in stale_picks)
+        lines.append(
+            f"- ⌛ **【過期選股已自動隔離（不進入掛單票匣與 AI 覆核）】**：{stale_desc} 非最近台股交易日產出。"
+        )
+
+    if not valid_picks:
+        if not lines:
+            return "- 暫無最近一個台股交易日之昨夜 AI 嚴選有效新星。"
+        return "\n".join(lines)
+
+    preopen_gate = evaluate_preopen_direct_entry_gate(macro_ctx)
+    gap_up_reasons = _evaluate_overnight_gap_up_warning(macro_ctx)
+    if preopen_gate.get("triggered"):
+        lines.append(
+            "- ⚠️ **【盤前隔夜美股警報參考（依傳導性質與 Beta 分流裁決）】**："
+            + "；".join(preopen_gate.get("reasons") or [])
+            + ("（🔴 屬 VIX >= 30 全局恐慌）" if preopen_gate.get("global_meltdown") else "（局部科技震盪：低 Beta 內需/避險股勿誤殺）")
+        )
+    elif gap_up_reasons:
+        lines.append(
+            "- ⚡ **【盤前隔夜跳空防追高提醒】**："
+            + "；".join(gap_up_reasons)
+            + " ➔ 早盤易開高，嚴守各股 `Chase_Limit_Price`。"
+        )
+
+    # Active Swing Pool vs Cross-Pool Combined Exposure Check (isolating 0050/untracked long-term holdings)
+    total_fresh_alloc = sum(_to_float(p.get("allocation_weight_pct"), 0.0) for p in valid_picks if not p.get("already_held"))
+    tw_light = str((tw_regime or {}).get("light") or "🟡黃燈")
+    regime_cap_pct = 25.0 if "🔴" in tw_light else (55.0 if "🟡" in tw_light else 100.0)
+    if isinstance(available_cash_twd, (int, float)) and available_cash_twd >= 0:
+        swing_pool_twd = float(tracked_stock_mv) + float(available_cash_twd)
+        cur_swing_pct = (float(tracked_stock_mv) / swing_pool_twd * 100.0) if swing_pool_twd > 0 else 0.0
+        combined_pct = cur_swing_pct + total_fresh_alloc
+        cap_warn = (
+            f" 🚨 **超過 {tw_light} 波段池建議上限 `{regime_cap_pct:.0f}%`！請盤前仲裁排序縮倉或否決觀望**"
+            if combined_pct > regime_cap_pct
+            else ""
+        )
+        lines.append(
+            f"- 💰 **【主動波段資金池母數試算（已隔離長投/0050 庫存）】**：波段追蹤持倉 `NT$ {int(round(tracked_stock_mv)):,}`"
+            f" ＋ 可用現金 `NT$ {int(round(available_cash_twd)):,}` ＝ 波段池總額 **`NT$ {int(round(swing_pool_twd)):,}`**"
+            f"（現有波段水位 `{cur_swing_pct:.1f}%` ＋ 昨夜兩池新星合計 `{total_fresh_alloc:.0f}%` ＝ **`{combined_pct:.1f}%`**{cap_warn}）"
+        )
+    else:
+        cap_warn = (
+            f" 🚨 **雙池孤島合計 `{total_fresh_alloc:.0f}%` 已逾 {tw_light} 上限 `{regime_cap_pct:.0f}%`！請重新配比**"
+            if total_fresh_alloc > regime_cap_pct
+            else ""
+        )
+        lines.append(
+            f"- 💰 **【主動波段資金池母數說明（已隔離長投/0050 庫存）】**：未取得交割可用現金，"
+            f"昨夜兩池新星合計佔波段池基準 `{total_fresh_alloc:.0f}%`（請僅輸出波段池建議百分比，嚴禁自行推算張數{cap_warn}）。"
+        )
+
+    if same_sub_industry_pairs:
+        lines.append("- ⚠️ **【兩池同細分產業重疊警戒】**：" + "｜".join(same_sub_industry_pairs))
+
+    for idx, p in enumerate(valid_picks, start=1):
+        sid = p["stock_no"]
+        sname = p["stock_name"]
+        held_note = " 📌【已在波段追蹤持股內 — 不重複開新倉，由持股區統籌】" if p.get("already_held") else ""
+        beta_str = f"{p['beta_60d']:.2f}" if p.get("beta_60d") is not None else "N/A"
+        lines.append(
+            f"\n#### 🌟 【昨夜新星 #{idx}】`{sid} {sname}`{held_note}（來源 `{p['strategy_label']}` {p['scan_date']}｜產業 `{p['sub_industry'] or 'N/A'}`｜60日Beta `{beta_str}`｜評級 `{p['audit_grade'] or 'N/A'}`）"
+        )
+        tr_parts: list[str] = []
+        for tr in p.get("tranches") or []:
+            px = tr.get("limit_price_twd")
+            if not px:
+                continue
+            ord_st = (tr.get("orderability_today") or {}).get("status")
+            defer_s = "⏳低於今日跌停" if ord_st == "DEFERRED_BELOW_LIMIT_DOWN" else ""
+            tr_parts.append(f"T{tr['tranche_no']}({tr.get('weight_pct')}% {tr.get('order_type')})={px:.2f}{defer_s}")
+        lines.append(
+            f"- 昨收 `{p.get('close_ref')}`（今日漲停 `{p.get('limit_up_price')}` / 跌停 `{p.get('limit_down_price')}`）｜"
+            f"劇本 `{p.get('execution_playbook_label') or ''}` (`{p.get('execution_playbook') or ''}`, 共 {p.get('total_tiers', 0)} 批)｜昨夜基準權重 `{_to_float(p.get('allocation_weight_pct'), 0.0):.0f}%`｜"
+            f"委託批次：`{' / '.join(tr_parts) or 'N/A'}`｜追價上限 `{p.get('chase_limit_price')}`"
+        )
+        tp2_part = f" / TP2 `{p.get('tp2_price')}`" + (f"({p.get('tp2_basis')})" if p.get("tp2_basis") else "") if p.get("tp2_price") else ""
+        lines.append(
+            f"- 目標與停損：TP1 `{p.get('tp1_price')}`" + (f"（{p.get('tp1_basis')}）" if p.get("tp1_basis") else "")
+            + f"{tp2_part} ｜ SL `{p.get('sl_price')}`" + (f"（{p.get('sl_basis')}）" if p.get("sl_basis") else "")
+            + (f" ｜ R/R `{p.get('deterministic_rr')}`" if p.get("deterministic_rr") else "")
+        )
+        if p.get("stage1_valuation_band_twd"):
+            lines.append(f"- 基本面估值帶（悲觀/現價/樂觀）：{p['stage1_valuation_band_twd']}")
+        if p.get("ma17") or p.get("support_price"):
+            sup_anchor = " / ".join(
+                s for s in (f"17MA={p['ma17']}" if p.get("ma17") else "", f"長均支撐={p['support_price']}" if p.get("support_price") else "") if s
+            )
+            if sup_anchor:
+                lines.append(f"- 下檔關鍵技術錨點：{sup_anchor}")
+        ov = p.get("overnight_sensitivity") or {}
+        if ov:
+            wf = "、".join(str(x) for x in (ov.get("watch_factors") or []) if str(x).strip())
+            lines.append(
+                f"- 隔夜傳導契約 (`overnight_sensitivity`)：類型 **`{ov.get('transmission_type', 'N/A')}`**"
+                + (f"｜盯防指標：{wf}" if wf else "")
+                + (f"｜昨夜設想否決條件：{ov.get('veto_trigger_hint')}" if ov.get("veto_trigger_hint") else "")
+            )
+        if p.get("committee_debate_summary"):
+            lines.append(f"- 昨夜紅藍辯證：{p['committee_debate_summary']}")
+        if p.get("bear_case_warning") or p.get("invalidation_triggers"):
+            lines.append(
+                f"- 空方警示／失效紅線：{p.get('bear_case_warning') or ''}"
+                + (f"｜失效條件：{p['invalidation_triggers']}" if p.get("invalidation_triggers") else "")
+            )
+        if fetch_overnight_news:
+            ov_new, pre_known = _fetch_overnight_stock_news_delta(p, eval_date=eval_date)
+            if ov_new:
+                lines.append("- **🆕【選股後隔夜新增個股新聞／重訊】**：" + "；".join(ov_new))
+            else:
+                lines.append("- **🆕【選股後隔夜新增個股新聞／重訊】**：無新增重大新聞或公告")
+            if pre_known:
+                lines.append("- **☑️【昨夜投委會已消化（勿重複扣分）】**：" + "；".join(pre_known))
+
+    return "\n".join(lines)
 
 
 def build_portfolio_holdings_rows(
@@ -3346,12 +3842,20 @@ def load_public_picks_for_attribution(
                 "Tier2_Entry_Price",
                 "Tier3_Entry_Price",
                 "TP2_Target_Price",
+                "TP1_Basis",
+                "TP2_Basis",
+                "SL_Basis",
                 "RR_TP1",
                 "RR_Blended",
                 "SL_Distance_Pct",
                 "Guard_Notes",
                 "Red_Team_Severity",
                 "Timing_Regime",
+                "Overnight_Sensitivity",
+                "Sub_Industry",
+                "Beta_60d",
+                "Stage1_Valuation_Band_Twd",
+                "Generated_At",
             )
             for k in v70_fields:
                 v = aud_rec.get(k)
@@ -3371,12 +3875,18 @@ def load_public_picks_for_attribution(
                 "TP1_Target_Or_POC",
                 "Deterministic_RR",
                 "Bear_Case_Warning",
+                "Invalidation_Triggers",
+                "RR_Math_Rationale",
+                "Sizing_Note",
                 "Tier1_Entry_Plan",
                 "Tier2_Entry_Plan",
                 "Tier3_Entry_Plan",
             ):
-                if target_row.get(k) in (None, "") and aud_rec.get(k) not in (None, ""):
-                    target_row[k] = aud_rec[k]
+                val_k = aud_rec.get(k)
+                if k == "Invalidation_Triggers" and isinstance(val_k, (list, tuple)):
+                    val_k = "；".join(str(t) for t in val_k if str(t).strip())
+                if target_row.get(k) in (None, "") and val_k not in (None, ""):
+                    target_row[k] = val_k
 
         ai_picks_by_pk: dict[str, dict[str, Any]] = {}
         for r in ai_daily_picks:
@@ -3390,6 +3900,7 @@ def load_public_picks_for_attribution(
             try:
                 payload = json.loads(rec_json.read_text(encoding="utf-8"))
                 scan_dt = str(payload.get("date") or rec_json.name.split("_")[0]).strip()
+                payload_gen_at = str(payload.get("generated_at") or "").strip()
                 dec = payload.get("decision") or {}
                 cands = payload.get("candidates") or {}
                 audit_map_top = payload.get("audit") if isinstance(payload.get("audit"), Mapping) else {}
@@ -3398,11 +3909,16 @@ def load_public_picks_for_attribution(
                     pk = f"{scan_dt}_{sid}"
                     if not sid:
                         continue
-                    aud_rec = (
-                        pick.get("audit")
-                        if isinstance(pick.get("audit"), Mapping)
-                        else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
-                    ) or {}
+                    aud_rec = dict(
+                        (
+                            pick.get("audit")
+                            if isinstance(pick.get("audit"), Mapping)
+                            else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
+                        )
+                        or {}
+                    )
+                    if payload_gen_at and not aud_rec.get("Generated_At"):
+                        aud_rec["Generated_At"] = payload_gen_at
                     if pk in ai_picks_by_pk:
                         _enrich_row_with_v70_audit(ai_picks_by_pk[pk], aud_rec)
                         continue
@@ -3524,6 +4040,7 @@ def load_public_picks_for_attribution(
             try:
                 payload = json.loads(reb_json.read_text(encoding="utf-8"))
                 scan_dt = str(payload.get("date") or reb_json.name.split("_")[0]).strip()
+                payload_gen_at = str(payload.get("generated_at") or "").strip()
                 dec = payload.get("decision") or {}
                 audit_map_top = payload.get("audit") if isinstance(payload.get("audit"), Mapping) else {}
                 for pick in dec.get("top_picks") or []:
@@ -3531,11 +4048,16 @@ def load_public_picks_for_attribution(
                     pk = f"{scan_dt}_{sid}"
                     if not sid:
                         continue
-                    aud_rec = (
-                        pick.get("audit")
-                        if isinstance(pick.get("audit"), Mapping)
-                        else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
-                    ) or {}
+                    aud_rec = dict(
+                        (
+                            pick.get("audit")
+                            if isinstance(pick.get("audit"), Mapping)
+                            else (audit_map_top.get(sid) if isinstance(audit_map_top.get(sid), Mapping) else {})
+                        )
+                        or {}
+                    )
+                    if payload_gen_at and not aud_rec.get("Generated_At"):
+                        aud_rec["Generated_At"] = payload_gen_at
                     if pk in reb_by_pk:
                         _enrich_row_with_v70_audit(reb_by_pk[pk], aud_rec)
                         if pick.get("target_price_2") and not reb_by_pk[pk].get("target_price_2"):
@@ -3830,15 +4352,38 @@ def match_entry_to_picks(
 
 
 def compute_style_b_trim_plan(current_qty: int) -> dict[str, Any]:
-    """Calculate exact Style B (~50% partial take-profit) share count and order method.
+    """Calculate exact Style B (~50% standard & ~1/3 anti-early-exit) share counts and order methods.
 
-    - `>= 2,000` shares (>= 2 lots): sell whole lots `(current_qty // 2000) * 1000` via `整張現股`.
-    - `2 .. 1,999` shares (e.g. 1 lot = 1,000 shares or odd lots): sell `current_qty // 2` via `盤中零股`.
-    - `1` share: sell `1` share via `盤中零股`.
+    - Standard 50%: `>= 2,000` shares sells whole lots; `< 2,000` sells odd lots.
+    - Strong Exemption 1/3 (防賣飛): `>= 3,000` shares rounds to whole lots (`max(1, round(lots/3))*1000`);
+      `2..2,999` shares sells `max(1, round(qty / 3))` via odd lots, leaving ~2/3 to trail along 17MA.
     """
     qty = max(0, int(current_qty))
     if qty <= 0:
-        return {"trim_qty": 0, "remain_qty": 0, "order_method": "無庫存", "instruction_hint": "無庫存"}
+        return {
+            "trim_qty": 0,
+            "remain_qty": 0,
+            "order_method": "無庫存",
+            "instruction_hint": "無庫存",
+            "trim_one_third_qty": 0,
+            "remain_two_thirds_qty": 0,
+            "one_third_hint": "無庫存",
+        }
+    if qty >= 3000:
+        total_lots = qty // 1000
+        one_third_lots = max(1, int(round(total_lots / 3.0)))
+        trim_1_3 = one_third_lots * 1000
+        rem_2_3 = qty - trim_1_3
+        one_third_hint = f"防賣飛 1/3 鎖利：掛【整張現股】賣出 {trim_1_3:,} 股（{one_third_lots} 張），留 {rem_2_3:,} 股移動停利"
+    elif qty >= 2:
+        trim_1_3 = max(1, min(qty - 1, int(round(qty / 3.0))))
+        rem_2_3 = qty - trim_1_3
+        one_third_hint = f"防賣飛 1/3 鎖利：掛【盤中零股】賣出 {trim_1_3:,} 股，留 {rem_2_3:,} 股移動停利"
+    else:
+        trim_1_3 = 1
+        rem_2_3 = 0
+        one_third_hint = "僅 1 股：達標直接獲利了結"
+
     if qty >= 2000:
         lots_to_sell = (qty // 1000) // 2
         if lots_to_sell < 1:
@@ -3850,6 +4395,9 @@ def compute_style_b_trim_plan(current_qty: int) -> dict[str, Any]:
             "remain_qty": remain_qty,
             "order_method": "整張現股",
             "instruction_hint": f"掛【整張現股】賣出 {trim_qty:,} 股（{lots_to_sell} 張）鎖利，留 {remain_qty:,} 股拼 TP2",
+            "trim_one_third_qty": trim_1_3,
+            "remain_two_thirds_qty": rem_2_3,
+            "one_third_hint": one_third_hint,
         }
     if qty >= 2:
         trim_qty = qty // 2
@@ -3859,12 +4407,83 @@ def compute_style_b_trim_plan(current_qty: int) -> dict[str, Any]:
             "remain_qty": remain_qty,
             "order_method": "盤中零股",
             "instruction_hint": f"掛【盤中零股】賣出 {trim_qty:,} 股鎖利，留 {remain_qty:,} 股拼 TP2",
+            "trim_one_third_qty": trim_1_3,
+            "remain_two_thirds_qty": rem_2_3,
+            "one_third_hint": one_third_hint,
         }
     return {
         "trim_qty": 1,
         "remain_qty": 0,
         "order_method": "盤中零股",
         "instruction_hint": "掛【盤中零股】賣出 1 股獲利了結",
+        "trim_one_third_qty": 1,
+        "remain_two_thirds_qty": 0,
+        "one_third_hint": one_third_hint,
+    }
+
+
+def compute_anti_early_exit_profile(
+    *,
+    cur_price: float,
+    ma17: float,
+    ma17_slope5_pct: float | None = None,
+    trust_5d_lots: float | None = None,
+    three_inst_5d_lots: float | None = None,
+    is_climax_sell_bar: bool = False,
+    macro_tone: str = "",
+    beta_60d: float | None = None,
+    trim_plan: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Mixed-discipline Anti-Early-Exit check: 4 checks decide STRONG_ONE_THIRD (1/3 trim) vs STANDARD_TRIM (50%+)."""
+    above_ma17_rising = bool(
+        cur_price > 0
+        and ma17 > 0
+        and cur_price >= ma17 * 0.995
+        and (ma17_slope5_pct is None or ma17_slope5_pct >= 0.0)
+    )
+    if trust_5d_lots is None and three_inst_5d_lots is None:
+        inst_not_dumping = True
+    else:
+        t5 = _to_float(trust_5d_lots, 0.0)
+        i5 = _to_float(three_inst_5d_lots, 0.0)
+        inst_not_dumping = (t5 >= 0.0) or (i5 > 0.0)
+    no_climax_sell_bar = not bool(is_climax_sell_bar)
+    macro_not_headwind_or_defensive = bool(
+        ("🔴" not in str(macro_tone or "")) or (beta_60d is not None and float(beta_60d) < 0.5)
+    )
+
+    checks = {
+        "above_ma17_rising": above_ma17_rising,
+        "inst_not_dumping": inst_not_dumping,
+        "no_climax_sell_bar": no_climax_sell_bar,
+        "macro_not_headwind_or_defensive": macro_not_headwind_or_defensive,
+    }
+    passed_count = sum(1 for v in checks.values() if v)
+    red_flags: list[str] = []
+    if not above_ma17_rising:
+        red_flags.append("收盤未穩居上揚17MA之上")
+    if not inst_not_dumping:
+        red_flags.append("近5日投信與三大法人同步調節")
+    if not no_climax_sell_bar:
+        red_flags.append("昨日出現>=2x爆量長黑/長上影出貨訊號")
+    if not macro_not_headwind_or_defensive:
+        red_flags.append("隔夜美股逆風警戒且非低Beta防禦股")
+
+    if passed_count >= 3 and no_climax_sell_bar:
+        mode = "STRONG_ONE_THIRD"
+        t_hint = (trim_plan or {}).get("one_third_hint") or "先鎖利 1/3，剩餘 2/3 上移保本/17MA 移動停利"
+        summary_hint = f"🚀 符合防賣飛強勢豁免 ({passed_count}/4) ➔ {t_hint}"
+    else:
+        mode = "STANDARD_TRIM"
+        t_hint = (trim_plan or {}).get("instruction_hint") or "觸及 TP1 啟動 50%~100% 高比例鎖利"
+        summary_hint = f"⚠️ 觸發轉弱紅旗（{'；'.join(red_flags)}）➔ {t_hint}"
+
+    return {
+        "mode": mode,
+        "passed_count": passed_count,
+        "checks": checks,
+        "red_flags": red_flags,
+        "summary_hint": summary_hint,
     }
 
 
@@ -4036,6 +4655,53 @@ def _battle_log_sort_key(line: str) -> tuple[str, int]:
     return (d_str, rank)
 
 
+def _lookup_recent_morning_verdict(
+    reports_dir: Path | None,
+    stock_no: str,
+    as_of_date_str: str,
+    *,
+    max_lookback_trading_days: int = 3,
+) -> tuple[str, dict[str, Any]] | None:
+    """Look back up to N trading days in morning brief state snapshots for `pick_verdicts[stock_no]`."""
+    sno = clean_leading_zero_code(stock_no)
+    if not sno or not reports_dir:
+        return None
+    daily_dir = Path(reports_dir) / "daily"
+    if not daily_dir.is_dir():
+        return None
+    cutoff_str = as_of_date_str[:10] if as_of_date_str else _today_in_taipei().isoformat()
+
+    candidates: list[Path] = []
+    for p in sorted(daily_dir.glob("*_morning_brief_state.json"), reverse=True):
+        d_part = p.name.split("_morning_brief_state.json")[0]
+        if len(d_part) == 10 and d_part <= cutoff_str:
+            candidates.append(p)
+    latest_p = daily_dir / "morning_brief_state.json"
+    if latest_p.is_file():
+        candidates.append(latest_p)
+
+    checked_dates: set[str] = set()
+    for p in candidates:
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(data, Mapping):
+            continue
+        td = str(data.get("trade_date") or "").strip()[:10]
+        if not td or td > cutoff_str:
+            continue
+        if td in checked_dates:
+            continue
+        checked_dates.add(td)
+        if len(checked_dates) > max_lookback_trading_days:
+            break
+        pv = data.get("pick_verdicts")
+        if isinstance(pv, Mapping) and isinstance(pv.get(sno), Mapping):
+            return td, dict(pv[sno])
+    return None
+
+
 def _upsert_battle_log_entries(
     existing_log: Any,
     new_entries: list[str],
@@ -4054,7 +4720,7 @@ def _upsert_battle_log_entries(
             if ln not in other_lines:
                 other_lines.append(ln)
             continue
-        if opened_date and sk[0] < opened_date:
+        if opened_date and sk[0] < opened_date and "晨報終審" not in ln:
             continue
         by_key[sk] = ln
 
@@ -4581,6 +5247,21 @@ def reconcile_position_memory(
             is_pre_market=is_pre_market,
             reports_dir=reports_dir,
         )
+        # v7.1.0 Day 1 -> Day 2 閉環：回溯近 3 交易日 07:30 終審寫入戰略日記（不覆寫原計畫 Allocation_Weight_Pct）
+        recent_mv = _lookup_recent_morning_verdict(reports_dir, sno, opened_str or today_iso, max_lookback_trading_days=3)
+        if recent_mv is not None:
+            v_dt, v_obj = recent_mv
+            v_code = str(v_obj.get("morning_verdict") or "").strip()
+            v_lbl = MORNING_VERDICT_LABELS.get(v_code, v_code)
+            adj_pct = v_obj.get("adjusted_allocation_pct")
+            adj_s = f"｜盤前仲裁建議 {adj_pct}%" if adj_pct not in (None, "") else ""
+            inst_s = str(v_obj.get("adjusted_entry_instruction") or "").strip()[:80]
+            verdict_log_line = f"[{v_dt} 晨報終審] {v_lbl}{adj_s}" + (f"｜{inst_s}" if inst_s else "")
+            new_card["recent_battle_log"] = _upsert_battle_log_entries(
+                new_card.get("recent_battle_log"),
+                [verdict_log_line],
+                opened_date=opened_str,
+            )
         updated_memory.append(new_card)
         known_position_ids.add(pid)
         events.append(
@@ -4647,9 +5328,15 @@ def format_memory_sync_discord_report(
 
 def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
     """Extract and normalize JSON output from morning brief AI strategy/extract responses."""
+    empty_res: dict[str, Any] = {
+        "morning_battle_headline": "",
+        "portfolio_exposure_directive": "",
+        "pick_verdicts": [],
+        "positions": [],
+    }
     text = (raw_text or "").strip()
     if not text:
-        return {"morning_battle_headline": "", "positions": []}
+        return empty_res
 
     m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, flags=re.DOTALL)
     candidate = m.group(1) if m else text
@@ -4666,10 +5353,10 @@ def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
         try:
             parsed = json.loads(cleaned)
         except json.JSONDecodeError:
-            return {"morning_battle_headline": "", "positions": []}
+            return empty_res
 
     if not isinstance(parsed, dict):
-        return {"morning_battle_headline": "", "positions": []}
+        return empty_res
 
     pos_list = parsed.get("positions")
     if not isinstance(pos_list, list):
@@ -4700,6 +5387,8 @@ def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
                 "ai_action_tag": normalize_ai_action_tag(item.get("ai_action_tag")),
                 "recommended_trailing_stop": round(_to_float(item.get("recommended_trailing_stop"), 0.0), 2),
                 "thesis_intact": bool(item.get("thesis_intact", True)),
+                "anti_early_exit_mode": str(item.get("anti_early_exit_mode") or "").strip().upper(),
+                "red_flag_warning": str(item.get("red_flag_warning") or "").strip(),
                 "order_instruction": str(item.get("order_instruction") or "").strip(),
                 "pm_rationale": str(item.get("pm_rationale") or "").strip(),
                 "intraday_playbook": pb_dict,
@@ -4709,8 +5398,40 @@ def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
             }
         )
 
+    raw_picks_v = parsed.get("pick_verdicts")
+    if not isinstance(raw_picks_v, list):
+        raw_picks_v = []
+    norm_pick_verdicts: list[dict[str, Any]] = []
+    for pv in raw_picks_v:
+        if not isinstance(pv, Mapping):
+            continue
+        p_sno = clean_leading_zero_code(pv.get("stock_no") or pv.get("stock_id") or "")
+        if not p_sno:
+            continue
+        verdict_code = str(pv.get("morning_verdict") or "").strip().upper()
+        if verdict_code not in _VALID_MORNING_VERDICTS:
+            verdict_code = "UNVERIFIED_MANUAL_CHECK"
+        rec_px_raw = pv.get("recommended_entry_price_twd")
+        rec_px = round(_to_float(rec_px_raw, 0.0), 2) if rec_px_raw not in (None, "", 0, "無") else None
+        if rec_px is not None and rec_px <= 0:
+            rec_px = None
+        norm_pick_verdicts.append(
+            {
+                "stock_no": p_sno,
+                "stock_name": str(pv.get("stock_name") or "").strip(),
+                "source_strategy": str(pv.get("source_strategy") or "").strip(),
+                "morning_verdict": verdict_code,
+                "adjusted_allocation_pct": max(0.0, round(_to_float(pv.get("adjusted_allocation_pct"), 0.0), 1)),
+                "recommended_entry_price_twd": rec_px,
+                "adjusted_entry_instruction": str(pv.get("adjusted_entry_instruction") or "").strip(),
+                "overnight_impact_rationale": str(pv.get("overnight_impact_rationale") or "").strip(),
+            }
+        )
+
     return {
         "morning_battle_headline": str(parsed.get("morning_battle_headline") or "").strip(),
+        "portfolio_exposure_directive": str(parsed.get("portfolio_exposure_directive") or "").strip(),
+        "pick_verdicts": norm_pick_verdicts,
         "positions": norm_positions,
     }
 
@@ -4813,12 +5534,24 @@ def _get_morning_brief_extract_schema() -> Any | None:
             pullback_scenario: str = Field(description="遇壓拉回／回測支撐情境應對（含低接或高出低進回補條件）")
             next_day_watch: str = Field(description="今日盤後關鍵檢驗點與下個交易日預告")
 
+        class MorningPickVerdictSchema(BaseModel):
+            stock_no: str = Field(description="昨夜新星股票代號")
+            stock_name: str = Field(default="", description="股名")
+            source_strategy: str = Field(default="", description="alignment_2130 或 rebound_2200")
+            morning_verdict: str = Field(description="EXECUTE | DOWNGRADE_DEEP | NO_CHASE_HIGH | VETO_WATCH | SKIP_FULL_EXPOSURE")
+            adjusted_allocation_pct: float = Field(default=0.0, description="仲裁後佔波段池配置 %（VETO/SKIP 必為 0）")
+            recommended_entry_price_twd: float | None = Field(default=None, description="僅1批劇本被降檔時填單一限價，否則 null")
+            adjusted_entry_instruction: str = Field(description="今日委託掛單或觀望指令（90字內）")
+            overnight_impact_rationale: str = Field(description="隔夜美股與新聞衝擊判讀依據（120字內）")
+
         class MorningBriefPositionSchema(BaseModel):
             position_id: str = Field(description="記憶卡唯一碼（須與清單完全一致）")
             stock_no: str = Field(description="股票代號")
             ai_action_tag: str = Field(description="標準行動標籤")
             recommended_trailing_stop: float = Field(description="最終防守底線純數字")
             thesis_intact: bool = Field(description="原買進劇本是否依然完好")
+            anti_early_exit_mode: str = Field(default="", description="STRONG_ONE_THIRD | STANDARD_TRIM | 空字串")
+            red_flag_warning: str = Field(default="", description="提前變臉預警摘要，無紅旗填空字串")
             order_instruction: str = Field(description="今日核心一句話指令（90字內）")
             intraday_playbook: IntradayPlaybookSchema
             capital_efficiency_verdict: str = Field(description="資金效率與換股機會成本裁決（80字內）")
@@ -4828,19 +5561,176 @@ def _get_morning_brief_extract_schema() -> Any | None:
 
         class MorningBriefExtractSchema(BaseModel):
             morning_battle_headline: str = Field(description="今日晨會總評（140字內）")
-            positions: list[MorningBriefPositionSchema]
+            portfolio_exposure_directive: str = Field(default="", description="今日主動波段池總曝險與資金分配總令（90字內）")
+            pick_verdicts: list[MorningPickVerdictSchema] = Field(default_factory=list)
+            positions: list[MorningBriefPositionSchema] = Field(default_factory=list)
 
         return MorningBriefExtractSchema
     except Exception:  # noqa: BLE001
         return None
 
 
+def normalize_and_guard_pick_verdicts(
+    valid_fresh_picks: Sequence[Mapping[str, Any]],
+    raw_verdicts: Sequence[Mapping[str, Any]],
+    *,
+    macro_context: Mapping[str, Any] | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Apply 3 deterministic post-guardrails on 07:30 Stage 2 pick verdicts:
+
+    1. Split overnight gate: VIX>=30 applies globally; local SOX/TSM shock only forces DOWNGRADE_DEEP on
+       HIGH_TECH_BETA or beta_60d>=0.85 DIRECT_MARKET_ENTRY picks (exempts low-beta defensive picks).
+    2. 1-tranche DOWNGRADE_DEEP bounds check: limit_down <= recommended_entry_price_twd < orig_T1.
+    3. Fail-safe on missing Stage 2 extraction: defaults to UNVERIFIED_MANUAL_CHECK (never auto-EXECUTE).
+    """
+    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+
+    by_sno: dict[str, Mapping[str, Any]] = {}
+    for rv in raw_verdicts:
+        if not isinstance(rv, Mapping):
+            continue
+        s = clean_leading_zero_code(rv.get("stock_no") or rv.get("stock_id") or "")
+        if s and s not in by_sno:
+            by_sno[s] = rv
+
+    guarded: dict[str, dict[str, Any]] = {}
+    for pick in valid_fresh_picks:
+        sno = clean_leading_zero_code(pick.get("stock_no") or "")
+        if not sno:
+            continue
+        sname = str(pick.get("stock_name") or sno).strip()
+        src_strat = str(pick.get("source_strategy") or "").strip()
+        pb = str(pick.get("execution_playbook") or "").strip().upper()
+        tranches = list(pick.get("tranches") or [])
+        total_tiers = int(pick.get("total_tiers") or len(tranches) or 1)
+        ov_sens = pick.get("overnight_sensitivity") if isinstance(pick.get("overnight_sensitivity"), Mapping) else {}
+        t_type = str(ov_sens.get("transmission_type") or "").strip().upper() or None
+        beta_60d = pick.get("beta_60d")
+
+        rv = by_sno.get(sno)
+        if rv is None:
+            if pick.get("already_held"):
+                guarded[sno] = {
+                    "stock_no": sno,
+                    "stock_name": sname,
+                    "source_strategy": src_strat,
+                    "morning_verdict": "EXECUTE",
+                    "verdict_label": "📌 已在庫存中・由持股區統籌",
+                    "adjusted_allocation_pct": 0.0,
+                    "recommended_entry_price_twd": None,
+                    "adjusted_entry_instruction": "已在波段追蹤庫存內，依持股區作戰指令統籌加碼與風控（不重複開新倉）。",
+                    "overnight_impact_rationale": "再度入選昨夜新星，統一由持股記憶追蹤卡控管。",
+                    "order_ticket_eligible": False,
+                    "guard_notes": ["already_held_managed_in_positions"],
+                }
+                continue
+            guarded[sno] = {
+                "stock_no": sno,
+                "stock_name": sname,
+                "source_strategy": src_strat,
+                "morning_verdict": "UNVERIFIED_MANUAL_CHECK",
+                "verdict_label": MORNING_VERDICT_LABELS["UNVERIFIED_MANUAL_CHECK"],
+                "adjusted_allocation_pct": 0.0,
+                "recommended_entry_price_twd": None,
+                "adjusted_entry_instruction": "⚠️ 隔夜未覆核，請人工檢視戰略書原文確認",
+                "overnight_impact_rationale": "系統未取得完整結構化終審結果，已自動鎖定為待人工確認（不放行掛單票匣）。",
+                "order_ticket_eligible": False,
+                "guard_notes": ["stage2_missing_failsafe"],
+            }
+            continue
+
+        verdict = str(rv.get("morning_verdict") or "").strip().upper()
+        if verdict not in _VALID_MORNING_VERDICTS:
+            verdict = "UNVERIFIED_MANUAL_CHECK"
+        adj_alloc = max(0.0, round(_to_float(rv.get("adjusted_allocation_pct"), 0.0), 1))
+        rec_px_raw = rv.get("recommended_entry_price_twd")
+        rec_px = _round_tw_tick_nearest(_to_float(rec_px_raw, 0.0), sno) if rec_px_raw not in (None, "", 0) else None
+        if rec_px is not None and rec_px <= 0:
+            rec_px = None
+        inst = str(rv.get("adjusted_entry_instruction") or "").strip()
+        rationale = str(rv.get("overnight_impact_rationale") or "").strip()
+        notes: list[str] = []
+
+        # Guardrail 1: Split overnight gate for DIRECT_MARKET_ENTRY
+        if pb == "DIRECT_MARKET_ENTRY" and verdict in ("EXECUTE", "NO_CHASE_HIGH"):
+            gate = evaluate_preopen_direct_entry_gate(
+                macro_context,
+                transmission_type=t_type,
+                beta_60d=float(beta_60d) if beta_60d is not None else None,
+            )
+            if gate.get("enforce_downgrade"):
+                verdict = "DOWNGRADE_DEEP"
+                notes.append("split_overnight_gate_downgrade")
+                g_reasons = "；".join(gate.get("reasons") or [])
+                if g_reasons and g_reasons not in rationale:
+                    rationale = f"【盤前分流閘門強制降檔：{g_reasons}】{rationale}"
+
+        # Guardrail 2: 1-tranche DOWNGRADE_DEEP single-price bounds validation (prevents empty ticket or invalid order)
+        orig_t1 = _to_float(
+            (tranches[0].get("limit_price_twd") if tranches else None)
+            or pick.get("chase_limit_price")
+            or pick.get("close_ref"),
+            0.0,
+        )
+        lim_dn = _to_float(pick.get("limit_down_price"), 0.0)
+        if verdict == "DOWNGRADE_DEEP" and total_tiers <= 1 and orig_t1 > 0:
+            in_bounds = (
+                rec_px is not None
+                and rec_px < orig_t1
+                and (lim_dn <= 0 or rec_px >= lim_dn)
+            )
+            if not in_bounds:
+                candidates: list[float] = []
+                for anc in (pick.get("support_price"), pick.get("ma17"), orig_t1 * 0.985):
+                    af = _round_tw_tick_nearest(_to_float(anc, 0.0), sno)
+                    if 0 < af < orig_t1 and (lim_dn <= 0 or af >= lim_dn):
+                        candidates.append(af)
+                if candidates:
+                    rec_px = candidates[0]
+                else:
+                    step = _tw_tick_step(orig_t1, sno)
+                    fb_px = _round_tw_tick_nearest(orig_t1 - step, sno)
+                    if lim_dn > 0 and fb_px < lim_dn:
+                        fb_px = lim_dn
+                    rec_px = fb_px if fb_px < orig_t1 else _round_tw_tick_nearest(orig_t1 * 0.99, sno)
+                notes.append(f"1tranche_downgrade_bounds_fixed={rec_px:.2f}")
+                if str(rec_px) not in inst:
+                    inst = f"降檔改掛單批支撐限價 {rec_px:.2f} 元（原開盤/單點價 {orig_t1:.2f} 元取消）"
+
+        # Guardrail 3: Zero allocation and block ticket for non-executable verdicts
+        if verdict in _BLOCK_ORDER_TICKET_VERDICTS:
+            adj_alloc = 0.0
+            eligible = False
+        else:
+            eligible = not bool(pick.get("already_held"))
+
+        guarded[sno] = {
+            "stock_no": sno,
+            "stock_name": sname,
+            "source_strategy": src_strat,
+            "morning_verdict": verdict,
+            "verdict_label": MORNING_VERDICT_LABELS.get(verdict, verdict),
+            "adjusted_allocation_pct": adj_alloc,
+            "recommended_entry_price_twd": rec_px,
+            "adjusted_entry_instruction": inst,
+            "overnight_impact_rationale": rationale,
+            "order_ticket_eligible": eligible,
+            "guard_notes": notes,
+        }
+
+    return guarded
+
+
 def build_tracked_position_gatekeeper_signals(
     mem: Mapping[str, Any],
     hold_agg: Mapping[str, Any],
     tech_info: Mapping[str, Any] | None = None,
+    *,
+    macro_context: Mapping[str, Any] | None = None,
+    chip_info: Mapping[str, Any] | None = None,
+    beta_60d: float | None = None,
 ) -> dict[str, Any]:
-    """Run deterministic Python checks (TP1/TP2 reach, stop breach, Style B share math, ratchet & left-side floor)."""
+    """Run deterministic Python checks (TP1/TP2, stop breach, Style B 50% & 1/3 anti-early-exit, ratchet & left-side floor)."""
     qty = _to_int(hold_agg.get("qty", mem.get("current_qty", 0)))
     avg_cost = _to_float(hold_agg.get("avg_cost_price"), _to_float(mem.get("avg_cost_price"), 0.0))
     cur_price = _to_float(hold_agg.get("current_price"), avg_cost)
@@ -4937,6 +5827,28 @@ def build_tracked_position_gatekeeper_signals(
     dist_tp1_pct = round(((tp1 - cur_price) / cur_price * 100.0), 2) if (tp1 > 0 and cur_price > 0) else 0.0
     dist_tp2_pct = round(((tp2 - cur_price) / cur_price * 100.0), 2) if (tp2 > 0 and cur_price > 0) else 0.0
 
+    c_info = chip_info or {}
+    ma17_slope5_raw = t_info.get("ma17_slope5_pct")
+    ma17_slope5 = float(ma17_slope5_raw) if ma17_slope5_raw not in (None, "") else None
+    t5_raw = c_info.get("trust_5d_lots", t_info.get("trust_5d_lots"))
+    i5_raw = c_info.get("three_inst_5d_lots", t_info.get("three_inst_5d_lots"))
+    t5_val = float(t5_raw) if t5_raw not in (None, "") else None
+    i5_val = float(i5_raw) if i5_raw not in (None, "") else None
+    b60_raw = beta_60d if beta_60d is not None else t_info.get("beta_60d")
+    b60_val = float(b60_raw) if b60_raw not in (None, "") else None
+    macro_tone = str((macro_context or {}).get("risk_tone") or "")
+    anti_early_exit_profile = compute_anti_early_exit_profile(
+        cur_price=cur_price,
+        ma17=ma17,
+        ma17_slope5_pct=ma17_slope5,
+        trust_5d_lots=t5_val,
+        three_inst_5d_lots=i5_val,
+        is_climax_sell_bar=bool(t_info.get("is_climax_sell_bar", False)),
+        macro_tone=macro_tone,
+        beta_60d=b60_val,
+        trim_plan=trim_plan,
+    )
+
     return {
         "qty": qty,
         "avg_cost_price": avg_cost,
@@ -4968,6 +5880,7 @@ def build_tracked_position_gatekeeper_signals(
         "stop_breached": stop_breached,
         "dist_tp1_pct": dist_tp1_pct,
         "dist_tp2_pct": dist_tp2_pct,
+        "anti_early_exit_profile": anti_early_exit_profile,
         "flags": flags,
     }
 
@@ -4983,6 +5896,8 @@ async def run_morning_battle_ai_review(
     tech_map: Mapping[str, Mapping[str, Any]] | None = None,
     deep_fund_map: Mapping[str, Mapping[str, Any]] | None = None,
     fresh_top_picks_block: str = "",
+    valid_fresh_picks: Sequence[Mapping[str, Any]] | None = None,
+    stale_picks: Sequence[Mapping[str, Any]] | None = None,
     picks_bundle: Mapping[str, Any] | None = None,
     waves_by_sno: Mapping[str, Mapping[str, Any]] | None = None,
     reports_dir: Path | None = None,
@@ -4993,13 +5908,12 @@ async def run_morning_battle_ai_review(
     batch_poll_interval: float | None = None,
     batch_timeout_seconds: float | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]], str, str]:
-    """Two-Stage Strategic Morning Brief (SASD v6.3.1 / v6.5.1 Vertex Batch):
-    Stage 1 (`AI_MODEL_HIGH`): Free-form Markdown Strategic Report + Human-Readable Anchor Summary Table
-      (Vertex AI Batch 50% discount when enabled, with automatic Online Vertex AI fallback on failure/timeout).
-    Stage 2 (`AI_MODEL_BASE` free-tier primary, `AI_MODEL_MID` Vertex Batch -> Online fallback + Native `response_schema`):
-      Structured JSON extraction for DB, Discord, MY_STOCK & next-day memory.
+    """Unified 4-State Pre-Market Morning Brief (SASD v7.1.0):
+    Routes State A (holdings + fresh picks), State B (holdings only), and State C (empty holdings + fresh picks)
+    through one Stage 1 (`AI_MODEL_HIGH`) -> Stage 2 (`AI_MODEL_BASE` free / `AI_MODEL_MID` fallback) call.
     """
-    if not active_memories:
+    valid_picks = [dict(p) for p in (valid_fresh_picks or [])]
+    if not active_memories and not valid_picks:
         return active_memories, {}, "", ""
 
     dossier_blocks: list[str] = []
@@ -5007,13 +5921,29 @@ async def run_morning_battle_ai_review(
     reselection_by_sno: dict[str, dict[str, Any] | None] = {}
     wave_meta_by_sno: dict[str, dict[str, Any]] = {}
     expected_positions_lines: list[str] = []
+    expected_fresh_picks_lines: list[str] = [
+        f"- stock_no=`{clean_leading_zero_code(p.get('stock_no') or '')}` ｜ 股名=`{p.get('stock_name', '')}` ｜ source_strategy=`{p.get('source_strategy', '')}`"
+        for p in valid_picks
+        if clean_leading_zero_code(p.get("stock_no") or "")
+    ]
 
     for idx, mem in enumerate(active_memories, start=1):
         sno = clean_leading_zero_code(mem.get("stock_no", ""))
         pid = str(mem.get("position_id", f"{mem.get('opened_date')}_{sno}"))
         hold = agg_holdings.get(sno, {})
         t_info = (tech_map or {}).get(sno, {})
-        gk = build_tracked_position_gatekeeper_signals(mem, hold, tech_info=t_info)
+        deep_pre = (deep_fund_map or {}).get(sno, {})
+        chip_pre = deep_pre.get("chip") or {}
+        strat_pre = deep_pre.get("strategic_tech_pkg") if isinstance(deep_pre.get("strategic_tech_pkg"), Mapping) else {}
+        beta_pre = (strat_pre.get("rs_beta") or {}).get("beta_60d") if isinstance(strat_pre.get("rs_beta"), Mapping) else None
+        gk = build_tracked_position_gatekeeper_signals(
+            mem,
+            hold,
+            tech_info=t_info,
+            macro_context=macro_context,
+            chip_info=chip_pre,
+            beta_60d=beta_pre,
+        )
         gatekeeper_by_pid[pid] = gk
         expected_positions_lines.append(f"- position_id=`{pid}` ｜ stock_no=`{sno}` ｜ 股名=`{mem.get('stock_name', sno)}`")
 
@@ -5178,7 +6108,7 @@ async def run_morning_battle_ai_review(
             )
         if p2:
             if p2.get("forward_val_line"):
-                deep_lines.append(f"🔮 Phase 2 本業前瞻估值：{p2['forward_val_line']}（隱含前瞻EPS=`{p2.get('implied_forward_eps')}元`）")
+                deep_lines.append(f"🔮 本業前瞻估值：{p2['forward_val_line']}（隱含前瞻EPS=`{p2.get('implied_forward_eps')}元`）")
             val_anchors_line = _format_morning_valuation_anchors(p2, val, strat_pkg, stock_no=sno)
             if val_anchors_line:
                 deep_lines.append(f"🛡️ Python 明算估值錨點（防心算誤差）：{val_anchors_line}")
@@ -5330,6 +6260,7 @@ async def run_morning_battle_ai_review(
             f"**左側結構支撐參考 (`left_side_structural_floor`)：`{gk['left_side_structural_floor']}` 元** ｜ "
             f"**反彈第一反壓/調節參考 (`rebound_resistance_target`)：`{gk['rebound_resistance_target']}` 元**\n"
             f"     * 風格 B 預設減碼算盤：{gk['trim_plan']['instruction_hint']}\n"
+            f"     * 🛡️ 防賣飛強勢動能檢核：{gk['anti_early_exit_profile']['summary_hint']}\n"
             f"   - 當時買進劇本：{mem.get('entry_thesis')}\n"
             f"   - 當時設定失效紅線：{mem.get('invalidation_rule')}"
             f"{entry_audit_line}\n"
@@ -5395,12 +6326,33 @@ async def run_morning_battle_ai_review(
             f"`{untracked_mv_pct:.1f}%` 為**長投／其他股票庫存，絕非閒置現金**！嚴禁自行減法推論投資人手握大量閒置現金！"
         )
 
+    capital_lines.append(
+        f"  * ⚔️ **AI 波段戰略池母數（已隔離 {untracked_count} 檔長投/0050）**：波段追蹤持倉 `NT$ {int(round(tracked_stock_mv)):,}`"
+        + (
+            f" ＋ 可用現金 `NT$ {int(round(cash_twd)):,}` ＝ **`NT$ {int(round(tracked_stock_mv + cash_twd)):,}`**"
+            if isinstance(cash_twd, (int, float)) and cash_twd >= 0
+            else "（可用現金未連線，配資僅能以波段池 % 表示，嚴禁推算張數）"
+        )
+    )
+
+    latest_tw_dt = _resolve_latest_tw_trade_date(eval_date, tech_map=tech_map, market_regime=market_regime)
+    holiday_notice = _build_us_holiday_notice(macro_context, latest_tw_dt)
+    macro_block_full = str(macro_context.get("prompt_block") or "無國際盤快取")
+    if holiday_notice and holiday_notice not in macro_block_full:
+        macro_block_full = f"{holiday_notice}\n{macro_block_full}"
+
+    tracked_dossier_text = (
+        "\n\n".join(dossier_blocks)
+        if dossier_blocks
+        else "- （今日空手，無波段追蹤持股；請全力專注上方二之二「昨夜 AI 嚴選新星盤前隔夜終審與跨池配倉」！）"
+    )
+
     strategy_prompt = TAISHIN_MORNING_STRATEGY_PROMPT.format(
         market_regime_summary=regime_summary_block,
-        macro_context_block=str(macro_context.get("prompt_block") or "無國際盤快取"),
+        macro_context_block=macro_block_full,
         fresh_top_picks_block=resolved_picks_block,
         portfolio_capital_summary="\n".join(capital_lines),
-        tracked_holdings_dossier="\n\n".join(dossier_blocks),
+        tracked_holdings_dossier=tracked_dossier_text,
     )
 
     if dump_prompt_only:
@@ -5415,7 +6367,7 @@ async def run_morning_battle_ai_review(
         return [dict(m) for m in active_memories], {}, "", "DUMP_PROMPT_ONLY"
 
     ts_tag = datetime.now(TAIPEI_TIMEZONE).strftime("%Y%m%d_%H%M%S")
-    resolved_use_batch = is_vertex_batch_enabled(use_vertex_batch)
+    resolved_use_batch = _resolve_morning_brief_use_batch(use_vertex_batch)
     poll_secs = get_vertex_batch_poll_seconds(batch_poll_interval)
     s1_timeout = _resolve_morning_brief_batch_timeout(batch_timeout_seconds)
     s1_custom_id = f"MORNING_BRIEF_{ts_tag}_S1"
@@ -5477,22 +6429,30 @@ async def run_morning_battle_ai_review(
         except Exception as save_err:  # noqa: BLE001
             logger.debug("Failed to save morning strategy markdown: %s", save_err)
 
+    unheld_fresh = [p for p in valid_picks if not p.get("already_held")]
+
+    def _is_extract_ok(p_dict: Mapping[str, Any]) -> bool:
+        pos_ok = bool(p_dict.get("positions")) if active_memories else True
+        picks_ok = bool(p_dict.get("pick_verdicts")) if unheld_fresh else True
+        return pos_ok and picks_ok
+
     # Check if Stage 1 already returned legacy single-shot JSON (e.g. backward-compatible unit test mocks)
     direct_parsed = parse_morning_battle_ai_response(strategy_markdown)
     stage2_model_ver = ""
     stage2_call_mode = ""
-    if direct_parsed.get("positions"):
+    if _is_extract_ok(direct_parsed) and (direct_parsed.get("positions") or direct_parsed.get("pick_verdicts")):
         parsed = direct_parsed
         stage2_call_mode = "DIRECT_STAGE1"
     else:
         # Stage 2 (`AI_MODEL_BASE` free-tier + Native `response_schema`, fallback `AI_MODEL_MID` Vertex Batch -> Online)
         extract_prompt = TAISHIN_MORNING_EXTRACT_PROMPT.format(
-            expected_positions_list="\n".join(expected_positions_lines),
+            expected_fresh_picks_list="\n".join(expected_fresh_picks_lines) if expected_fresh_picks_lines else "（無）",
+            expected_positions_list="\n".join(expected_positions_lines) if expected_positions_lines else "（無）",
             strategy_markdown=strategy_markdown,
         )
         extract_schema = _get_morning_brief_extract_schema()
         s2_custom_id = f"MORNING_BRIEF_{ts_tag}_S2"
-        parsed = {"morning_battle_headline": "", "positions": []}
+        parsed = {"morning_battle_headline": "", "portfolio_exposure_directive": "", "pick_verdicts": [], "positions": []}
         used_free_extract = False
         if (os.getenv("GEMINI_API_KEY") or "").strip():
             try:
@@ -5511,13 +6471,15 @@ async def run_morning_battle_ai_review(
                     log_prompts=True,
                 )
                 free_parsed = parse_morning_battle_ai_response(free_resp.text)
-                if free_parsed.get("positions"):
+                if _is_extract_ok(free_parsed):
                     stage2_model_ver = free_resp.model_version
                     stage2_call_mode = "FREE_GOOGLE_AI"
                     parsed = free_parsed
                     used_free_extract = True
                 else:
-                    logger.warning("Morning brief Stage 2 free-tier extraction returned empty positions; falling back to Vertex AI.")
+                    if free_parsed.get("positions") or free_parsed.get("pick_verdicts"):
+                        parsed = free_parsed
+                    logger.warning("Morning brief Stage 2 free-tier extraction incomplete; falling back to Vertex AI.")
             except Exception as free_err:  # noqa: BLE001
                 logger.warning("Morning brief Stage 2 free-tier extraction failed (%s); falling back to Vertex AI.", free_err)
 
@@ -5543,14 +6505,16 @@ async def run_morning_battle_ai_review(
                     candidate_s2 = s2_batch_res.get(s2_custom_id)
                     if candidate_s2 is not None and (getattr(candidate_s2, "text", "") or "").strip():
                         batch_parsed = parse_morning_battle_ai_response(candidate_s2.text)
-                        if batch_parsed.get("positions"):
+                        if _is_extract_ok(batch_parsed):
                             stage2_model_ver = candidate_s2.model_version
                             stage2_call_mode = "VERTEX_BATCH"
                             parsed = batch_parsed
                             used_s2_batch = True
                         else:
+                            if batch_parsed.get("positions") or batch_parsed.get("pick_verdicts"):
+                                parsed = batch_parsed
                             logger.warning(
-                                "Morning brief Stage 2 Vertex Batch returned empty positions; falling back to Online Vertex AI."
+                                "Morning brief Stage 2 Vertex Batch incomplete; falling back to Online Vertex AI."
                             )
                     else:
                         logger.warning(
@@ -5581,10 +6545,18 @@ async def run_morning_battle_ai_review(
                     )
                     stage2_model_ver = stage2_resp.model_version
                     stage2_call_mode = "ONLINE_VERTEX"
-                    parsed = parse_morning_battle_ai_response(stage2_resp.text)
+                    s2_online_parsed = parse_morning_battle_ai_response(stage2_resp.text)
+                    if s2_online_parsed.get("positions") or s2_online_parsed.get("pick_verdicts") or s2_online_parsed.get("morning_battle_headline"):
+                        parsed = s2_online_parsed
                 except Exception as s2_err:  # noqa: BLE001
-                    logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper rules: %s", s2_err)
-                    parsed = {"morning_battle_headline": "", "positions": []}
+                    logger.warning("Morning brief Stage 2 structured extraction failed; falling back to gatekeeper/failsafe rules: %s", s2_err)
+
+    guarded_pick_verdicts = normalize_and_guard_pick_verdicts(
+        valid_picks,
+        parsed.get("pick_verdicts") or [],
+        macro_context=macro_context,
+    )
+    portfolio_exposure_directive = str(parsed.get("portfolio_exposure_directive") or "").strip()
 
     if strategy_out is not None:
         strategy_out["markdown"] = strategy_markdown
@@ -5592,6 +6564,9 @@ async def run_morning_battle_ai_review(
         strategy_out["stage1_call_mode"] = stage1_call_mode
         strategy_out["stage2_model"] = stage2_model_ver
         strategy_out["stage2_call_mode"] = stage2_call_mode
+        strategy_out["pick_verdicts"] = guarded_pick_verdicts
+        strategy_out["portfolio_exposure_directive"] = portfolio_exposure_directive
+        strategy_out["stale_picks"] = list(stale_picks or [])
 
     by_pid: dict[str, dict[str, Any]] = {}
     by_sno: dict[str, dict[str, Any]] = {}
@@ -5647,6 +6622,12 @@ async def run_morning_battle_ai_review(
             cap_verdict = matched_ai.get("capital_efficiency_verdict") or ""
             tp_upgrade = matched_ai.get("tp_upgrade_proposal") or ""
             next_digest = matched_ai.get("next_day_memory_digest") or ""
+            anti_mode = matched_ai.get("anti_early_exit_mode") or gk["anti_early_exit_profile"]["mode"]
+            red_flag_warn = matched_ai.get("red_flag_warning") or (
+                "；".join(gk["anti_early_exit_profile"]["red_flags"])
+                if gk["anti_early_exit_profile"]["red_flags"]
+                else ""
+            )
             combined_summary = f"{order_inst}｜{rationale}".strip("｜")
         else:
             if gk["stop_breached"]:
@@ -5657,7 +6638,12 @@ async def run_morning_battle_ai_review(
                 order_inst = f"達成原定第二目標價 TP2 ({m.get('initial_tp2')} 元)，建議獲利收割。"
             elif gk["tp1_reached"] and m.get("status") in ("OPEN", "RELOADED_AFTER_TRIM"):
                 tag = "💰 分批停利"
-                order_inst = gk["trim_plan"]["instruction_hint"]
+                anti_prof = gk["anti_early_exit_profile"]
+                order_inst = (
+                    gk["trim_plan"]["one_third_hint"]
+                    if anti_prof.get("mode") == "STRONG_ONE_THIRD"
+                    else gk["trim_plan"]["instruction_hint"]
+                )
             else:
                 tag = "🟢 順勢續抱"
                 order_inst = f"劇本完好續抱，嚴守棘輪防守價 {floor} 元。"
@@ -5667,6 +6653,8 @@ async def run_morning_battle_ai_review(
             cap_verdict = ""
             tp_upgrade = ""
             next_digest = ""
+            anti_mode = gk["anti_early_exit_profile"]["mode"]
+            red_flag_warn = "；".join(gk["anti_early_exit_profile"]["red_flags"]) if gk["anti_early_exit_profile"]["red_flags"] else ""
             combined_summary = f"{order_inst}｜{rationale}"
 
         m["trailing_stop"] = final_stop
@@ -5697,6 +6685,8 @@ async def run_morning_battle_ai_review(
             "capital_efficiency_verdict": cap_verdict,
             "tp_upgrade_proposal": tp_upgrade,
             "next_day_memory_digest": next_digest,
+            "anti_early_exit_mode": anti_mode,
+            "red_flag_warning": red_flag_warn,
             "wave_realized_log": w_meta.get("wave_realized_log", ""),
             "wave_net_breakeven_price": w_meta.get("wave_net_breakeven_price", 0.0),
             "limit_up_price": gk["limit_up_price"],
@@ -5721,16 +6711,28 @@ def format_morning_brief_discord_report(
     model_version: str,
     preopen_gate: Mapping[str, Any] | None = None,
     fresh_top_picks_block: str = "",
+    pick_verdicts: Mapping[str, Mapping[str, Any]] | None = None,
+    portfolio_exposure_directive: str = "",
+    morning_mode: str = "",
+    stale_picks: Sequence[Mapping[str, Any]] = (),
 ) -> list[str]:
-    """Format Pre-Market Battle Plan report for Discord."""
+    """Format Pre-Market Battle Plan report for Discord (unified 4-state brief)."""
     lines: list[str] = []
     tw_light = str(market_regime.get("light") or "🟡黃燈")
     macro_tone = str(macro_context.get("risk_tone") or "🟡 國際中性震盪")
     lines.append(f"☀️ 【台新證券 盤前開盤作戰晨報】({as_of.isoformat()})")
     if model_version:
-        lines.append(f"🤖 決策模型：{model_version} ｜ 🚦 台股：{tw_light} ｜ 🌍 國際：{macro_tone}")
+        mode_labels_tw = {
+            "UNIFIED": "持股＋新星聯審",
+            "HOLDINGS_ONLY": "持股專審",
+            "EMPTY_PREOPEN_REVIEW": "新星盤前覆核",
+            "ZERO_TOKEN_WATCH": "空手觀望",
+        }
+        mode_zh = mode_labels_tw.get(morning_mode, "")
+        mode_tag = f"（{mode_zh}）" if mode_zh else ""
+        lines.append(f"🤖 決策模型：{model_version}{mode_tag} ｜ 🚦 台股：{tw_light} ｜ 🌍 國際：{macro_tone}")
     else:
-        lines.append(f"🚦 台股環境：{tw_light} ｜ 🌍 國際環境：{macro_tone}（無波段追蹤股，0 Token 快報模式）")
+        lines.append(f"🚦 台股環境：{tw_light} ｜ 🌍 國際環境：{macro_tone}（無波段股且無昨夜新星，純規則觀望模式）")
 
     # 1. Global macro compact snapshot
     compact_macro = str(macro_context.get("compact_line") or "").strip()
@@ -5744,9 +6746,10 @@ def format_morning_brief_discord_report(
     if isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"):
         gate_reasons = "；".join(str(r) for r in (preopen_gate.get("reasons") or []) if str(r).strip())
         lines.append(
-            f"🚨 **【07:30 隔夜美股開盤前閘門觸發】**：{gate_reasons} ➔ "
-            "昨夜所有 `DIRECT_MARKET_ENTRY`（直接開盤進場）自動降級為「改掛支撐限價或觀望」，嚴禁開盤追價！"
+            f"🚨 **【盤前隔夜美股警報】**：{gate_reasons}（高 Beta 科技股依分流閘門自動降檔，低 Beta 防禦股由盤前 AI 獨立裁決）"
         )
+    if portfolio_exposure_directive:
+        lines.append(f"💰 **波段總曝險令**：{portfolio_exposure_directive}")
     if battle_headline:
         lines.append(f"🧭 晨會總評：{battle_headline}")
 
@@ -5809,29 +6812,54 @@ def format_morning_brief_discord_report(
             rationale = dec.get("pm_rationale") or ""
             if order_inst:
                 lines.append(f"   • ⚡ **09:00 掛單指令**：{order_inst}")
+            anti_mode_d = str(dec.get("anti_early_exit_mode") or "")
+            red_warn_d = str(dec.get("red_flag_warning") or "")
+            if anti_mode_d == "STRONG_ONE_THIRD":
+                lines.append("   • 🚀 **防賣飛模式**：強勢豁免（達 TP1 預設先鎖利 1/3，留 2/3 上移保本／17MA 移動停利）")
+            if red_warn_d:
+                lines.append(f"   • 🚩 **提前變臉預警**：{red_warn_d}")
             if rationale:
                 lines.append(f"   • 📝 劇本檢核：{rationale}")
     else:
         lines.append("")
         lines.append("📭 目前無命中嚴選記憶卡之波段追蹤部位。")
 
-    # 3.5 Fresh Overnight 4-Agent Picks Pre-Open Calibration (always visible on empty-position mornings or gate alerts)
-    clean_fresh_block = (fresh_top_picks_block or "").strip()
-    has_actionable_fresh = bool(
-        clean_fresh_block
-        and "暫無昨晚最新" not in clean_fresh_block
-        and ("TOP_PICK" in clean_fresh_block or "Rebound_Watchlist" in clean_fresh_block)
-    )
-    if has_actionable_fresh and (not active_memories or (isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))):
+    # 3.5 Fresh Overnight 4-Agent Picks 07:30 Unified Verdicts (or deterministic fallback)
+    pv_map = dict(pick_verdicts or {})
+    if pv_map:
         lines.append("")
-        lines.append("🌟 **【昨夜 4-Agent 嚴選新星 — 今早開盤前校準】**")
-        gate_already_shown = bool(isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))
-        for ln in clean_fresh_block.splitlines():
-            if not ln.strip():
-                continue
-            if gate_already_shown and "【07:30 隔夜美股開盤前閘門觸發】" in ln:
-                continue
-            lines.append(ln)
+        lines.append(f"🌟 **【昨夜 AI 嚴選新星 — 盤前隔夜終審裁決】（共 {len(pv_map)} 檔）**")
+        for sno_p, pv in pv_map.items():
+            lbl = str(pv.get("verdict_label") or pv.get("morning_verdict") or "")
+            adj_w = _to_float(pv.get("adjusted_allocation_pct"), 0.0)
+            rec_px = pv.get("recommended_entry_price_twd")
+            px_s = f"｜降檔單價 `{rec_px:.2f}`" if rec_px else ""
+            w_s = f"｜配重 `{adj_w:.0f}%`" if adj_w > 0 else "｜配重 `0%`"
+            lines.append(f"  • **`{sno_p} {pv.get('stock_name', '')}`** ➔ **{lbl}**{w_s}{px_s}")
+            if pv.get("adjusted_entry_instruction"):
+                lines.append(f"    └ 指令：{pv['adjusted_entry_instruction']}")
+            if pv.get("overnight_impact_rationale"):
+                lines.append(f"    └ 依據：{pv['overnight_impact_rationale']}")
+    else:
+        clean_fresh_block = (fresh_top_picks_block or "").strip()
+        has_actionable_fresh = bool(
+            clean_fresh_block
+            and "暫無昨晚最新" not in clean_fresh_block
+            and ("TOP_PICK" in clean_fresh_block or "Rebound_Watchlist" in clean_fresh_block)
+        )
+        if has_actionable_fresh and (not active_memories or (isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))):
+            lines.append("")
+            lines.append("🌟 **【昨夜 AI 嚴選新星 — 今早開盤前校準】**")
+            gate_already_shown = bool(isinstance(preopen_gate, Mapping) and preopen_gate.get("triggered"))
+            for ln in clean_fresh_block.splitlines():
+                if not ln.strip():
+                    continue
+                if gate_already_shown and "【盤前隔夜美股開盤前閘門觸發】" in ln:
+                    continue
+                lines.append(ln)
+    if stale_picks:
+        stale_names = "、".join(f"`{s.get('stock_no')} {s.get('stock_name', '')}`({s.get('scan_date', '')})" for s in stale_picks)
+        lines.append(f"⌛ **已自動隔離過期選股（不進掛單票匣）**：{stale_names}")
 
     # 4. Untracked Holdings (0050 / legacy stocks -> pure PnL display, zero target nagging)
     untracked_rows = [
@@ -6176,20 +7204,65 @@ def run_morning_brief(
 
     tracked_sids = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories} - {""}
     preopen_gate = evaluate_preopen_direct_entry_gate(macro_context)
-    fresh_top_picks_block = build_fresh_top_picks_block(
+
+    latest_tw_dt = _resolve_latest_tw_trade_date(today, tech_map=core["tech_map"], market_regime=core["market_regime"])
+    fresh_extracted = extract_valid_fresh_picks(
         picks_bundle,
+        eval_date=today,
+        latest_tw_trade_date=latest_tw_dt,
         tracked_stock_ids=tracked_sids,
+        tech_map=core["tech_map"],
+        market_regime=core["market_regime"],
+    )
+    valid_fresh_picks: list[dict[str, Any]] = fresh_extracted["valid_picks"]
+    stale_picks: list[dict[str, Any]] = fresh_extracted["stale_picks"]
+    same_sub_pairs: list[str] = fresh_extracted["same_sub_industry_pairs"]
+
+    tracked_stock_mv = sum(
+        _to_float(h.get("market_value"), 0.0)
+        for sno_k, h in agg_holdings.items()
+        if sno_k in tracked_sids
+    )
+    available_cash_info: dict[str, Any] = {"cash_twd": None, "source": "UNAVAILABLE"}
+    if (run_ai or dump_prompt_only) and (active_memories or valid_fresh_picks):
+        try:
+            available_cash_info = client.fetch_available_cash_safe()
+        except Exception:  # noqa: BLE001
+            available_cash_info = {"cash_twd": None, "source": "UNAVAILABLE"}
+
+    fresh_top_picks_block = build_fresh_top_picks_dossier(
+        valid_fresh_picks,
+        eval_date=today,
         macro_ctx=macro_context,
+        tracked_stock_mv=tracked_stock_mv,
+        available_cash_twd=available_cash_info.get("cash_twd"),
+        tw_regime=core["market_regime"],
+        same_sub_industry_pairs=same_sub_pairs,
+        stale_picks=stale_picks,
+        fetch_overnight_news=bool(run_ai or dump_prompt_only) and not dry_run,
     )
 
-    if (run_ai or dump_prompt_only) and active_memories:
+    if active_memories and valid_fresh_picks:
+        morning_mode = "UNIFIED"
+    elif active_memories:
+        morning_mode = "HOLDINGS_ONLY"
+    elif valid_fresh_picks:
+        morning_mode = "EMPTY_PREOPEN_REVIEW"
+    else:
+        morning_mode = "ZERO_TOKEN_WATCH"
+
+    pick_verdicts: dict[str, dict[str, Any]] = {}
+    portfolio_exposure_directive = ""
+    eff_reports_dir = reports_dir or Path(os.getenv("FINMIND_REPORTS_DIR") or "finmind_reports")
+
+    if (run_ai or dump_prompt_only) and (active_memories or valid_fresh_picks):
         if dump_prompt_only:
-            print(f"[morning-brief] 偵測到 {len(active_memories)} 檔嚴選記憶追蹤股，組裝 0-Token Stage 1 Prompt 預覽...")
+            print(f"[morning-brief] 啟動模式 `{morning_mode}`（追蹤股 {len(active_memories)} / 有效新星 {len(valid_fresh_picks)}），組裝 0-Token Prompt 預覽...")
         else:
-            resolved_batch = is_vertex_batch_enabled(use_vertex_batch)
+            resolved_batch = _resolve_morning_brief_use_batch(use_vertex_batch)
             s1_mode_label = "Vertex Batch" if resolved_batch else "Vertex Online"
             print(
-                f"[morning-brief] 偵測到 {len(active_memories)} 檔嚴選記憶追蹤股，啟動兩階段戰略簡報"
+                f"[morning-brief] 啟動模式 `{morning_mode}`（追蹤股 {len(active_memories)} / 有效新星 {len(valid_fresh_picks)}），執行單次統一兩階段戰略書"
                 f"（Stage 1 旗艦長文 [{s1_mode_label}] ➔ Stage 2 結構化萃取 [免費優先 / {s1_mode_label} 備援]）..."
             )
         try:
@@ -6198,19 +7271,18 @@ def run_morning_brief(
                 for sno, hold in agg_holdings.items()
                 if _to_float(hold.get("current_price"), 0.0) > 0
             }
-            deep_fund_map = load_public_deep_fundamental_context(
-                tracked_sids,
-                tech_map=core["tech_map"],
-                prices_by_sid=prices_by_sid,
-                reports_dir=reports_dir,
-                as_of=today,
+            deep_fund_map = (
+                load_public_deep_fundamental_context(
+                    tracked_sids,
+                    tech_map=core["tech_map"],
+                    prices_by_sid=prices_by_sid,
+                    reports_dir=reports_dir,
+                    as_of=today,
+                )
+                if tracked_sids
+                else {}
             )
             waves_by_sno = compute_holding_waves_from_statements(core["combined_statements"])
-            eff_reports_dir = reports_dir or Path(os.getenv("FINMIND_REPORTS_DIR") or "finmind_reports")
-            try:
-                available_cash_info = client.fetch_available_cash_safe()
-            except Exception:  # noqa: BLE001
-                available_cash_info = {"cash_twd": None, "source": "UNAVAILABLE"}
             reviewed_active, decisions_by_sno, battle_headline, model_version = asyncio.run(
                 run_morning_battle_ai_review(
                     active_memories,
@@ -6222,6 +7294,8 @@ def run_morning_brief(
                     tech_map=core["tech_map"],
                     deep_fund_map=deep_fund_map,
                     fresh_top_picks_block=fresh_top_picks_block,
+                    valid_fresh_picks=valid_fresh_picks,
+                    stale_picks=stale_picks,
                     picks_bundle=picks_bundle,
                     waves_by_sno=waves_by_sno,
                     reports_dir=eff_reports_dir,
@@ -6235,43 +7309,57 @@ def run_morning_brief(
                 return {
                     "status": "dump_prompt_only",
                     "as_of": today.isoformat(),
+                    "morning_mode": morning_mode,
                     "dump_prompt_path": strategy_out.get("dump_prompt_path"),
                     "prompt_chars": strategy_out.get("prompt_chars"),
                     "tracked_count": len(active_memories),
+                    "fresh_picks_count": len(valid_fresh_picks),
                 }
             ai_called = True
             updated_memory = [*reviewed_active, *closed_memories]
+            pick_verdicts = dict(strategy_out.get("pick_verdicts") or {})
+            portfolio_exposure_directive = str(strategy_out.get("portfolio_exposure_directive") or "")
         except Exception as err:  # noqa: BLE001
             if dump_prompt_only:
                 raise
-            logger.warning("Pre-market battle Vertex Stage2 AI review failed; applying deterministic gatekeeper fallback: %s", err)
-            battle_headline = f"AI 暫無法連線，已自動套用建倉目標價與棘輪防守硬規則（{err}）。"
-    elif not active_memories:
-        print("[morning-brief] 目前無命中嚴選記憶卡之未平倉波段股，啟動 0-Token 隔夜閘門與昨夜新星開盤前校準模式。")
-        if dump_prompt_only:
-            return {"status": "dump_prompt_only_empty", "as_of": today.isoformat(), "tracked_count": 0}
+            logger.warning("Pre-market battle Vertex AI review failed; applying deterministic gatekeeper/failsafe rules: %s", err)
+            battle_headline = f"AI 暫無法連線，已自動套用建倉目標價／棘輪防守／隔夜未覆核人工鎖定規則（{err}）。"
+            if valid_fresh_picks:
+                pick_verdicts = normalize_and_guard_pick_verdicts(valid_fresh_picks, [], macro_context=macro_context)
+    else:
         macro_tone_lbl = str(macro_context.get("risk_tone") or "🟡 國際中性震盪")
-        if preopen_gate.get("triggered"):
-            gate_txt = "；".join(preopen_gate.get("reasons") or [])
-            battle_headline = (
-                f"空手觀望校準｜⚠️ 07:30 隔夜美股閘門觸發（{gate_txt}），昨夜所有直接進場 (DIRECT) 標的降級改掛支撐限價或觀望。"
-            )
-        else:
-            gap_up_r = _evaluate_overnight_gap_up_warning(macro_context)
-            if gap_up_r:
-                battle_headline = (
-                    f"空手開盤校準｜{macro_tone_lbl}（{'；'.join(gap_up_r)}），早盤易跳空開高，新倉嚴守昨夜 CIO 追價上限與支撐限價。"
-                )
+        if dump_prompt_only:
+            return {"status": "dump_prompt_only_empty", "as_of": today.isoformat(), "morning_mode": morning_mode, "tracked_count": 0}
+        if not run_ai and (active_memories or valid_fresh_picks):
+            print(f"[morning-brief] 已停用 AI (--no-ai)，以確定性規則產出開盤前校準（追蹤 {len(active_memories)} / 新星 {len(valid_fresh_picks)}）。")
+            if preopen_gate.get("triggered"):
+                gate_txt = "；".join(preopen_gate.get("reasons") or [])
+                battle_headline = f"盤前隔夜閘門校準｜⚠️ {gate_txt}，高連動直接進場降檔改掛支撐限價。"
             else:
+                gap_up_r = _evaluate_overnight_gap_up_warning(macro_context)
                 battle_headline = (
-                    f"空手開盤校準｜{macro_tone_lbl}，無波段追蹤持股；請依下方昨夜 4-Agent 劇本與合法 Tick 限價從容掛單。"
+                    f"盤前開盤校準｜{macro_tone_lbl}"
+                    + (f"（{'；'.join(gap_up_r)}），嚴守追價上限。" if gap_up_r else "，依既有規則與限價單從容掛單。")
                 )
+        else:
+            print("[morning-brief] 目前空手且無有效昨夜新星（ZERO_TOKEN_WATCH），啟動 0-Token 總經觀望簡報模式。")
+            battle_headline = f"空手觀望｜{macro_tone_lbl}，無波段持股亦無有效昨夜新星，保留現金靜待訊號。"
 
     final_holdings = sync_holdings_with_memory_cards(holdings_rows, updated_memory)
 
     if sheet_mgr is not None and not dry_run:
         sheet_mgr.overwrite_tab(MEMORY_SHEET_NAME, updated_memory)
         sheet_mgr.overwrite_tab(HOLDINGS_SHEET_NAME, final_holdings)
+
+    # Record morning pick verdicts to signal_audit.db for signal-level counterfactual validation
+    if pick_verdicts and not dry_run:
+        try:
+            from signal_audit_service import record_morning_pick_verdicts
+
+            audit_db_path = Path(os.getenv("SIGNAL_AUDIT_DB_PATH") or (eff_reports_dir / ".state" / "signal_audit.db"))
+            record_morning_pick_verdicts(audit_db_path, today, list(pick_verdicts.values()))
+        except Exception as audit_err:  # noqa: BLE001
+            logger.warning("Morning pick verdict audit recording skipped: %s", audit_err)
 
     messages = format_morning_brief_discord_report(
         as_of=today,
@@ -6284,6 +7372,10 @@ def run_morning_brief(
         model_version=model_version,
         preopen_gate=preopen_gate,
         fresh_top_picks_block=fresh_top_picks_block,
+        pick_verdicts=pick_verdicts,
+        portfolio_exposure_directive=portfolio_exposure_directive,
+        morning_mode=morning_mode,
+        stale_picks=stale_picks,
     )
     stage1_md = str(strategy_out.get("markdown") or "").strip()
     full_brief_markdown = (
@@ -6292,7 +7384,7 @@ def run_morning_brief(
         else "\n\n".join(messages)
     )
 
-    # SASD v6.3.0 §7.3~7.4：先落地本地晨報狀態快取並加密發布 MY_STOCK，再推播 Discord（非阻塞降級）
+    # SASD v6.3.0 §7.3~7.4 / v7.1.0：先落地本地晨報狀態快取並加密發布 MY_STOCK，再推播 Discord（非阻塞降級）
     if not dry_run:
         try:
             from my_stock_publisher import (
@@ -6310,6 +7402,10 @@ def run_morning_brief(
                 decisions_by_sno=decisions_by_sno,
                 macro_context=macro_context,
                 model_version=model_version,
+                pick_verdicts=pick_verdicts,
+                portfolio_exposure_directive=portfolio_exposure_directive,
+                morning_mode=morning_mode,
+                stale_picks=stale_picks,
             )
             if is_my_stock_publish_enabled():
                 publish_my_stock_portal(
@@ -6329,6 +7425,10 @@ def run_morning_brief(
                     headline_summary=battle_headline,
                     full_markdown=full_brief_markdown,
                     reports_dir=reports_dir,
+                    pick_verdicts=pick_verdicts,
+                    portfolio_exposure_directive=portfolio_exposure_directive,
+                    morning_mode=morning_mode,
+                    stale_picks=stale_picks,
                 )
         except Exception as pub_err:  # noqa: BLE001
             logger.warning("MY_STOCK publish skipped during morning-brief: %s", pub_err)
@@ -6344,9 +7444,13 @@ def run_morning_brief(
 
     return {
         "date": today.isoformat(),
+        "morning_mode": morning_mode,
         "ai_called": ai_called,
         "model_version": model_version,
         "active_tracked_count": len(active_memories),
+        "pick_verdicts": pick_verdicts,
+        "stale_picks": stale_picks,
+        "portfolio_exposure_directive": portfolio_exposure_directive,
         "memory_rows": updated_memory,
         "holdings": final_holdings,
         "macro_context": macro_context,

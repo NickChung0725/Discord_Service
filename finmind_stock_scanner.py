@@ -1241,7 +1241,7 @@ def build_strategic_tech_and_chip_package(
     val_floors: list[str] = []
     if forward_eps and forward_eps > 0:
         fwd_pe_now = close_t / forward_eps
-        val_floors.append(f"以現價計 Forward PE={fwd_pe_now:.1f}x（前瞻EPS口徑；Stage 1 的 Trailing PE 為歷史EPS口徑，兩者勿混用）")
+        val_floors.append(f"以現價計 Forward PE={fwd_pe_now:.1f}x（前瞻EPS口徑；基本面報告的 Trailing PE 為歷史EPS口徑，兩者勿混用）")
         conservative_pe = max(10.0, (peer_median_pe or 16.0) * 0.78)
         pe_floor = round_tw_tick(forward_eps * conservative_pe)
         if peer_median_pe and peer_median_pe > 0:
@@ -3789,7 +3789,7 @@ def format_compact_alignment_notification(
             lines.append(f"{idx}. `{row.stock_id}` {row.stock_name} `{float(row.close):,.1f}`{sig_part}{vol_part}")
         if count > max_preview:
             lines.append(f"… 另有 {count - max_preview} 檔，完整清單請點上方戰情總部。")
-        lines.append("⏳ 21:30 AI 深度財報與三階低接點位將自動更新至總部網頁。")
+        lines.append("⏳ 盤後 AI 深度財報與交易計畫將自動更新至總部網頁。")
 
     text = "\n".join(lines)
     return [text[:1950]]

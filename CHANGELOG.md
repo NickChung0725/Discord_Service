@@ -4,6 +4,24 @@
 
 ---
 
+## [v7.1.0] - 2026-12-09
+### ✨ 新增功能 & 🔧 優化與修正 — 階段 1：夜間純台股藍圖 × 07:30 私人統一盤前終審官 × 防賣飛混合紀律 × 反事實審計閉環
+* **夜間 4-Agent 職責純化與無損交棒契約（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：
+  * **方案 2 夜間去美股化**：`execute_v61_quality_and_strategic_pipeline()` 與 `--dump-prompt-only` 移除夜間 `fetch_global_macro_context()` 呼叫與殘留 `extreme_meltdown` 死碼；Agent 3 / Agent 4 Prompt 刪除美股／費半段落並於公開版文首加註純台股藍圖聲明（`Allocation_Weight_Pct` 統一定義為佔主動波段資金池權重）。
+  * **單點 `OvernightSensitivity` 交棒與多股估值帶回填**：`CIOStrategicPick` 新增 `overnight_sensitivity`（`HIGH_TECH_BETA` / `MACRO_RATE_FX` / `DOMESTIC_INSULATED` / `DEFENSIVE_ROTATION`、`watch_factors`、`veto_trigger_hint`）與 `target_price_1/2_basis`、`stop_loss_basis`；多股模式同步從 `stage1_results` 回填 `stage1_valuation_band_twd` 與 `stage1_catalyst_timeline`；本地 JSON 持久化 `Generated_At`、`Sub_Industry`、`Beta_60d` 等欄位供 07:30 無損承接。
+* **07:30 四態統一盤前戰略書、Batch 至 08:45 上限與三道確定性護欄（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`.env.example`](/.env.example)）**：
+  * **Batch 設定與四態統一單次呼叫**：維持 `MORNING_BRIEF_USE_VERTEX_BATCH=true`（預設 `DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS = 4500.0` 秒 / 1 小時 15 分直到 08:45，設 `false` 可切 Online）；`run_morning_brief()` 依持倉與昨夜新星組合切換 State A (`UNIFIED`) / State B (`HOLDINGS_ONLY`) / State C (`EMPTY_PREOPEN_REVIEW`) 單次統一兩階段呼叫，或 State D (`ZERO_TOKEN_WATCH`) 0-Token 觀望簡報。
+  * **0-Token 前置檢核**：新增 `_resolve_latest_tw_trade_date()`（週一認週五新星、逾 1 交易日標 `STALE_EXPIRED` 隔離）、`_build_us_holiday_notice()`（美股休市防重複扣分）、`_fetch_overnight_stock_news_delta()`（依 `generated_at`＋標題去重標示 `🆕隔夜新增` vs `☑️昨夜已消化`）與主動波段池母數隔離（排除 0050／長投庫存）。
+  * **防賣飛混合紀律 & 記憶閉環**：擴充 `compute_style_b_trim_plan()` 計算 1/3 鎖利股數；新增 `compute_anti_early_exit_profile()` 依四項強勢條件判定 `STRONG_ONE_THIRD`（1/3 鎖利、餘 2/3 上移停利）或 `STANDARD_TRIM`（50%+ 鎖利與紅旗預警）；`reconcile_position_memory()` 建卡時回溯近 3 交易日晨報終審並寫入 `[YYYY-MM-DD 晨報終審]` 至 `recent_battle_log`（不覆寫原始 `Allocation_Weight_Pct` 與 `[建倉]` 行，且於 `_upsert_battle_log_entries()` 豁免 pre-entry `晨報終審` 日期過濾）。
+  * **三道後置確定性護欄 (`normalize_and_guard_pick_verdicts`)**：(1) 依 `transmission_type` 與 `beta_60d >= 0.85` 分流 `evaluate_preopen_direct_entry_gate()`（局部科技震盪豁免低 Beta 避險股，`VIX >= 30` 全局強制降檔）；(2) 1 批 `DOWNGRADE_DEEP` 單價夾緊 `limit_down <= price < orig_T1`；(3) Stage 2 漏萃安全預設為 `UNVERIFIED_MANUAL_CHECK` 並鎖出掛單票匣（已在庫存股豁免誤鎖）。
+* **反事實審計與 `MY_STOCK` 私人戰情室連動（[`quant/signal_audit_service.py`](/quant/signal_audit_service.py)、[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)、[`web/private/index.html`](/web/private/index.html)）**：
+  * `signal_audit_log` 自動遷移新增 `morning_verdict`、`morning_adjusted_alloc_pct`、`morning_rationale` 並新增 `record_morning_pick_verdicts()`，於 30 日校準備忘錄補列「07:30 隔夜 VETO 訊號級反事實表現（非實盤損益）」。
+  * `save_morning_brief_state()` 同步落地 `daily/{date}_morning_brief_state.json` 快照；`MY_STOCK` 前端新增晨報模式徽章、總曝險指令橫幅、`🚀 防賣飛 1/3 鎖利`／`🚩 變臉預警` 徽章、機會池 07:30 終審徽章與依據，並將 `VETO_WATCH`／`SKIP_FULL_EXPOSURE`／`UNVERIFIED_MANUAL_CHECK`／`STALE_EXPIRED` 移出「今日掛單票匣」改列摺疊警示區；`DOWNGRADE_DEEP` 支援 2~3 批隱藏 T1 或 1 批替換深支撐限價。
+* **單元測試與 Bug 修正（[`tests/test_stage1_dual_morning_brief.py`](/tests/test_stage1_dual_morning_brief.py)）**：補齊 `ai_committee_schemas.py` (`Literal`) 與 `signal_audit_service.py` (`date`) 匯入，新增 11 項 Stage 1 雙軌測試並同步更新 5 項既有 v7.0 測試斷言。
+* **Prompt 與使用者介面文案純淨化＋團隊規範（[`AGENTS.md`](/AGENTS.md)）**：全面掃除 AI Prompts、Pydantic Schema 欄位說明、Discord 推播卡片與公開／私人戰情室網頁（[`web/index.html`](/web/index.html)、[`web/private/index.html`](/web/private/index.html)）中殘留之開發代號（如版本號、`SASD`、`4-Agent` / `Agent 1~4` / `AI #2~#3`、`Stage 0/1/2`、`State A~D`、`方案 2`、`0-Token`、`ZERO_TOKEN_WATCH` 及內部排程時刻），改以專業投資與業務語意呈現；並於 `AGENTS.md` 新增「Prompt 與 UI 文案純淨規範」及「Commit Message 繁體中文規範」。
+
+---
+
 ## [v7.0.3] - 2026-12-09
 ### ✨ 新增功能 & 🔧 優化與修正 — 階段 0.5：Prompt 數據地基修復 × 新聞路線 A「排雷＋硬事實雷達」× 美股盤中不再誤標收盤 × 去季節化前瞻 EPS
 * **新聞路線 A：確定性正則先行、AI 只做事實萃取（[`services/news_intel_service.py`](/services/news_intel_service.py)）**：
