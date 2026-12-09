@@ -1,6 +1,7 @@
 {
-  "updated_at": "2026-12-08 23:44:40",
+  "updated_at": "2026-12-09 19:06:35",
   "available_dates": [
+    "2026-12-09",
     "2026-12-08",
     "2026-12-07",
     "2026-12-04",
@@ -27,12 +28,12 @@
   "strategies_catalog": [
     {
       "id": "alignment_2130",
-      "tab_name": "🔥 21:30 右側順勢強勢股",
-      "description": "五線多頭排列 ＋ 基本面績優選拔 ＋ 三階拉回低接"
+      "tab_name": "🔥 右側順勢強勢股",
+      "description": "五線多頭排列 ＋ 基本面績優選拔 ＋ 動態作戰低接"
     },
     {
       "id": "rebound_2200",
-      "tab_name": "🛡️ 22:00 型態A長均線反彈",
+      "tab_name": "🛡️ 型態A長均線反彈",
       "description": "高點回跌 ≥10% 且 ≥3.5 ATR 回踩 117/189MA 長均線支撐 ＋ W 底右腳 / 止穩錯殺歸因低接"
     }
   ],
@@ -40,7 +41,7 @@
     "settled_trades": 54,
     "win_rate_pct": 57.4,
     "profit_factor": 1.02,
-    "false_negative_rate_pct": 24.1,
+    "false_negative_rate_pct": 23.8,
     "max_drawdown_pct": 2.22,
     "payoff_ratio": 0.76,
     "equity_curve": [
@@ -1654,6 +1655,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/3293/technical-chart",
       "war_room_url": "charts/3293_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-09",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-08",
           "strategy_id": "alignment_2130",

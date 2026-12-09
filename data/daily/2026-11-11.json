@@ -1,6 +1,6 @@
 {
   "date": "2026-11-11",
-  "last_verified_date": "2026-12-08",
+  "last_verified_date": "2026-12-09",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -27,7 +27,7 @@
   "strategies": [
     {
       "id": "alignment_2130",
-      "tab_name": "🔥 21:30 右側順勢強勢股",
+      "tab_name": "🔥 右側順勢強勢股",
       "status": "READY",
       "status_badge": "",
       "total_candidates": 5,
@@ -199,13 +199,13 @@
     },
     {
       "id": "rebound_2200",
-      "tab_name": "🛡️ 22:00 型態A長均線反彈",
+      "tab_name": "🛡️ 型態A長均線反彈",
       "status": "PENDING_AI",
-      "status_badge": "⏳ 等待 22:00 AI 審計",
+      "status_badge": "⏳ 等待盤後 AI 審計",
       "total_candidates": 7,
       "analyzed_count": 0,
       "ai_model": "",
-      "strategy_comment": "⏳ 等待 22:00 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
       "recommended_exposure_pct": null,
       "has_false_negative_alert": false,
       "top_picks": [],

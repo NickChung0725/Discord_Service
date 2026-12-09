@@ -1,6 +1,6 @@
 {
   "date": "2026-12-08",
-  "last_verified_date": "2026-12-08",
+  "last_verified_date": "2026-12-09",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -27,7 +27,7 @@
   "strategies": [
     {
       "id": "alignment_2130",
-      "tab_name": "🔥 21:30 右側順勢強勢股",
+      "tab_name": "🔥 右側順勢強勢股",
       "status": "READY",
       "status_badge": "",
       "total_candidates": 1,
@@ -89,8 +89,24 @@
             "stop_loss": 749.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 818.0,
+            "period_low": 811.0,
+            "period_high": 833.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 811.0)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 818.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業獲利創高且合約負債與月營收雙雙驗證成長動能，搭配投信積極鎖碼與低乖離均線金叉結構，具備極佳短中期波段攻守價值。｜2026Q3 ROE高達76.50%且零有息負債，累計近4季FCF達135.87億元，定性為充沛正現金流。｜籌碼底氣：2025年配息36元、殖利率4.49%；近20日投信買超2228張、外資買超2155.6張，融資使用率僅1.99%，籌碼高度集中。｜技術與支撐定位：五線均線多頭排列且斜率全數向上，近5日逆勢超額報酬+6.05%、60日Beta僅0.44。12-08回測791元(MA17與外資20日成本)收長下影線至817元，惟量縮至1214張(低於20MA均量1720張)逼近819元VAH。近20日投信買2228張、外資買2156張，融資使用率1.99%，400張大戶連2週增至61.9%，783~807元具44.4%大量鐵板支撐。",
@@ -105,7 +121,7 @@
     },
     {
       "id": "rebound_2200",
-      "tab_name": "🛡️ 22:00 型態A長均線反彈",
+      "tab_name": "🛡️ 型態A長均線反彈",
       "status": "READY",
       "status_badge": "",
       "total_candidates": 1,
@@ -167,8 +183,24 @@
             "stop_loss": 99.5
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 105.5,
+            "period_low": 103.5,
+            "period_high": 106.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 103.5)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 105.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業獲利、自由現金流與投信鎖碼籌碼俱佳，惟25.00x PE估值偏高且短線量縮測117MA支撐，宜採回檔或帶量轉強波段操作。｜ROE攀升至17.11%，近8季FCF全數為正，屬充沛正現金流｜籌碼底氣：現金殖利率3.65%(配息3.81元)；投信近20日大買9,616張且融資減，屬法人鎖碼｜技術與支撐定位：近20日股價於12/01與12/03在101元築出雙腳長下影線，12/08量縮收黑4,925張回測117MA(104.63元)與0.786回檔(104.5元)。17MA(105元)即將扣低走平，189MA(99.95元)穩步上揚，上檔45MA(108.09元)與60日POC(107.5元)為主要反壓。KD低檔金叉(45.5/32.3)、MACD綠柱收斂至-0.03；投信20日大買9,616張、400張大戶持股93.5%，60日Beta僅0.09具抗跌鎖碼優勢。",
