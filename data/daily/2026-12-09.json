@@ -102,6 +102,77 @@
       "watchlist": [],
       "avoid": [],
       "pending_candidates": []
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "READY",
+      "status_badge": "",
+      "total_candidates": 1,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "大盤亮🔴紅燈收38,633.29點，跌破17MA與45MA且季線下彎，整體融資仍高達5,627.7億（單日續增13.9億），散戶凹單未洗清須防多殺多。近30日反彈策略勝率71%但踏空率32%，空頭防禦盤嚴禁追價與市價進場，總倉位嚴控20%內，僅精選低Beta高息防禦股於年線鐵板支撐單點狙擊並嚴守停損。",
+      "recommended_exposure_pct": 20,
+      "has_false_negative_alert": false,
+      "top_picks": [
+        {
+          "rank": 1,
+          "stock_id": "2886",
+          "stock_name": "兆豐金",
+          "sector": "大型綜合金控與商業銀行",
+          "score": 76,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 20.0,
+          "tactical_type": "🎯 年線鐵板單點狙擊（低Beta高息防禦）",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2886/technical-chart",
+            "war_room": "charts/2886_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 45.5,
+            "chase_limit": 45.8,
+            "weighted_avg_entry": 45.1,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 45.1,
+                "weight_pct": 100.0,
+                "text": "貼近189MA年線(45.08)與12/09開盤承接價(45.10)單點掛接，須維持量縮止穩且不破44.10前低。"
+              }
+            ],
+            "tier1": {
+              "price": 45.1,
+              "text": "【第1批 100% 拉回限價】45.10元（貼近189MA年線(45.08)與12/09開盤承接價(45.10)單點掛接，須維持量縮止穩且不破44.10前低。）"
+            },
+            "tier2": {
+              "price": 44.95,
+              "text": ""
+            },
+            "tier3": {
+              "price": 44.75,
+              "text": ""
+            },
+            "tp1": 49.1,
+            "tp2": 51.6,
+            "stop_loss": 43.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "獲利創高且投信強力護盤，短線量縮回測 189MA 年線支撐，靜待止穩或放量突破 3MA 布局反彈。｜2026Q3 ROE 穩步升至 9.77%，單季 FCF +2,121.46 億元，屬充沛正現金流。｜籌碼底氣：近一年現金殖利率 3.85%；外資近 20 日賣超 21.8 萬張，投信大買 24.7 萬張土洋對作，融資維持率 152.30%。｜技術與支撐定位：股價連跌回測189MA(45.08)，12/09量縮至2.09萬張留長下影線(低點44.10)收45.50，K9自8.3翻揚至12.2且MACD綠柱略收斂。籌碼面近20日土洋對作(投信買24.7萬張、外資賣21.8萬張)，但12/09外資轉買3,185張、投信續買661張，400張大戶持股83.9%穩定，下檔具年線與4%殖利率(43.75)雙重支撐。",
+            "invalidation_rule": "外資近 20 日大賣 218,158.90 張，17MA 持續下彎壓抑短線；2026-10 月營收 61.47 億元（YoY -10.30%）單月動能明顯回落｜失效退場：若帶量跌破44.10且收盤失守43.50，或外資重啟單日萬張以上連賣且投信轉為大舉棄守，代表年線防線潰散須無條件停損退場。",
+            "committee_debate": "紅軍(MEDIUM/SINGLE_SUPPORT_BINARY_LEVEL): 上方套牢與缺口重壓：60日POC在49.45元且12/07留有47.10~47.45元向下跳空缺口，反彈空間受壓抑。；基本面動能疑慮：2026-10月營收年減10.30%，若Q4未能回溫將削弱評價修復力道。；大盤紅燈系統性風險：大盤融資未洗清，若189MA(45.08)失守恐回測43.75元殖利率鐵底。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對大盤紅燈、10月營收年減10.3%及上方47.10~47.45缺口與49.45 POC壓力的警示。惟12/09量縮守穩189MA且外資轉買、60日Beta僅0.34具防禦性，同意改採年線單點狙擊、不往下攤平並將總倉位縮至20%。"
+          }
+        }
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }

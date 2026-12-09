@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-09 21:45:10",
+  "updated_at": "2026-12-09 22:28:58",
   "available_dates": [
     "2026-12-09",
     "2026-12-08",
@@ -1361,6 +1361,21 @@
           "category": "AVOID",
           "rank": null,
           "score": null
+        }
+      ]
+    },
+    "2886": {
+      "stock_name": "兆豐金",
+      "sector": "大型綜合金控與商業銀行",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2886/technical-chart",
+      "war_room_url": "charts/2886_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-09",
+          "strategy_id": "rebound_2200",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 76
         }
       ]
     },
