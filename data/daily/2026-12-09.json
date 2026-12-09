@@ -4,8 +4,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 25,
-    "summary": "🔴紅燈｜TAIEX 收盤 38,633.29（17MA 39,514.78／45MA 43,342.29／117MA 44,717.79／189MA 42,495.94）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,613.8 億（截至 12/08，單日 +11.9 億 / 5日 -36.9 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "recommended_exposure_pct": 20,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,633.29（17MA 39,514.78／45MA 43,342.29／117MA 44,717.79／189MA 資料不足）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,627.7 億（單日 +13.9 億 / 5日 -26.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -15,11 +15,11 @@
       "ma17": 39514.78,
       "ma45": 43342.29,
       "ma117": 44717.79,
-      "ma189": 42495.94,
-      "margin_date": "2026-12-08",
-      "margin_total_yi": 5613.75,
-      "margin_chg_1d_yi": 11.87,
-      "margin_chg_5d_yi": -36.89,
+      "ma189": null,
+      "margin_date": "2026-12-09",
+      "margin_total_yi": 5627.67,
+      "margin_chg_1d_yi": 13.92,
+      "margin_chg_5d_yi": -26.59,
       "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
       "base_exposure": "<= 25%"
     }
@@ -28,31 +28,80 @@
     {
       "id": "alignment_2130",
       "tab_name": "🔥 右側順勢強勢股",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股亮🔴紅燈，收38,633.29點，跌破17MA、45MA且季線下彎，屬空頭防禦警戒。大盤總融資5,627.7億且單日再增13.9億，散戶凹單未洗清須防多殺多斷頭。近30日實戰勝率僅31%、均報酬-2.14%，操作應極度克制，總曝險嚴控於20%（上限25%），不追高、僅精選低Beta具實質獲利與法人鎖碼標的逢回分批佈局，其餘保留八成現金防禦。",
+      "recommended_exposure_pct": 20,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "3293",
           "stock_name": "鈊象",
           "sector": "數位遊戲研發與博弈授權",
-          "close": 818.0,
-          "signal": "剛金叉起漲",
-          "vol_status": "📈 溫和放量 (1.21x)",
+          "score": 84,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 20.0,
+          "tactical_type": "⚖️ 低Beta逆勢抗跌二階回接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
             "war_room": "charts/3293_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 818.0,
+            "chase_limit": 815.0,
+            "weighted_avg_entry": 795.5,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 803.0,
+                "weight_pct": 50.0,
+                "text": "回測投信20日VWAP(803元)、0.236回檔(799元)上方及下檔大量區#2中軸，量縮守穩800元關卡即建立50%防踏空底倉。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 788.0,
+                "weight_pct": 50.0,
+                "text": "回測45MA(788.5元)、下檔最大量支撐區#1(784~796元)及10/01爆量紅K防守低點(785元)，遇大盤震盪急殺時承接剩餘50%。"
+              }
+            ],
+            "tier1": {
+              "price": 803.0,
+              "text": "【第1批 50% 拉回限價】803.00元（回測投信20日VWAP(803元)、0.236回檔(799元)上方及下檔大量區#2中軸，量縮守穩800元關卡即建立50%防踏空底倉。）"
+            },
+            "tier2": {
+              "price": 788.0,
+              "text": "【第2批 50% 拉回限價】788.00元（回測45MA(788.5元)、下檔最大量支撐區#1(784~796元)及10/01爆量紅K防守低點(785元)，遇大盤震盪急殺時承接剩餘50%。）"
+            },
+            "tier3": {
+              "price": 761.0,
+              "text": ""
+            },
+            "tp1": 890.0,
+            "tp2": 995.0,
+            "stop_loss": 748.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "本業獲利創高且合約負債與月營收雙雙驗證成長動能，搭配投信積極鎖碼與低乖離均線金叉結構，具備極佳短中期波段攻守價值。｜2026Q3 ROE高達76.50%且零有息負債，累計近4季FCF達135.87億元，定性為充沛正現金流。｜籌碼底氣：2025年配息36元、殖利率4.49%；近20日投信買超2228張、外資買超2155.6張，融資使用率僅1.99%，籌碼高度集中。｜技術與支撐定位：收818元，五線均線呈多頭排列，17MA(795元)與45MA(788.5元)上揚提供雙重支撐，近20日超額報酬+18.26%、60日Beta僅0.44展現強勁抗跌力。12/09創833元新高遇布林上軌留長上影且量增至2,145張，短線高檔遇壓；惟近20日投信買超2,228張、外資買超2,155張，400張大戶連2週增至61.9%，融資使用率僅1.99%，籌碼鎖定度極高。",
+            "invalidation_rule": "2026Q3單季OCF/NI降至23.09%，雖屬季節性慣性仍須追蹤Q4現金回收；2026-12-07量比0.68x量縮整理，短線若無法補量恐在800元關卡震盪｜失效退場：收盤有效跌破748元或帶量長黑摜破10/01爆量防守低點785元且伴隨外資、投信連續大幅轉賣，即判定多頭防禦結構失效並執行退場；後續須持續驗證Q4營業現金流回收效率。",
+            "committee_debate": "紅軍(LOW/TWO_SPEED_UNCERTAIN): 12月9日創833元新高後留長上影線收818元，量能放大至2,145張（高於20日均量1,773張），短線高檔遇壓。；2026Q3單季OCF/NI降至23.09%，雖屬季節性慣性仍須持續驗證Q4現金回收效率。；台股大盤處紅燈空頭警戒且融資5,627.7億未洗清，系統性急殺恐拖累高價股短線震盪。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對大盤紅燈、融資未洗清及833元長上影線壓力之警示，放棄開盤追價並將總倉位壓低至20%。惟12/09外資與投信仍同步買超，非主力出貨，且785至803元匯聚法人成本與大量支撐，改採二階逢回限價承接兼顧防踏空與防守。"
           }
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }

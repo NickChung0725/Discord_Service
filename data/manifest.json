@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-09 19:06:35",
+  "updated_at": "2026-12-09 21:45:10",
   "available_dates": [
     "2026-12-09",
     "2026-12-08",
@@ -1658,9 +1658,9 @@
         {
           "date": "2026-12-09",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 84
         },
         {
           "date": "2026-12-08",
