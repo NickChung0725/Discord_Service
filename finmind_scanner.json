@@ -316,6 +316,7 @@
   "save_ai_picks_to_gsheet": true,
   "enable_market_regime": true,
   "market_benchmark_id": "TAIEX",
+  "enable_rebound_in_scan_all": true,
   "rebound_gsheet_tab_name": "Rebound_Watchlist",
   "sync_rebound_to_gsheet": true,
   "post_rebound_to_discord": true,

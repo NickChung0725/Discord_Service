@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import time
@@ -69,6 +70,7 @@ from fundamental_analyzer import FundamentalAnalyzer, build_hard_warnings
 from fundamental_cache import FundamentalCacheError, FundamentalCacheManager
 from fundamental_config import PROMPT_TEMPLATES
 
+logger = logging.getLogger(__name__)
 PICKS_SHEET_NAME = "AI_Daily_Picks"
 FINMIND_HOSTS = ("finmindtrade.com",)
 DEFAULT_MAX_CANDIDATES = 25
@@ -3541,11 +3543,14 @@ async def run_pipeline(
     config: Mapping[str, object],
     *,
     target_date: date,
+    output_dir: Path | None = None,
     force_ai: bool = False,
     dry_run: bool = False,
+    skip_gsheet: bool = False,
+    skip_discord: bool = False,
     use_batch: bool | None = None,
 ) -> int:
-    output_root = Path(str(config["output_directory"]))
+    output_root = output_dir or Path(str(config["output_directory"]))
     daily_dir = output_root / "daily"
     max_candidates = int(_cfg(config, "ai_picker_max_candidates", DEFAULT_MAX_CANDIDATES))
     max_top = int(_cfg(config, "ai_picker_max_top_picks", DEFAULT_MAX_TOP_PICKS))
@@ -3554,8 +3559,8 @@ async def run_pipeline(
     portfolio_model = get_vertex_batch_stage2_model() if stage2_batch else get_vertex_stage2_model()
     call_interval = float(_cfg(config, "ai_picker_call_interval_seconds", DEFAULT_CALL_INTERVAL_SECONDS))
     publish_all = bool(_cfg(config, "publish_war_room_for_all_candidates", True))
-    post_discord = bool(_cfg(config, "post_ai_picks_to_discord", True)) and not dry_run
-    save_gsheet = bool(_cfg(config, "save_ai_picks_to_gsheet", True)) and not dry_run
+    post_discord = bool(_cfg(config, "post_ai_picks_to_discord", True)) and not dry_run and not skip_discord
+    save_gsheet = bool(_cfg(config, "save_ai_picks_to_gsheet", True)) and not dry_run and not skip_gsheet
     channel_id = str(config.get("stock_channel_id", ""))
     bot_token = (os.getenv("DISCORD_TOKEN") or os.getenv("BOT_TOKEN") or "").strip()
 
@@ -3830,10 +3835,10 @@ async def run_pipeline(
                 config,
                 as_of=target_date,
                 output_root=output_root,
-                commit_message=f"Update quant portal 21:30 alignment ({target_date.isoformat()})",
+                commit_message=f"Update quant portal nightly alignment ({target_date.isoformat()})",
             )
         except Exception as error:  # noqa: BLE001
-            print(f"[warn] 21:30 戰情總部發布失敗（略過）：{error}")
+            print(f"[warn] 夜間戰情總部發布失敗（略過）：{error}")
 
     if post_discord:
         discord_msgs = (
@@ -3862,8 +3867,11 @@ def run_from_cli(
     *,
     config_path: Path,
     target_date: str | None = None,
+    output_dir: Path | None = None,
     force_ai: bool = False,
     dry_run: bool = False,
+    skip_gsheet: bool = False,
+    skip_discord: bool = False,
     use_batch: bool | None = None,
 ) -> int:
     config = load_scan_config(config_path)
@@ -3872,8 +3880,11 @@ def run_from_cli(
         run_pipeline(
             config,
             target_date=parsed_date,
+            output_dir=output_dir,
             force_ai=force_ai,
             dry_run=dry_run,
+            skip_gsheet=skip_gsheet,
+            skip_discord=skip_discord,
             use_batch=use_batch,
         )
     )
@@ -3890,17 +3901,43 @@ async def run_rebound_pipeline(
     skip_gsheet: bool = False,
     skip_discord: bool = False,
     use_batch: bool | None = None,
+    rescan: bool = False,
+    post_scan_list: bool | None = None,
 ) -> int:
     """型態 A（高點急跌回踩長均線反彈）獨立量化掃描、Rebound_Watchlist 同步與彈性 AI 嚴選流程。"""
     output_root = output_dir or Path(str(config["output_directory"]))
     daily_dir = output_root / "daily"
-    prices_path = daily_dir / f"{target_date.isoformat()}_prices.csv"
-    if not prices_path.is_file():
-        print(f"[skip] 找不到 {prices_path}（休市或盤後掃描任務未產出）。")
-        return 0
+    rebound_csv_path = daily_dir / f"{target_date.isoformat()}_rebound_signals.csv"
+    rebound_fail_path = daily_dir / f"{target_date.isoformat()}_rebound_failures.csv"
+    loaded_from_precomputed_csv = False
 
-    prices = pd.read_csv(prices_path, dtype={"stock_id": str})
-    rebound_df, rebound_failures_df = scan_rebound_from_prices(prices, config=config)
+    if (not rescan) and rebound_csv_path.is_file():
+        try:
+            rebound_df = pd.read_csv(rebound_csv_path, dtype={"stock_id": str})
+        except pd.errors.EmptyDataError:
+            rebound_df = pd.DataFrame()
+        if not rebound_df.empty and "stock_id" in rebound_df.columns:
+            rebound_df["stock_id"] = rebound_df["stock_id"].astype(str).str.strip()
+        if rebound_fail_path.is_file():
+            try:
+                rebound_failures_df = pd.read_csv(rebound_fail_path, dtype={"stock_id": str})
+            except pd.errors.EmptyDataError:
+                rebound_failures_df = pd.DataFrame(columns=["stock_id", "stock_name", "error"])
+        else:
+            rebound_failures_df = pd.DataFrame(columns=["stock_id", "stock_name", "error"])
+        loaded_from_precomputed_csv = True
+        print(
+            f"[rebound] {target_date.isoformat()} 沿用盤後掃描已產出之 {rebound_csv_path.name}"
+            f"（共 {len(rebound_df)} 檔，略過重複量化重掃）。"
+        )
+    else:
+        prices_path = daily_dir / f"{target_date.isoformat()}_prices.csv"
+        if not prices_path.is_file():
+            print(f"[skip] 找不到 {prices_path}（休市或盤後掃描任務未產出）。")
+            return 0
+        prices = pd.read_csv(prices_path, dtype={"stock_id": str})
+        rebound_df, rebound_failures_df = scan_rebound_from_prices(prices, config=config)
+
     total_rebounds = len(rebound_df)
     scan_fail_count = len(rebound_failures_df)
 
@@ -3956,15 +3993,10 @@ async def run_rebound_pipeline(
         ]
         print(rebound_df[preview_cols].to_string(index=False))
 
-    if not dry_run:
+    if not dry_run and not loaded_from_precomputed_csv:
         daily_dir.mkdir(parents=True, exist_ok=True)
-        _atomic_write_csv(
-            rebound_df, daily_dir / f"{target_date.isoformat()}_rebound_signals.csv"
-        )
-        _atomic_write_csv(
-            rebound_failures_df,
-            daily_dir / f"{target_date.isoformat()}_rebound_failures.csv",
-        )
+        _atomic_write_csv(rebound_df, rebound_csv_path)
+        _atomic_write_csv(rebound_failures_df, rebound_fail_path)
 
     # 彈性決策點：決定是否啟動 AI 深度診斷
     # 1. CLI 明確指定 --run-ai 或 --no-ai 時優先遵循
@@ -4178,7 +4210,7 @@ async def run_rebound_pipeline(
                     "\n\n".join(ai_messages),
                 )
 
-    if save_gsheet:
+    if save_gsheet and ((not loaded_from_precomputed_csv) or bool(ai_results)):
         try:
             tab_name = str(_cfg(config, "rebound_gsheet_tab_name", REBOUND_WATCHLIST_SHEET_NAME))
             synced_count = sync_rebound_watchlist_to_gsheet(
@@ -4209,7 +4241,7 @@ async def run_rebound_pipeline(
         return 0
 
     # 先發布戰情總部網頁再發 Discord，確保點開通知連結即見最新資料
-    if bool(_cfg(config, "enable_portal_publish", False)):
+    if bool(_cfg(config, "enable_portal_publish", False)) and ((not loaded_from_precomputed_csv) or bool(ai_messages)):
         try:
             from portal_publisher import publish_portal_data
 
@@ -4217,32 +4249,38 @@ async def run_rebound_pipeline(
                 config,
                 as_of=target_date,
                 output_root=output_root,
-                commit_message=f"Update quant portal 22:00 rebound ({target_date.isoformat()})",
+                commit_message=f"Update quant portal nightly rebound ({target_date.isoformat()})",
             )
         except Exception as error:  # noqa: BLE001
-            print(f"[warn] 22:00 戰情總部發布失敗（略過）：{error}")
+            print(f"[warn] 夜間戰情總部發布失敗（略過）：{error}")
 
     if post_discord:
         compact_mode = bool(_cfg(config, "discord_compact_mode", False))
-        rebound_channel_id = str(
-            config.get("rebound_channel_id")
-            or config.get("alignment_channel_id")
-            or channel_id
-            or os.getenv("ALIGNMENT_SIGNALS_CHANNEL_ID")
-            or os.getenv("STOCK_CHANNEL_ID")
-            or ""
-        ).strip()
-        sent_scan = post_rebound_report_to_discord(
-            rebound_df,
-            channel_id=rebound_channel_id,
-            bot_token=bot_token,
-            as_of=target_date,
-            failed_count=scan_fail_count,
-            market_regime=market_regime,
-            ai_executed=bool(ai_messages),
-            compact=compact_mode,
+        should_post_scan_card = (
+            bool(post_scan_list) if post_scan_list is not None else (not loaded_from_precomputed_csv)
         )
-        print(f"[rebound] 已推播型態 A 反彈清單快報（{sent_scan} 則訊息）。")
+        if should_post_scan_card:
+            rebound_channel_id = str(
+                config.get("rebound_channel_id")
+                or config.get("alignment_channel_id")
+                or channel_id
+                or os.getenv("ALIGNMENT_SIGNALS_CHANNEL_ID")
+                or os.getenv("STOCK_CHANNEL_ID")
+                or ""
+            ).strip()
+            sent_scan = post_rebound_report_to_discord(
+                rebound_df,
+                channel_id=rebound_channel_id,
+                bot_token=bot_token,
+                as_of=target_date,
+                failed_count=scan_fail_count,
+                market_regime=market_regime,
+                ai_executed=bool(ai_messages),
+                compact=compact_mode,
+            )
+            print(f"[rebound] 已推播型態 A 反彈清單快報（{sent_scan} 則訊息）。")
+        else:
+            print("[rebound] 盤後掃描階段已推播量化反彈清單，本次略過重複清單推播。")
         if ai_messages:
             discord_ai_msgs = (
                 format_compact_pick_notification(
@@ -4528,6 +4566,8 @@ def run_rebound_from_cli(
     skip_gsheet: bool = False,
     skip_discord: bool = False,
     use_batch: bool | None = None,
+    rescan: bool = False,
+    post_scan_list: bool | None = None,
 ) -> int:
     config = load_scan_config(config_path)
     parsed_date = date.fromisoformat(target_date) if target_date else _today_in_taipei()
@@ -4542,8 +4582,87 @@ def run_rebound_from_cli(
             skip_gsheet=skip_gsheet,
             skip_discord=skip_discord,
             use_batch=use_batch,
+            rescan=rescan,
+            post_scan_list=post_scan_list,
         )
     )
+
+
+def run_nightly_ai_from_cli(
+    *,
+    config_path: Path,
+    target_date: str | None = None,
+    output_dir: Path | None = None,
+    force_ai: bool = False,
+    dry_run: bool = False,
+    skip_gsheet: bool = False,
+    skip_discord: bool = False,
+    use_batch: bool | None = None,
+    skip_alignment: bool = False,
+    skip_rebound: bool = False,
+    rescan_rebound: bool = False,
+    post_rebound_scan_list: bool | None = None,
+) -> int:
+    """夜間 AI 嚴選循序接棒：先執行順勢突破 AI 嚴選，完成後自動接跑型態 A 反彈 AI 嚴選（兩者錯誤隔離）。"""
+    t0 = time.monotonic()
+    align_rc = 0
+    rebound_rc = 0
+
+    if not skip_alignment:
+        t_align = time.monotonic()
+        print("[nightly-ai] 1/2 開始執行順勢突破 AI 嚴選...")
+        try:
+            align_rc = int(
+                run_from_cli(
+                    config_path=config_path,
+                    target_date=target_date,
+                    output_dir=output_dir,
+                    force_ai=force_ai,
+                    dry_run=dry_run,
+                    skip_gsheet=skip_gsheet,
+                    skip_discord=skip_discord,
+                    use_batch=use_batch,
+                )
+            )
+        except Exception:
+            logger.exception("[nightly-ai] 順勢突破 AI 嚴選執行異常（仍接續執行反彈 AI）")
+            align_rc = 1
+        print(
+            f"[nightly-ai] 1/2 順勢突破 AI 結束（rc={align_rc}，耗時 {time.monotonic() - t_align:.1f}s）。"
+        )
+
+    if not skip_rebound:
+        t_reb = time.monotonic()
+        print("[nightly-ai] 2/2 接棒執行型態 A 反彈 AI 嚴選...")
+        try:
+            rebound_rc = int(
+                run_rebound_from_cli(
+                    config_path=config_path,
+                    target_date=target_date,
+                    output_dir=output_dir,
+                    run_ai=None,
+                    force_ai=force_ai,
+                    dry_run=dry_run,
+                    skip_gsheet=skip_gsheet,
+                    skip_discord=skip_discord,
+                    use_batch=use_batch,
+                    rescan=rescan_rebound,
+                    post_scan_list=post_rebound_scan_list,
+                )
+            )
+        except Exception:
+            logger.exception("[nightly-ai] 型態 A 反彈 AI 嚴選執行異常")
+            rebound_rc = 1
+        print(
+            f"[nightly-ai] 2/2 型態 A 反彈 AI 結束（rc={rebound_rc}，耗時 {time.monotonic() - t_reb:.1f}s）。"
+        )
+
+    total_sec = time.monotonic() - t0
+    print(
+        f"[nightly-ai] 夜間雙軌 AI 投委會執行完畢："
+        f"alignment_rc={align_rc}｜rebound_rc={rebound_rc}｜總耗時 {total_sec:.1f}s。"
+    )
+    return 0 if (align_rc == 0 and rebound_rc == 0) else 1
 
 
 def main(argv: list[str] | None = None) -> int:

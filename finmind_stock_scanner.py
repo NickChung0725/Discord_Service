@@ -6356,14 +6356,45 @@ def scan_configured_universe(
             except Exception:
                 logger.warning("Early radar shadow 掃描略過", exc_info=True)
 
+        # 型態 A 高點回跌回踩長均線反彈清單（純本地 prices.csv 運算，0 額外 FinMind 額度）
+        rebound_signals: pd.DataFrame | None = None
+        rebound_failures: pd.DataFrame | None = None
+        if bool(config.get("enable_rebound_in_scan_all", True)) and not report_files["prices"].empty:
+            try:
+                rebound_signals, rebound_failures = scan_rebound_from_prices(
+                    report_files["prices"], config=config
+                )
+                reb_path = daily_directory / f"{today.isoformat()}_rebound_signals.csv"
+                reb_fail_path = daily_directory / f"{today.isoformat()}_rebound_failures.csv"
+                _atomic_write_csv(rebound_signals, reb_path)
+                _atomic_write_csv(rebound_failures, reb_fail_path)
+                report_paths["rebound_signals"] = reb_path
+                report_paths["rebound_failures"] = reb_fail_path
+                print(
+                    f"[rebound] 型態 A 反彈清單掃描完成：符合條件 {len(rebound_signals)} 檔"
+                    f"（失敗 {len(rebound_failures)} 檔）。"
+                )
+            except Exception:
+                logger.warning("19:00 型態 A 反彈掃描略過（不影響多頭主流程）", exc_info=True)
+                rebound_signals = None
+                rebound_failures = None
+
     failures = report_files["failures"]
     alignment_signals = report_files["alignment_signals"]
 
     # Stage 3: 為入榜訊號股補齊細分產業與同業標籤（失敗不影響主流程）
-    if not alignment_signals.empty:
+    tax_frames = [
+        df for df in (alignment_signals, rebound_signals) if df is not None and not df.empty
+    ]
+    if tax_frames:
         try:
             from taxonomy_service import TaxonomyService
 
+            tax_input = (
+                pd.concat(tax_frames, ignore_index=True)
+                .drop_duplicates(subset=["stock_id"])
+                .reset_index(drop=True)
+            )
             valid_stock_map = dict(
                 zip(
                     stock_info["stock_id"].astype(str).str.strip(),
@@ -6383,7 +6414,7 @@ def scan_configured_universe(
                 sheet_tab_name=str(
                     config.get("taxonomy_gsheet_tab_name", "08_Stock_Taxonomy")
                 ),
-            ).ensure_batch(alignment_signals, valid_stock_map, as_of=today)
+            ).ensure_batch(tax_input, valid_stock_map, as_of=today)
         except Exception:
             logger.warning("細分產業知識庫補齊失敗", exc_info=True)
 
@@ -6396,6 +6427,23 @@ def scan_configured_universe(
             daily_directory=daily_directory,
             replace_date=True,
         )
+
+    if config.get("sync_rebound_to_gsheet") and rebound_signals is not None:
+        try:
+            rebound_tab = str(config.get("rebound_gsheet_tab_name") or REBOUND_WATCHLIST_SHEET_NAME)
+            market_light = str((market_regime or {}).get("light") or "🟡黃燈")
+            synced_rebound = sync_rebound_watchlist_to_gsheet(
+                rebound_signals,
+                as_of=today,
+                market_light=market_light,
+                ai_results=None,
+                audit_records=None,
+                tab_name=rebound_tab,
+                replace_date=True,
+            )
+            print(f"[rebound] 已同步 {synced_rebound} 筆反彈初選標的至 Google Sheets [{rebound_tab}]。")
+        except Exception:
+            logger.warning("19:00 同步 Rebound_Watchlist 失敗（略過，不影響主流程）", exc_info=True)
 
     # SASD v6.2.0：盤後自動回填 signal_audit_log 之 T+1~T+10 實盤路徑（含速率控管之 FinMind 備援）並同步 Google Sheets
     if config.get("enable_signal_audit"):
@@ -6446,6 +6494,32 @@ def scan_configured_universe(
             market_regime=market_regime,
             compact=bool(config.get("discord_compact_mode", False)),
         )
+
+    if config.get("post_rebound_to_discord") and rebound_signals is not None:
+        try:
+            bot_token = (
+                os.getenv("DISCORD_TOKEN") or os.getenv("BOT_TOKEN") or ""
+            ).strip()
+            rebound_channel = str(
+                config.get("rebound_channel_id")
+                or config.get("alignment_channel_id")
+                or config.get("stock_channel_id")
+                or os.getenv("ALIGNMENT_SIGNALS_CHANNEL_ID")
+                or os.getenv("STOCK_CHANNEL_ID")
+                or ""
+            ).strip()
+            post_rebound_report_to_discord(
+                rebound_signals,
+                channel_id=rebound_channel,
+                bot_token=bot_token,
+                as_of=today,
+                failed_count=0 if rebound_failures is None else len(rebound_failures),
+                market_regime=market_regime,
+                ai_executed=False,
+                compact=bool(config.get("discord_compact_mode", False)),
+            )
+        except Exception:
+            logger.warning("19:00 推播型態 A 反彈清單快報失敗（略過，不影響主流程）", exc_info=True)
 
     _cleanup_old_daily_reports(
         daily_directory, today, int(config["local_retention_days"])
@@ -6949,6 +7023,16 @@ def _make_parser() -> argparse.ArgumentParser:
     rebound_parser.add_argument("--no-gsheet", action="store_true", help="不更新 Google Sheets Rebound_Watchlist")
     rebound_parser.add_argument("--no-discord", action="store_true", help="不推播 Discord 訊息")
     rebound_parser.add_argument(
+        "--rescan",
+        action="store_true",
+        help="忽略盤後掃描已產出之 rebound_signals.csv，強制從 prices.csv 重新計算反彈清單",
+    )
+    rebound_parser.add_argument(
+        "--post-scan-list",
+        action="store_true",
+        help="即使沿用盤後掃描已產出之清單，仍強制推播一次純量化反彈清單卡片至 Discord",
+    )
+    rebound_parser.add_argument(
         "--batch",
         dest="batch",
         action="store_true",
@@ -6956,6 +7040,43 @@ def _make_parser() -> argparse.ArgumentParser:
         help="強制啟用 Vertex AI Batch（未指定時讀 ai_picker_use_vertex_batch 與 VERTEX_BATCH_ENABLED）",
     )
     rebound_parser.add_argument("--no-batch", dest="batch", action="store_false", help="強制改用即時 API，不使用 Vertex AI Batch")
+
+    nightly_parser = subparsers.add_parser(
+        "analyze-all",
+        help="夜間 AI 嚴選整合流程：先執行順勢突破 AI 嚴選，完成後自動接棒執行型態 A 反彈 AI 嚴選（兩者錯誤隔離）",
+    )
+    nightly_parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("finmind_scanner.json"),
+        help="JSON 設定檔路徑（預設：finmind_scanner.json）",
+    )
+    nightly_parser.add_argument("--date", help="指定分析日期 YYYY-MM-DD（預設今日）")
+    nightly_parser.add_argument("--output-dir", type=Path, help="覆寫設定檔的 output_directory")
+    nightly_parser.add_argument("--force-ai", action="store_true", help="忽略單股 AI 快取，強制重新診斷")
+    nightly_parser.add_argument("--dry-run", action="store_true", help="只在終端機印出結果，不寫入 Sheets 與 Discord")
+    nightly_parser.add_argument("--no-gsheet", action="store_true", help="不更新 Google Sheets")
+    nightly_parser.add_argument("--no-discord", action="store_true", help="不推播 Discord 訊息")
+    nightly_parser.add_argument(
+        "--batch",
+        dest="batch",
+        action="store_true",
+        default=None,
+        help="強制啟用 Vertex AI Batch（未指定時讀 ai_picker_use_vertex_batch 與 VERTEX_BATCH_ENABLED）",
+    )
+    nightly_parser.add_argument("--no-batch", dest="batch", action="store_false", help="強制改用即時 API，不使用 Vertex AI Batch")
+    nightly_parser.add_argument("--skip-alignment", action="store_true", help="跳過順勢突破 AI 嚴選，僅接跑反彈 AI")
+    nightly_parser.add_argument("--skip-rebound", action="store_true", help="跳過型態 A 反彈 AI 嚴選，僅執行順勢 AI")
+    nightly_parser.add_argument(
+        "--rescan-rebound",
+        action="store_true",
+        help="反彈階段忽略已產出之 rebound_signals.csv，強制從 prices.csv 重新掃描",
+    )
+    nightly_parser.add_argument(
+        "--post-rebound-scan-list",
+        action="store_true",
+        help="即使沿用盤後掃描已產出之反彈清單，仍強制推播一次純量化反彈清單卡片至 Discord",
+    )
 
     audit_parser = subparsers.add_parser(
         "audit-signals",
@@ -7192,6 +7313,28 @@ def main(argv: list[str] | None = None) -> int:
                 skip_gsheet=args.no_gsheet,
                 skip_discord=args.no_discord,
                 use_batch=args.batch,
+                rescan=bool(getattr(args, "rescan", False)),
+                post_scan_list=True if getattr(args, "post_scan_list", False) else None,
+            )
+
+        if args.command == "analyze-all":
+            from alignment_ai_picker import run_nightly_ai_from_cli
+
+            return run_nightly_ai_from_cli(
+                config_path=args.config,
+                target_date=args.date,
+                output_dir=args.output_dir,
+                force_ai=args.force_ai,
+                dry_run=args.dry_run,
+                skip_gsheet=args.no_gsheet,
+                skip_discord=args.no_discord,
+                use_batch=args.batch,
+                skip_alignment=bool(getattr(args, "skip_alignment", False)),
+                skip_rebound=bool(getattr(args, "skip_rebound", False)),
+                rescan_rebound=bool(getattr(args, "rescan_rebound", False)),
+                post_rebound_scan_list=(
+                    True if getattr(args, "post_rebound_scan_list", False) else None
+                ),
             )
 
         if args.command == "recalc-signals":

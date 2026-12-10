@@ -4,6 +4,22 @@
 
 ---
 
+## [v7.1.2] - 2026-12-10
+### ✨ 新增功能 & 🔧 優化與修正 — 19:00 雙軌清單一次落盤 × 21:15 夜間 AI 循序接棒（保留獨立執行）
+* **19:00 `scan-all` 接續產出型態 A 反彈量化清單（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`finmind_scanner.json`](/finmind_scanner.json)）**：
+  * `finmind_scanner.json` 新增 `"enable_rebound_in_scan_all": true`；`scan_configured_universe()` 於產出 `prices.csv` 與 `alignment_signals.csv` 後立即以 0 額外 FinMind 額度執行 `scan_rebound_from_prices()`，寫出 `daily/{date}_rebound_signals.csv` 與 `rebound_failures.csv`（具備錯誤隔離，反彈失敗不影響多頭主流程）。
+  * 同步將反彈標的納入 Stage 3 `08_Stock_Taxonomy` 補齊、初版同步寫入 `Rebound_Watchlist`、隨同單次 `publish_portal_data()` 一次亮出兩策略待審計分頁，並於多頭快報後推播型態 A 反彈清單卡片至 `ALIGNMENT_SIGNALS_CHANNEL_ID`。
+* **夜間 AI 21:15 循序接棒（`analyze-all`）與預計算清單沿用（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：
+  * `run_rebound_pipeline()` 預設優先讀取 19:00 已產出之 `{date}_rebound_signals.csv`（免重複重掃），並於沿用模式自動略過重複的純量化清單 Discord 推播與無 AI 時的重複寫表（AI 啟動後仍完整回寫 `Rebound_Watchlist`、更新戰情總部並推播 AI 嚴選報告）；同時保留 `--rescan` 與 `--post-scan-list` 參數支援強制重掃與重發。
+  * 新增 `run_nightly_ai_from_cli()` 與 CLI 子命令 `analyze-all`（支援 `--skip-alignment`、`--skip-rebound`、`--rescan-rebound`、`--post-rebound-scan-list` 等），先執行順勢突破 AI 嚴選，完成後自動接跑型態 A 反彈 AI 嚴選（兩者錯誤隔離，順勢異常仍不阻斷反彈）。
+  * 保留獨立 CLI `analyze-alignment`、`analyze-rebound` 與 [`deploy/finmind-rebound-ai.service`](/deploy/finmind-rebound-ai.service) 供隨時單獨執行。
+* **排程整併（[`deploy/finmind-ai-pick.timer`](/deploy/finmind-ai-pick.timer)、[`deploy/finmind-ai-pick.service`](/deploy/finmind-ai-pick.service)）**：
+  * `finmind-ai-pick.timer` 改為週一至週五 **21:15**（避開 TWSE/FinMind ~21:00 融資更新空窗並徹底消除舊 21:30/22:00 Vertex Batch 撞車）；`finmind-ai-pick.service` 改執行 `analyze-all`；退役並移除 `deploy/finmind-rebound-ai.timer`。
+* **單元測試與文件同步（[`tests/test_finmind_stock_scanner.py`](/tests/test_finmind_stock_scanner.py)、[`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py)、[`README.md`](/README.md)、[`discord_service_sasd.md`](/discord_service_sasd.md)）**：
+  * 新增測試驗證 19:00 雙清單落盤與錯誤隔離、`run_rebound_pipeline()` 沿用預計算 CSV 與略過重複清單推播、`run_nightly_ai_from_cli()` 循序接棒與錯誤隔離，以及 `analyze-all` / `analyze-alignment` / `analyze-rebound` CLI 解析。
+
+---
+
 ## [v7.1.1] - 2026-12-10
 ### 🔧 優化與修正 — 實戰全鏈路 Review 修復：真 189MA 年線對齊 × 量價支撐/套牢自動分流 × 金融股審計分流 × 隔夜契約對齊與盤前零重跑
 * **根治 `189MA` 雙重失真（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：

@@ -1062,6 +1062,107 @@ class ReboundAndMarketRegimeTests(unittest.TestCase):
         self.assertEqual(compensated_setup["tp1_source"], "ATR_3X_TARGET")
         self.assertIn("raw_max", compensated_df.columns)
 
+    def test_configured_scan_writes_rebound_csvs_and_isolates_errors(self) -> None:
+        prices = pd.DataFrame(
+            {
+                "date": pd.date_range(end="2026-03-31", periods=220, freq="B"),
+                "close": [100.0] * 190 + [100.5] * 30,
+                "open": [100.0] * 220,
+                "Trading_Volume": [1000] * 220,
+            }
+        )
+        loader = Mock()
+        loader.taiwan_stock_daily.return_value = prices
+        config = {
+            "markets": ["上市"],
+            "industries": ["半導體業"],
+            "excluded_stocks": [],
+            "excluded_industry_categories": ["ETF"],
+            "max_requests_per_hour": 540,
+            "min_request_interval_seconds": 6.7,
+            "local_retention_days": 30,
+            "post_alignment_to_discord": False,
+            "sync_alignment_to_gsheet": False,
+            "enable_rebound_in_scan_all": True,
+            "sync_rebound_to_gsheet": True,
+            "post_rebound_to_discord": True,
+            "rebound_channel_id": "999888777",
+            "stock_channel_id": "123456",
+            "output_directory": "ignored",
+        }
+        fake_reb_df = pd.DataFrame(
+            [{"stock_id": "2330", "stock_name": "台積電", "support_ma": "117MA", "support_gap_pct": 0.5, "close": 100.5, "close_strength": 0.8, "potential_return_pct": 5.0}]
+        )
+        fake_fail_df = pd.DataFrame(columns=["stock_id", "stock_name", "error"])
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("finmind_stock_scanner.time.sleep"),
+            patch("finmind_stock_scanner.scan_rebound_from_prices", return_value=(fake_reb_df, fake_fail_df)) as mock_reb_scan,
+            patch("finmind_stock_scanner.sync_rebound_watchlist_to_gsheet", return_value=1) as mock_reb_gs,
+            patch("finmind_stock_scanner.post_rebound_report_to_discord", return_value=1) as mock_reb_dc,
+            patch.dict("os.environ", {"BOT_TOKEN": "tok"}, clear=False),
+        ):
+            reports, failure_count, alignment_count, group_failure_count = scan_configured_universe(
+                loader,
+                sample_stock_info(),
+                config,
+                output_dir=Path(directory),
+                as_of=date(2026, 3, 31),
+            )
+            self.assertEqual(failure_count, 0)
+            self.assertEqual(group_failure_count, 0)
+            self.assertEqual(alignment_count, 2)
+            self.assertTrue(reports["rebound_signals"].is_file())
+            self.assertTrue(reports["rebound_failures"].is_file())
+            mock_reb_scan.assert_called_once()
+            mock_reb_gs.assert_called_once()
+            mock_reb_dc.assert_called_once()
+            self.assertFalse(mock_reb_dc.call_args.kwargs["ai_executed"])
+
+        # Rebound scan failure must not break alignment scan
+        with (
+            tempfile.TemporaryDirectory() as directory2,
+            patch("finmind_stock_scanner.time.sleep"),
+            patch("finmind_stock_scanner.scan_rebound_from_prices", side_effect=RuntimeError("boom")),
+        ):
+            reports2, fail2, align2, grp2 = scan_configured_universe(
+                loader,
+                sample_stock_info(),
+                config,
+                output_dir=Path(directory2),
+                as_of=date(2026, 3, 31),
+            )
+            self.assertEqual((fail2, align2, grp2), (0, 2, 0))
+            self.assertTrue(reports2["alignment_signals"].is_file())
+            self.assertNotIn("rebound_signals", reports2)
+
+    def test_cli_parser_supports_analyze_all_and_standalone_commands(self) -> None:
+        from finmind_stock_scanner import _make_parser
+
+        parser = _make_parser()
+        args_all = parser.parse_args(
+            ["analyze-all", "--date", "2026-12-10", "--skip-alignment", "--rescan-rebound", "--no-batch"]
+        )
+        self.assertEqual(args_all.command, "analyze-all")
+        self.assertEqual(args_all.date, "2026-12-10")
+        self.assertTrue(args_all.skip_alignment)
+        self.assertFalse(args_all.skip_rebound)
+        self.assertTrue(args_all.rescan_rebound)
+        self.assertFalse(args_all.batch)
+
+        args_align = parser.parse_args(["analyze-alignment", "--date", "2026-12-10", "--dry-run"])
+        self.assertEqual(args_align.command, "analyze-alignment")
+        self.assertTrue(args_align.dry_run)
+
+        args_reb = parser.parse_args(
+            ["analyze-rebound", "--date", "2026-12-10", "--rescan", "--post-scan-list", "--run-ai"]
+        )
+        self.assertEqual(args_reb.command, "analyze-rebound")
+        self.assertTrue(args_reb.rescan)
+        self.assertTrue(args_reb.post_scan_list)
+        self.assertTrue(args_reb.run_ai)
+
 
 if __name__ == "__main__":
     unittest.main()

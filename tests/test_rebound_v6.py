@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import tempfile
 import unittest
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pandas as pd
 
@@ -1137,6 +1143,195 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertIn("OCF/NI 降至 23%", str(audit_records["3293"]["Bear_Case_Warning"]))
             self.assertIn("VIX>30", str(audit_records["3293"]["RR_Math_Rationale"]))
             self.assertIn("OCF/NI 降至 23%", str(dec["top_picks"][1]["bear_case_and_invalidation"]))
+
+    def test_rebound_pipeline_reuses_precomputed_csv_and_skips_duplicate_scan_discord(self) -> None:
+        from quant.alignment_ai_picker import run_rebound_pipeline
+
+        target_dt = date(2026, 12, 9)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            daily_dir = root / "daily"
+            daily_dir.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame(
+                [
+                    {
+                        "market": "上市",
+                        "industry_category": "半導體業",
+                        "stock_id": "2330",
+                        "stock_name": "台積電",
+                        "date": "2026-12-09",
+                        "close": 1000.0,
+                        "high_60d": 1150.0,
+                        "drop_amount": 150.0,
+                        "drop_pct": 13.0,
+                        "support_ma": "117MA",
+                        "support_price": 995.0,
+                        "support_gap_pct": 0.5,
+                        "target_ma17": 1060.0,
+                        "potential_return_pct": 6.0,
+                        "close_strength": 0.85,
+                        "vol_status": "💧量縮 0.65x",
+                        "rebound_subtype": "REBOUND_TOUCH_HOLD",
+                        "deterministic_rr_ratio": 1.8,
+                        "room_from_close_pct": 6.0,
+                        "room_from_support_pct": 6.5,
+                    }
+                ]
+            ).to_csv(daily_dir / "2026-12-09_rebound_signals.csv", index=False)
+            pd.DataFrame(columns=["stock_id", "stock_name", "error"]).to_csv(
+                daily_dir / "2026-12-09_rebound_failures.csv", index=False
+            )
+
+            cfg = {
+                "output_directory": str(root),
+                "max_requests_per_hour": 540,
+                "min_request_interval_seconds": 6.7,
+                "local_retention_days": 30,
+                "market_benchmark_id": "TAIEX",
+                "rebound_auto_run_ai": False,
+                "post_rebound_to_discord": True,
+                "sync_rebound_to_gsheet": True,
+                "stock_channel_id": "123456",
+                "rebound_channel_id": "654321",
+                "enable_portal_publish": False,
+            }
+
+            # 1) 沿用 19:00 已產出的 rebound_signals.csv 且無 AI：不重掃、不重複同步 Sheet、不重複發清單到 Discord
+            with (
+                patch("quant.alignment_ai_picker.scan_rebound_from_prices") as mock_scan,
+                patch("quant.alignment_ai_picker.fetch_or_load_market_regime", return_value={"light": "🟡黃燈", "summary": "🟡黃燈"}),
+                patch("quant.alignment_ai_picker.enrich_with_taxonomy", side_effect=lambda df, *a, **k: df),
+                patch("quant.alignment_ai_picker.sync_rebound_watchlist_to_gsheet") as mock_gs,
+                patch("quant.alignment_ai_picker.post_rebound_report_to_discord") as mock_dc_scan,
+                patch("quant.alignment_ai_picker.flush_bq_archives"),
+                patch.dict("os.environ", {"BOT_TOKEN": "tok", "FINMIND_API_TOKEN": ""}, clear=False),
+            ):
+                rc = asyncio.run(run_rebound_pipeline(cfg, target_date=target_dt, run_ai=False))
+                self.assertEqual(rc, 0)
+                mock_scan.assert_not_called()
+                mock_gs.assert_not_called()
+                mock_dc_scan.assert_not_called()
+
+            # 2) 沿用 CSV 且執行 AI：不重掃、不重發純量化清單，但更新 Sheet 並推播 AI 嚴選報告
+            fake_report = SimpleNamespace(war_room_url="https://example.com/2330", ai_text="ok", score=88)
+            fake_ai_results = {
+                "2330": {"report": fake_report, "summary": "ok", "snapshot": {}}
+            }
+            fake_decision = {
+                "market_light": "🟡黃燈",
+                "market_comment": "測試",
+                "top_picks": [
+                    {
+                        "rank": 1,
+                        "stock_id": "2330",
+                        "stock_name": "台積電",
+                        "tactical_type": "🎯 試買",
+                        "bull_thesis": "強勢",
+                        "target_price_1": 1060,
+                        "target_price_2": 1100,
+                        "stop_loss_price": 940,
+                    }
+                ],
+                "watchlist": [],
+                "avoid": [],
+            }
+            with (
+                patch("quant.alignment_ai_picker.scan_rebound_from_prices") as mock_scan,
+                patch("quant.alignment_ai_picker.fetch_or_load_market_regime", return_value={"light": "🟡黃燈", "summary": "🟡黃燈"}),
+                patch("quant.alignment_ai_picker.enrich_with_taxonomy", side_effect=lambda df, *a, **k: df),
+                patch("quant.alignment_ai_picker.FundamentalCacheManager") as mock_cache_cls,
+                patch("quant.alignment_ai_picker.FundamentalAnalyzer") as mock_ana_cls,
+                patch("quant.alignment_ai_picker.prefilter_rebound_candidates", side_effect=lambda df, **k: (df, 0)),
+                patch("quant.alignment_ai_picker.analyze_candidates", new=AsyncMock(return_value=(fake_ai_results, []))),
+                patch("quant.alignment_ai_picker.execute_v61_quality_and_strategic_pipeline", new=AsyncMock(return_value=(fake_decision, {}, "raw", "gemini-4-neon"))),
+                patch("quant.alignment_ai_picker.sync_rebound_watchlist_to_gsheet", return_value=1) as mock_gs,
+                patch("quant.alignment_ai_picker.post_rebound_report_to_discord") as mock_dc_scan,
+                patch("quant.alignment_ai_picker.post_messages_to_discord", return_value=1) as mock_dc_ai,
+                patch("quant.alignment_ai_picker.flush_bq_archives"),
+                patch.dict("os.environ", {"BOT_TOKEN": "tok", "FINMIND_API_TOKEN": ""}, clear=False),
+            ):
+                mock_ana_cls.return_value.get_hard_screen_metrics.return_value = {}
+                mock_cache_cls.return_value._get_worksheet.return_value = MagicMock()
+                rc = asyncio.run(run_rebound_pipeline(cfg, target_date=target_dt, run_ai=True))
+                self.assertEqual(rc, 0)
+                mock_scan.assert_not_called()
+                mock_gs.assert_called_once()
+                mock_dc_scan.assert_not_called()
+                mock_dc_ai.assert_called_once()
+
+            # 3) rescan=True 強制重掃：需重跑 scan_rebound_from_prices 並推播清單卡片
+            pd.DataFrame([{"stock_id": "2330", "date": "2026-12-09", "close": 1000.0}]).to_csv(
+                daily_dir / "2026-12-09_prices.csv", index=False
+            )
+            with (
+                patch("quant.alignment_ai_picker.scan_rebound_from_prices", return_value=(pd.DataFrame(), pd.DataFrame(columns=["stock_id", "stock_name", "error"]))) as mock_scan,
+                patch("quant.alignment_ai_picker.fetch_or_load_market_regime", return_value={"light": "🟡黃燈", "summary": "🟡黃燈"}),
+                patch("quant.alignment_ai_picker.sync_rebound_watchlist_to_gsheet", return_value=0) as mock_gs,
+                patch("quant.alignment_ai_picker.post_rebound_report_to_discord", return_value=1) as mock_dc_scan,
+                patch("quant.alignment_ai_picker.flush_bq_archives"),
+                patch.dict("os.environ", {"BOT_TOKEN": "tok", "FINMIND_API_TOKEN": ""}, clear=False),
+            ):
+                rc = asyncio.run(run_rebound_pipeline(cfg, target_date=target_dt, run_ai=False, rescan=True))
+                self.assertEqual(rc, 0)
+                mock_scan.assert_called_once()
+                mock_gs.assert_called_once()
+                mock_dc_scan.assert_called_once()
+
+    def test_run_nightly_ai_from_cli_sequential_and_error_isolated(self) -> None:
+        from quant.alignment_ai_picker import run_nightly_ai_from_cli
+
+        calls: list[str] = []
+
+        def ok_align(**kwargs):
+            calls.append("alignment")
+            return 0
+
+        def ok_rebound(**kwargs):
+            calls.append("rebound")
+            return 0
+
+        with (
+            patch("quant.alignment_ai_picker.run_from_cli", side_effect=ok_align),
+            patch("quant.alignment_ai_picker.run_rebound_from_cli", side_effect=ok_rebound),
+        ):
+            rc = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), target_date="2026-12-10")
+            self.assertEqual(rc, 0)
+            self.assertEqual(calls, ["alignment", "rebound"])
+
+        # Alignment raises -> rebound still runs, overall rc=1
+        calls.clear()
+        with (
+            patch("quant.alignment_ai_picker.run_from_cli", side_effect=RuntimeError("align failed")),
+            patch("quant.alignment_ai_picker.run_rebound_from_cli", side_effect=ok_rebound),
+        ):
+            rc = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), target_date="2026-12-10")
+            self.assertEqual(rc, 1)
+            self.assertEqual(calls, ["rebound"])
+
+        # Alignment returns 1 -> rebound still runs, overall rc=1
+        calls.clear()
+        with (
+            patch("quant.alignment_ai_picker.run_from_cli", return_value=1),
+            patch("quant.alignment_ai_picker.run_rebound_from_cli", side_effect=ok_rebound),
+        ):
+            rc = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), target_date="2026-12-10")
+            self.assertEqual(rc, 1)
+            self.assertEqual(calls, ["rebound"])
+
+        # Skip flags
+        calls.clear()
+        with (
+            patch("quant.alignment_ai_picker.run_from_cli", side_effect=ok_align),
+            patch("quant.alignment_ai_picker.run_rebound_from_cli", side_effect=ok_rebound),
+        ):
+            rc1 = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), skip_alignment=True)
+            self.assertEqual(rc1, 0)
+            self.assertEqual(calls, ["rebound"])
+            calls.clear()
+            rc2 = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), skip_rebound=True)
+            self.assertEqual(rc2, 0)
+            self.assertEqual(calls, ["alignment"])
+
 
 
 
