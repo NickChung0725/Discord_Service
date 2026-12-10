@@ -4,8 +4,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 25,
-    "summary": "🔴紅燈｜TAIEX 收盤 38,880.12（17MA 39,443.49／45MA 43,101.58／117MA 44,642.05／189MA 42,523.88）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,627.7 億（截至 12/09，單日 +13.9 億 / 5日 -26.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "recommended_exposure_pct": 20,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,880.12（17MA 39,443.49／45MA 43,101.58／117MA 44,642.05／189MA 42,523.88）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,676.8 億（單日 +49.1 億 / 5日 -40.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -16,10 +16,10 @@
       "ma45": 43101.58,
       "ma117": 44642.05,
       "ma189": 42523.88,
-      "margin_date": "2026-12-09",
-      "margin_total_yi": 5627.67,
-      "margin_chg_1d_yi": 13.92,
-      "margin_chg_5d_yi": -26.59,
+      "margin_date": "2026-12-10",
+      "margin_total_yi": 5676.81,
+      "margin_chg_1d_yi": 49.14,
+      "margin_chg_5d_yi": -40.65,
       "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
       "base_exposure": "<= 25%"
     }
@@ -28,55 +28,150 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 3,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 3,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股收38,880點仍處紅燈空頭警戒，跌破45MA與189MA且季線下彎；大盤融資5,676.8億單日再增49.1億，散戶凹單未洗清須防多殺多。近30日長均線反彈勝率73%但踏空率32%，今日嚴控總投入上限20%，禁用市價追高，鎖定低Beta防禦金控採拉回分批與單點狙擊，嚴守8%內快砍紀律。",
+      "recommended_exposure_pct": 20,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "2880",
           "stock_name": "華南金",
           "sector": "金控與商業銀行",
-          "close": 41.45,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.42x)",
+          "score": 76,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 10.0,
+          "tactical_type": "⚖️ 紅燈防禦二階拉回低接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2880/technical-chart",
             "war_room": "charts/2880_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 41.45,
+            "chase_limit": 41.45,
+            "weighted_avg_entry": 40.2,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 40.8,
+                "weight_pct": 40.0,
+                "text": "對齊12/9紅K低點40.80元與12/7收盤40.75元，量縮不破40.5元且尾盤收腳時先建立四成基本倉。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 39.8,
+                "weight_pct": 60.0,
+                "text": "掛於12/7波段左腳低點39.70元上方與189MA(39.14)緩衝區，承接盤中破線洗盤之六成主力部位。"
+              }
+            ],
+            "tier1": {
+              "price": 40.8,
+              "text": "【第1批 40% 拉回限價】40.80元（對齊12/9紅K低點40.80元與12/7收盤40.75元，量縮不破40.5元且尾盤收腳時先建立四成基本倉。）"
+            },
+            "tier2": {
+              "price": 39.8,
+              "text": "【第2批 60% 拉回限價】39.80元（掛於12/7波段左腳低點39.70元上方與189MA(39.14)緩衝區，承接盤中破線洗盤之六成主力部位。）"
+            },
+            "tier3": {
+              "price": 40.05,
+              "text": ""
+            },
+            "tp1": 43.1,
+            "tp2": 44.6,
+            "stop_loss": 38.95
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "2026Q3 ROE攀升至13.32%創近年新高，TTM EPS達2.35元，單季FCF 314.42億(OCF/NI 349.2%)現金流充沛。核心動能來自華南銀財富管理手收年增27%及華南永昌證券獲利年增148.15%，帶動前11月稅後純益首破300億元(EPS 2.14元)。未來1~2個月催化劑為全年自結獲利創高與明年高配息政策公布。｜籌碼底氣：呈現「法人鎖碼、散戶退場」強勢結構。外資近20日買超42,381張(近5日+3,132張)，投信20日雖調節84,363張但近5日已轉買344張，三大法人近5日合計買超6,366張；融資餘額僅1,097張且近5日續減309張，籌碼沉澱極佳。｜技術與支撐定位：股價急跌後回測117MA(43.25)下方整理，12/10收41.45元量縮至9,675張，守住11/30爆量紅K低點41.40元；KD低檔金叉、MACD綠柱收斂，5日相對大盤強勢且Beta僅0.41具防禦性。籌碼面外資20日買超4.2萬張、融資僅1,097張且近5日續減，400張大戶持股82.5%，惟跌破VAL(41.85)後下檔量能偏薄，須防回測189MA(39.14)。",
+            "invalidation_rule": "反方擔憂PB 2.31x與PE 17.64x偏高、現金殖利率僅3.26%，且投信近20日大賣8.4萬張壓抑股價。惟公司前11月獲利年增23%創高、11月營收年增13.38%已扭轉10月趨緩疑慮，市場預估明年配息1.6~1.7元可望推升殖利率，且投信近5日已轉買、外資持續加碼，急跌21%回測年線具錯殺價值。｜失效退場：若反彈至11/26爆量套牢低點42.45元遇阻帶量長黑，視為第一反壓保本檢查點先退場；或收盤跌破38.95元、外資連三日大賣逾5千張即無條件停損。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 利多不漲與量能急縮：12/10公布前11月獲利創高及11月營收年增13.38%，股價卻跌1.78%且量縮至20MA量的0.42倍，外資與投信同步轉賣。；下檔量能真空風險：60日POC在43.10元(上方反壓)，VAL(41.85元)已失守，現價下方僅39.70~40.75元有1.8%微弱量能，若跌破恐直測189MA(39.14元)。；估值與組合相關性風險：PB達2.31x為同業偏高，且與既有組合最高60日相關係數達0.71，大盤急殺時恐面臨補跌壓力。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對12/10利多不漲、跌破VAL及下檔量能真空之警示，放棄現價直接承接，改採二階拉回配置，將首筆掛單下移至40.80元並保留六成資金於前低39.80元承接洗盤，嚴守38.95元停損。"
           }
         },
+        {
+          "rank": 2,
+          "stock_id": "2892",
+          "stock_name": "第一金",
+          "sector": "大型公股金控與商業銀行",
+          "score": 74,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 10.0,
+          "tactical_type": "🎯 爆量低點單點鐵板狙擊",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2892/technical-chart",
+            "war_room": "charts/2892_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 36.25,
+            "chase_limit": 35.8,
+            "weighted_avg_entry": 35.35,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 35.35,
+                "weight_pct": 100.0,
+                "text": "精準掛於12/1爆量9.6萬張投信大買紅K低點35.35元，限縮量回測不破35.00元且外資未擴大倒貨時單筆承接。"
+              }
+            ],
+            "tier1": {
+              "price": 35.35,
+              "text": "【第1批 100% 拉回限價】35.35元（精準掛於12/1爆量9.6萬張投信大買紅K低點35.35元，限縮量回測不破35.00元且外資未擴大倒貨時單筆承接。）"
+            },
+            "tier2": {
+              "price": 35.95,
+              "text": ""
+            },
+            "tier3": {
+              "price": 35.15,
+              "text": ""
+            },
+            "tp1": 37.25,
+            "tp2": 39.15,
+            "stop_loss": 34.45
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "大型公股金控核心企金與財管穩健，2026Q3 ROE連兩季站上10%(10.30%)，TTM EPS達2.18元，單季FCF 111.07億(OCF/NI 131.8%)現金流健康。現金股利配發率維持60%以上目標(2025年達69.52%，殖利率3.59%)，防禦性高。後續催化劑為11月營收止跌回溫及2027年Q1股利政策公布。｜籌碼底氣：外資與投信激烈對作但內資鎖碼力道更強。近20日外資大賣355,793張，投信卻逆勢大買385,856張(近5日再買93,890張)，帶動三大法人近5日淨買超9,414張；融資餘額僅2,250張(使用率0.06%)，無散戶斷頭風險。｜技術與支撐定位：股價回踩117MA(36.75)下方後於12/10收36.25元量縮長紅，KD低檔醞釀金叉、MACD綠柱收斂，Beta僅0.44相對抗跌。籌碼呈現土洋對作，外資20日大賣35.58萬張但近二日賣壓急縮至2千張內，投信逆勢狂買38.59萬張鎖碼，融資使用率僅0.06%籌碼乾淨；下檔35.00至35.35元為明確生命線，上方37.25至38.00元套牢重壓。",
+            "invalidation_rule": "反方擔憂9~10月營收YoY轉負(-8.48%/-3.17%)動能轉弱，且外資近20日大賣35.58萬張壓抑均線。惟前10月EPS 1.95元仍創同期新高，PB 1.69x與PE 16.63x具同業低估值防禦力，且投信近20日狂買38.59萬張全數吸收外資賣壓，顯示股價回檔19%屬外資流動性提款而非基本面崩壞。｜失效退場：若放量長黑跌破35.00元且投信轉為單日大賣逾萬張，代表被動買盤結束即結構失效停損；反彈觸及117MA(36.75)若量縮長上影須留意先設保本。",
+            "committee_debate": "紅軍(MEDIUM/SINGLE_SUPPORT_BINARY_LEVEL): 外資持續提款與土洋對作：外資20日賣超35.58萬張尚未翻多，股價全靠投信撐盤，若投信買盤竭盡將面臨補跌風險。；上方套牢與跳空缺口重壓：37.25~38.00元為12/3~12/4爆量套牢反壓區，且39.15~39.80元仍有未回補向下跳空缺口，反彈空間受限。；下檔量能真空：現價下方僅35.00~35.80元有1.8%微弱量能，且仍壓在117MA(36.75元)之下，跌破35.00元恐結構破壞。 ｜ CIO(ACCEPT_AND_ADJUST): 完全採納紅軍對外資尚未翻多、上方37.25元套牢牆及下檔二元鐵板支撐之研判，採單點狙擊拉回至35.35元切入，不往下攤平，並將TP1下移對齊37.25元套牢反壓牆以確保實戰勝率。"
+          }
+        }
+      ],
+      "watchlist": [
         {
           "stock_id": "2884",
           "stock_name": "玉山金",
           "sector": "金控銀行",
-          "close": 39.7,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.39x)",
+          "reason": "ROE 12.91%、TTM EPS 2.49元與PE 15.94x具中長線價值，惟10月營收驟降(MoM -20.31%、YoY -16.03%)致Q4進度落後，近20日外資與投信同步賣超逾12.6萬張且融資大增9,184張，加上受限同細分產業入選上限2檔，列觀察名單靜待12/11法說與11月營收驗證止穩。",
+          "close_at_pick": 39.7,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
             "war_room": "charts/2884_fund.html"
           }
-        },
-        {
-          "stock_id": "2892",
-          "stock_name": "第一金",
-          "sector": "大型公股金控與商業銀行",
-          "close": 36.25,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "💧 量縮整理 (0.45x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2892/technical-chart",
-            "war_room": "charts/2892_fund.html"
-          }
         }
-      ]
+      ],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }
