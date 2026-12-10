@@ -265,7 +265,8 @@ class SnapshotTrendTests(unittest.TestCase):
         ctx = analyzer.build_markdown_context("2618", include_outlook=False)
 
         self.assertIn("【產業分類與同業定錨】", ctx)
-        self.assertIn("【Python 預先計算估值與技術錨點", ctx)
+        self.assertIn("【系統預先計算估值與技術錨點", ctx)
+        self.assertNotIn("【金融／金控產業財報判讀聲明】", ctx)  # 2618 長榮航不可因大類含「金融、航運與內需服務」而誤判金融股
         self.assertIn("753.03", ctx)  # 75,302,959,000 元 -> 753.03 億
         self.assertNotIn("75302959000", ctx)
         self.assertIn("97.77", ctx)  # free_cf 9,777,000,000 元 -> 97.77 億

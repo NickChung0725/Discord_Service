@@ -233,11 +233,11 @@ class MacroIntelAIOutput(BaseModel):
     )
     unresolved_risks: list[str] = Field(
         default_factory=list,
-        description="1~3 條尚未解除之風險、政策變數、調查或即將公布之重大事件，每條結尾須附 [MM-DD｜來源]。",
+        description="2~3 條尚未解除之風險、各國央行利率/匯率套利平倉變數（含 Fed/日銀）、CPI 數據、出口管制或調查事件，每條結尾須附 [MM-DD｜來源]。",
     )
     sector_impacts: list[str] = Field(
         default_factory=list,
-        description="1~3 條對台股科技/半導體/AI/傳產或外資資金面之實質傳導事實，每條結尾須附 [MM-DD｜來源]。",
+        description="2~3 條對台股科技/半導體/AI/記憶體/重要龍頭財報（含輝達/博通/美光/台積電）或外資資金面之實質傳導事實，每條結尾須附 [MM-DD｜來源]。",
     )
 
 
@@ -966,7 +966,7 @@ _MACRO_SYSTEM_INSTRUCTION = (
     "2. 嚴禁給出買進/賣出/抄底/逃命等投資操作建議。\n"
     "3. 每條重點控制在 45 字內，結尾必須附上溯源標籤 [MM-DD｜來源]。\n"
     "4. 忽略農場標題、無關八卦或重複報導。\n"
-    "5. 排雷優先序：Fed/利率/通膨、半導體與 AI 龍頭（輝達/台積電 ADR/甲骨文/OpenAI）財報與信用風險、出口管制與關稅、美債美元。社會事件、選舉政治、人物八卦一律不得列入。"
+    "5. 排雷優先序：Fed/日銀等主要央行利率與匯率套利平倉風險、通膨 CPI、半導體與 AI 龍頭（輝達/台積電 ADR/博通/美光/甲骨文/OpenAI）財報與信用風險、出口管制與關稅、美債美元。社會事件、選舉政治、人物八卦一律不得列入。"
 )
 
 _STOCK_SYSTEM_INSTRUCTION = (
@@ -1357,31 +1357,48 @@ def get_stock_intel(
             logger.warning("Free-tier AI stock distillation failed for %s (degrading to Python excerpts): %s", sid, err)
 
     # Zero-cost graceful fallback: Python-cleaned excerpts (NEVER calls Vertex AI)
-    fallback_factset = [_fallback_excerpt_bullet(a, max_chars=150) for a in bundle["factset_articles"][:2]]
-    fallback_recent = [_fallback_excerpt_bullet(a, max_chars=160) for a in bundle["recent_articles"][:3]]
+    # 若為明確停用 AI（如盤前增量新聞比對）且已有 AI 快取，絕不覆寫既有 AI 快取的 risk_flags / catalysts
+    preserve_ai_cache = (enable_ai is False) and bool(cached and cached.get("mode") == "ai")
+    fallback_factset = (
+        [str(x) for x in ((cached or {}).get("factset_consensus") or []) if str(x).strip()]
+        if preserve_ai_cache
+        else [_fallback_excerpt_bullet(a, max_chars=150) for a in bundle["factset_articles"][:2]]
+    )
+    fallback_recent = (
+        [str(x) for x in ((cached or {}).get("recent_catalysts") or []) if str(x).strip()]
+        if preserve_ai_cache
+        else [_fallback_excerpt_bullet(a, max_chars=160) for a in bundle["recent_articles"][:3]]
+    )
+    fallback_risks = (
+        [str(x) for x in ((cached or {}).get("risk_flags") or []) if str(x).strip()]
+        if preserve_ai_cache
+        else []
+    )
     fallback_outlook = (
         [str(x) for x in ((cached or {}).get("outlook_claims") or [])]
-        if reuse_prev_outlook
+        if (reuse_prev_outlook or preserve_ai_cache)
         else [_fallback_excerpt_bullet(a, full_date=True, max_chars=180) for a in bundle["outlook_articles"][:4]]
     )
     card = StockIntelCard(
         stock_id=sid,
         stock_name=stock_name,
         as_of=as_of,
-        mode="fallback_excerpt",
+        mode="ai" if preserve_ai_cache else "fallback_excerpt",
+        model_version=str((cached or {}).get("model_version") or "") if preserve_ai_cache else "",
         calendar_events=bundle["calendar_events"],
         factset_consensus=fallback_factset,
         recent_catalysts=fallback_recent,
-        risk_flags=[],
+        risk_flags=fallback_risks,
         outlook_claims=fallback_outlook,
         outlook_has_substance=bool(fallback_outlook),
         raw_recent_articles=raw_recent,
         raw_outlook_articles=raw_outlook,
         recent_fetched_at_epoch=now_epoch,
-        outlook_fetched_at_epoch=prev_outlook_ts if reuse_prev_outlook else now_epoch,
+        outlook_fetched_at_epoch=prev_outlook_ts if (reuse_prev_outlook or preserve_ai_cache) else now_epoch,
         from_cache=False,
     )
-    _write_json_cache(cache_path, card.to_dict())
+    if not preserve_ai_cache:
+        _write_json_cache(cache_path, card.to_dict())
     return card
 
 
@@ -1433,7 +1450,7 @@ def render_macro_prompt_block(card: MacroIntelCard) -> str:
 
 def render_stage1_stock_block(card: StockIntelCard) -> str:
     """Render Stage 1 single-stock audit block (feeds Step 3A/3B outlook verification)."""
-    tag = "免費輕量 AI 純事實整理" if card.mode == "ai" else "原文清洗摘錄"
+    tag = "新聞事實精煉整理" if card.mode == "ai" else "原文清洗摘錄"
     lines: list[str] = [f"\n■ 近期法說展望、機構預估與實質新聞事實卡（{tag}）"]
     lines.append("以下內容均自新聞完整正文萃取並附 [日期｜來源]；請只引用本區事實，不得自行補充未記載展望。")
 

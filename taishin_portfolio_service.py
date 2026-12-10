@@ -921,11 +921,18 @@ def load_local_technical_context(
                     daily_ret = ((latest_close - prev_close) / prev_close * 100.0) if prev_close > 0 else 0.0
                     daily_ret_map[str(sid)] = daily_ret
 
-                    ma3 = round(float(closes.tail(3).mean()), 2)
-                    ma17 = round(float(closes.tail(17).mean()), 2)
-                    ma45 = round(float(closes.tail(45).mean()), 2)
-                    ma117 = round(float(closes.tail(117).mean()), 2)
-                    ma189 = round(float(closes.tail(189).mean()), 2)
+                    def _resolve_latest_ma(col_name: str, window: int) -> float:
+                        if col_name in g.columns:
+                            s_ma = pd.to_numeric(g[col_name], errors="coerce").dropna()
+                            if not s_ma.empty and float(s_ma.iloc[-1]) > 0:
+                                return round(float(s_ma.iloc[-1]), 2)
+                        return round(float(closes.tail(window).mean()), 2)
+
+                    ma3 = _resolve_latest_ma("MA3", 3)
+                    ma17 = _resolve_latest_ma("MA17", 17)
+                    ma45 = _resolve_latest_ma("MA45", 45)
+                    ma117 = _resolve_latest_ma("MA117", 117)
+                    ma189 = _resolve_latest_ma("MA189", 189)
 
                     ma17_series = closes.rolling(window=17, min_periods=1).mean()
                     ma17_prev5 = float(ma17_series.iloc[-6]) if len(ma17_series) >= 6 else float(ma17_series.iloc[0])
@@ -991,10 +998,26 @@ def load_local_technical_context(
                     # Recent 10 trading-day bars for deterministic rolling battle log close-fact reconstruction
                     recent_bars_by_date: dict[str, dict[str, float]] = {}
                     if "date" in g.columns:
-                        g_ma17 = closes.rolling(window=17, min_periods=1).mean()
-                        g_ma45 = closes.rolling(window=45, min_periods=1).mean()
-                        g_ma117 = closes.rolling(window=117, min_periods=1).mean()
-                        g_ma189 = closes.rolling(window=189, min_periods=1).mean()
+                        g_ma17 = (
+                            pd.to_numeric(g["MA17"], errors="coerce").fillna(closes.rolling(window=17, min_periods=1).mean())
+                            if "MA17" in g.columns
+                            else closes.rolling(window=17, min_periods=1).mean()
+                        )
+                        g_ma45 = (
+                            pd.to_numeric(g["MA45"], errors="coerce").fillna(closes.rolling(window=45, min_periods=1).mean())
+                            if "MA45" in g.columns
+                            else closes.rolling(window=45, min_periods=1).mean()
+                        )
+                        g_ma117 = (
+                            pd.to_numeric(g["MA117"], errors="coerce").fillna(closes.rolling(window=117, min_periods=1).mean())
+                            if "MA117" in g.columns
+                            else closes.rolling(window=117, min_periods=1).mean()
+                        )
+                        g_ma189 = (
+                            pd.to_numeric(g["MA189"], errors="coerce").fillna(closes.rolling(window=189, min_periods=1).mean())
+                            if "MA189" in g.columns
+                            else closes.rolling(window=189, min_periods=1).mean()
+                        )
                         g_pct = (closes.pct_change() * 100.0).fillna(0.0)
                         for idx_bar in g.tail(10).index:
                             d_raw = str(g.loc[idx_bar, "date"]).strip()[:10]
@@ -1062,11 +1085,23 @@ def load_local_technical_context(
                         bench_id = "TAIEX"
                     bench_tech = tech_map.get(bench_id) or {}
                     bench_ma189 = _to_float(bench_tech.get("ma189"), 0.0)
-                    if bench_ma189 > 0 and market_regime.get("MA189") is None:
+                    prev_reg_ma189 = _to_float(market_regime.get("MA189"), 0.0)
+                    if bench_ma189 > 0 and (
+                        market_regime.get("MA189") is None
+                        or "189MA 資料不足" in str(market_regime.get("summary") or "")
+                        or abs(prev_reg_ma189 - bench_ma189) >= 1.0
+                    ):
                         market_regime["MA189"] = round(bench_ma189, 2)
                         cur_sum = str(market_regime.get("summary") or "")
                         if "189MA 資料不足" in cur_sum:
                             market_regime["summary"] = cur_sum.replace("189MA 資料不足", f"189MA {bench_ma189:,.2f}")
+                        elif "189MA " in cur_sum:
+                            market_regime["summary"] = re.sub(
+                                r"189MA\s+[0-9,]+(?:\.[0-9]+)?",
+                                f"189MA {bench_ma189:,.2f}",
+                                cur_sum,
+                                count=1,
+                            )
                     trend_5d = build_market_daily_trend_block(
                         df,
                         benchmark_id=bench_id,
@@ -2311,7 +2346,8 @@ def _fetch_overnight_stock_news_delta(
     try:
         from services.news_intel_service import get_stock_intel
 
-        card = get_stock_intel(sid, sname, recent_ttl_seconds=3 * 3600)
+        # 盤前增量比對僅需最新原始新聞清單（pub_ts 與標題），明確設 enable_ai=False 避免白跑 AI 提煉與覆寫昨夜快取
+        card = get_stock_intel(sid, sname, recent_ttl_seconds=3 * 3600, enable_ai=False)
     except Exception:  # noqa: BLE001
         return [], []
 
@@ -2462,7 +2498,7 @@ def build_fresh_top_picks_dossier(
             + (f" ｜ R/R `{p.get('deterministic_rr')}`" if p.get("deterministic_rr") else "")
         )
         if p.get("stage1_valuation_band_twd"):
-            lines.append(f"- 基本面估值帶（悲觀/現價/樂觀）：{p['stage1_valuation_band_twd']}")
+            lines.append(f"- 基本面估值帶（保守支撐/合理中樞/樂觀）：{p['stage1_valuation_band_twd']}")
         if p.get("ma17") or p.get("support_price"):
             sup_anchor = " / ".join(
                 s for s in (f"17MA={p['ma17']}" if p.get("ma17") else "", f"長均支撐={p['support_price']}" if p.get("support_price") else "") if s
@@ -6307,7 +6343,7 @@ async def run_morning_battle_ai_review(
         total_assets = total_stock_mv + cash_int
         stock_asset_pct = (total_stock_mv / total_assets * 100.0) if total_assets > 0 else 0.0
         cash_asset_pct = (cash_int / total_assets * 100.0) if total_assets > 0 else 0.0
-        src_label = "台新 API 實時查詢" if cash_source.startswith("SDK_") else "使用者手動設定 (TAISHIN_AVAILABLE_CASH_TWD)"
+        src_label = "台新 API 實時查詢" if cash_source.startswith("SDK_") else "使用者手動設定可用現金"
         capital_lines.append(
             f"- **💵 手頭可用現金餘額**：**`NT$ {cash_int:,}` 元**（來源：{src_label}）｜"
             f"總資產（股票＋現金）`NT$ {int(round(total_assets)):,}` 元｜"
@@ -6319,7 +6355,7 @@ async def run_morning_battle_ai_review(
         )
     else:
         capital_lines.append(
-            "- **💵 手頭可用現金餘額**：`系統未取得銀行交割戶餘額`（台新帳戶非分戶帳或未設定 `TAISHIN_AVAILABLE_CASH_TWD`）"
+            "- **💵 手頭可用現金餘額**：`系統未取得銀行交割戶餘額`（台新帳戶非分戶帳或未設定手動可用現金）"
         )
         capital_lines.append(
             "- ⚠️ **嚴格防幻覺聲明**：下方各檔持股之「佔總持倉權重」係佔【總股票庫存市值】之比例，其餘 "
@@ -6417,6 +6453,13 @@ async def run_morning_battle_ai_review(
         )
         stage1_call_mode = "ONLINE_VERTEX"
     strategy_markdown = (stage1_resp.text or "").strip()
+    # 防呆清洗：若模型誤將整篇純 Markdown 戰略書包在 ```json 或 ```markdown 程式碼區塊內，自動剝離外殼（保留合法 JSON 向下相容）
+    if strategy_markdown.startswith("```") and strategy_markdown.endswith("```"):
+        _fence_m = re.match(r"^```(?:json|markdown|md)?\s*\n(.*?)\n```\s*$", strategy_markdown, flags=re.DOTALL | re.IGNORECASE)
+        if _fence_m:
+            _inner = _fence_m.group(1).strip()
+            if not (_inner.startswith("{") and _inner.endswith("}")):
+                strategy_markdown = _inner
 
     # Persist Stage 1 full strategic Markdown locally when reports_dir is available
     if strategy_markdown and reports_dir is not None:

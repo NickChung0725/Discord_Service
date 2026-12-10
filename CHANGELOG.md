@@ -4,6 +4,24 @@
 
 ---
 
+## [v7.1.1] - 2026-12-10
+### 🔧 優化與修正 — 實戰全鏈路 Review 修復：真 189MA 年線對齊 × 量價支撐/套牢自動分流 × 金融股審計分流 × 隔夜契約對齊與盤前零重跑
+* **根治 `189MA` 雙重失真（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：
+  * `evaluate_market_regime()` 與 `backfill_market_regime_ma189()` 改為優先保留 6 個月截留版 `prices.csv` 內已預計算之真實 `MA189` 欄位（不再被 `add_moving_averages(min_periods=189)` 洗成 `NaN` 導致夜間仍顯示 `189MA 資料不足`），同時於 `--dump-prompt-only` 補齊回填。
+  * `taishin_portfolio_service.py` 計算 `tech_map` 各股與大盤 `ma3/17/45/117/189` 時優先取用 `prices.csv` 既有非空均線欄位，徹底消除晨報標頭把 120 日均線誤當 `189MA`（與逐日表相差 2,230 點）以及全持股 `ma189` 失真的問題。
+* **量價結構定位器語意分流、防重疊與低 Beta 解耦（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：
+  * 60 日分價量下檔節點新增 `< 5%` 門檻，佔比不足時標示 `⚠️ 下檔量能真空／Support POC 空洞`（不再把 1% 單日量誤標「大量支撐區」）；近 60 日爆量紅 K 依現價自動分流為 `【下檔支撐】` 與 `【上方已跌破套牢反壓牆】`。
+  * `compute_rebound_trade_setup()` 修正支撐#2/#3 區間重疊並移除與下跌反彈波衝突之 `0.786深度回檔` 標籤；`compute_relative_strength_and_beta()` 解耦 `Beta <= 0.65` 與 `rs_5d >= 1.0`（消除 `Beta=0.34` 誤標「隨大盤同步」）；無 `forward_eps` 之標的（如金融股）新增 `bvps` / `PB` 價值底參考。
+* **金融股審計分流、隔夜傳導契約鎖定與交棒修復（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：
+  * 針對細分產業／代號屬金融金控之標的（排除「金融、航運與內需服務」大類對航空／電信之誤判）注入金融業財報判讀聲明與 Step 2/7 分流指引，嚴禁以製造業 FCF／負淨負債比誤加高分，並於 `compute_fundamental_features()` 補算 `bvps` 供下游使用。
+  * CIO Prompt（順勢／反彈）鎖定 `overnight_sensitivity.watch_factors` 與 `veto_trigger_hint` 於盤前實際監測之 10 項指標與隔夜新聞（杜絕開出未抓取之 `XLF`／`台指期夜盤`），反彈版增補「上方跳空缺口／跌破套牢牆防反殺與第一反壓保本檢查」指引；修正估值區間標籤為 `保守支撐/合理中樞/樂觀`（不再誤標「現價」）、修復夜間 CIO 段落編號跳號（`【一】~【五】`）、單股舊快取風險重複行與 `news_txt[:450]` 按行截斷防殘字。
+* **盤前增量新聞零重跑、國際摘要強化、外殼防呆與文案淨化（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`services/news_intel_service.py`](/services/news_intel_service.py)、[`quant/signal_audit_service.py`](/quant/signal_audit_service.py)、[`scripts/parser_ai_prompt.py`](/scripts/parser_ai_prompt.py)）**：
+  * `_fetch_overnight_stock_news_delta()` 改以 `enable_ai=False` 僅擷取最新原始新聞做增量比對，`get_stock_intel()` 於 `enable_ai=False` 時完整保留既有 AI 快取不覆寫（省下 07:30 無謂 LLM 呼叫且保住昨夜 `risk_flags`）；國際新聞提煉指引納入日銀／套利平倉與重要半導體財報（博通／美光）。
+  * 晨報 Stage 1 改採正向 Markdown 指示並於後端補上意外程式碼區塊外殼自動剝離防呆；修正 `scripts/parser_ai_prompt.py` 僅對合法 JSON 套用 ```` ```json ````；補淨化校準備忘錄策略顯示名、移除 Prompt 中殘留之 `TAISHIN_AVAILABLE_CASH_TWD`／`Google Sheets`／`prices.csv`／`Python`／`免費輕量 AI` 開發詞。
+* **單元測試（[`tests/test_phase05_data_fixes.py`](/tests/test_phase05_data_fixes.py)、[`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py)、[`tests/test_stage_guards.py`](/tests/test_stage_guards.py)）**：新增 `PostStage1ReviewFixTests` 涵蓋 120 列 `prices.csv` 真 `189MA` 保留、破線套牢牆／量能空洞／BVPS 底、低 Beta 標籤、金融股不誤判航空股、`enable_ai=False` 保留 AI 快取與 `parser_ai_prompt.py` 純 Markdown 呈現。
+
+---
+
 ## [v7.1.0] - 2026-12-09
 ### ✨ 新增功能 & 🔧 優化與修正 — 階段 1：夜間純台股藍圖 × 07:30 私人統一盤前終審官 × 防賣飛混合紀律 × 反事實審計閉環
 * **夜間 4-Agent 職責純化與無損交棒契約（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：

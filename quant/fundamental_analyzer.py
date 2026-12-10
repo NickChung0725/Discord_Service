@@ -1867,14 +1867,29 @@ class FundamentalAnalyzer:
             ma17_anchor_str = "N/A"
 
         title_name = f"{stock_id} {stock_name}".strip()
+        # 僅依細分產業（〉之後、｜之前）、股名或金融專屬代號判斷，避免命中大類「金融、航運與內需服務」而誤判航空／電信股
+        sub_ind_only = ""
+        if "〉" in tax_header_line:
+            sub_ind_only = tax_header_line.split("〉", 1)[1].split("｜", 1)[0].strip()
+        is_financial_entity = bool(
+            re.search(r"金控|銀行|保險|產險|壽險|證券|票券|期貨|金融(?!、航運)", f"{sub_ind_only} {stock_name}")
+            or (len(str(stock_id)) == 4 and str(stock_id).startswith(("28", "5880", "5876", "60")))
+        )
         parts: list[str] = []
-        parts.append(f"【標的：{title_name} — Google Sheets 法人級深度財報與籌碼數據包】")
+        parts.append(f"【標的：{title_name} — 法人級深度財報與籌碼數據包】")
         if tax_header_line:
             parts.append(f"【產業分類與同業定錨】{tax_header_line}")
+        if is_financial_entity:
+            parts.append(
+                "【金融／金控產業財報判讀聲明】本標的屬金融保險／金控業，存款屬營運負債、無傳統製造業存貨與 CCC，"
+                "且存放款與債券部位調整會導致單季 OCF/FCF 劇烈波動（表 3 負數 interest_income 屬間接法現金流量表調節項）。"
+                "請改以 ROE 趨勢、營業費用率、PB（相較每股淨值）、淨利息／手續費收益成長與現金配息率作為體質核心評核依據，"
+                "嚴禁以製造業 FCF 或負淨負債比誤加高分。"
+            )
         parts.append(
-            f"【Python 預先計算估值與技術錨點（請直接引用，嚴禁自行心算除法）】"
+            f"【系統預先計算估值與技術錨點（請直接引用，嚴禁自行心算除法）】"
             f"最新收盤價：{close_str}｜最新 PE：{pe_str}｜PB：{pb_str}｜近一年現金殖利率：{div_yield_str}"
-            f"｜17MA 錨點：{ma17_anchor_str}｜收盤 -4% 硬停損上限價：{stop_4pct_str}"
+            f"｜17MA 錨點：{ma17_anchor_str}｜短線 -4% 風控參考價：{stop_4pct_str}（僅供短線參考，估值區間須依基本面獨立推算）"
         )
 
         # Table 1: IS structure + expense ratio + attribution
@@ -2214,7 +2229,7 @@ class FundamentalAnalyzer:
                     recent_5d[c] = pd.to_numeric(recent_5d[c], errors="coerce").round(2)
 
             lines = [
-                f"\n■ 表 7：近期日線與均線排列動態 (本地 prices.csv｜最新交易日：{latest_date})",
+                f"\n■ 表 7：近期日線與均線排列動態 (歷史日線資料庫｜最新交易日：{latest_date})",
                 (
                     f"- 最新收盤：{close_val:,.2f}｜MA3：{_fmt_ma('MA3')}｜MA17：{_fmt_ma('MA17')}"
                     f"｜MA45：{_fmt_ma('MA45')}｜MA117：{_fmt_ma('MA117')}｜MA189：{_fmt_ma('MA189')}"
@@ -3330,13 +3345,22 @@ class FundamentalAnalyzer:
             combined_q = list(is_map.values())
 
         paid_in_capital_twd = 0.0
+        bvps_val: float | None = None
         if bs_df is not None and not bs_df.empty and "capital_stock" in bs_df.columns:
             sorted_bs = bs_df.sort_values("raw_date") if "raw_date" in bs_df.columns else bs_df
             cap_series = pd.to_numeric(sorted_bs["capital_stock"], errors="coerce").dropna()
             if not cap_series.empty:
-                paid_in_capital_twd = float(cap_series.iloc[-1])
-                if 0 < paid_in_capital_twd < 1e7:
-                    paid_in_capital_twd *= 1e6
+                raw_cap_latest = float(cap_series.iloc[-1])
+                paid_in_capital_twd = raw_cap_latest * 1e6 if 0 < raw_cap_latest < 1e7 else raw_cap_latest
+                if "parent_equity" in sorted_bs.columns and raw_cap_latest > 0:
+                    eq_series = pd.to_numeric(sorted_bs["parent_equity"], errors="coerce").dropna()
+                    if not eq_series.empty:
+                        raw_eq_latest = float(eq_series.iloc[-1])
+                        if raw_eq_latest > 0:
+                            # 依同單位相除求每股淨值（面額 10 元）
+                            cand_bvps = raw_eq_latest / (raw_cap_latest / 10.0)
+                            if 0.5 <= cand_bvps <= 100_000.0:
+                                bvps_val = round(cand_bvps, 2)
 
         if fallback_market_cap is None and paid_in_capital_twd > 0 and close is not None and close > 0:
             fallback_market_cap = (paid_in_capital_twd / 10.0) * float(close)
@@ -3366,7 +3390,7 @@ class FundamentalAnalyzer:
             else:
                 sector_benchmark_pe = 20.0
 
-        return compute_fundamental_features(
+        result_feat = compute_fundamental_features(
             stock_id=stock_id,
             stock_name=stock_name,
             sub_industry=resolved_sub,
@@ -3377,6 +3401,9 @@ class FundamentalAnalyzer:
             sector_benchmark_pe=float(sector_benchmark_pe),
             paid_in_capital_twd=paid_in_capital_twd,
         )
+        if bvps_val is not None and isinstance(getattr(result_feat, "forward_valuation", None), dict):
+            result_feat.forward_valuation["bvps"] = bvps_val
+        return result_feat
 
     def build_ai_fundamental_prompt_block(
         self,

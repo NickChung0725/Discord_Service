@@ -301,5 +301,239 @@ class MarginSegmentSummaryTests(unittest.TestCase):
         self.assertIn("須防中段急跌散戶接刀浮額", pb)
 
 
+class PostStage1ReviewFixTests(unittest.TestCase):
+    def test_precomputed_ma189_preserved_on_120row_prices_csv(self) -> None:
+        from finmind_stock_scanner import backfill_market_regime_ma189, evaluate_market_regime
+
+        n = 120
+        dates = pd.date_range("2026-06-20", periods=n, freq="B")
+        bench = pd.DataFrame(
+            {
+                "date": dates.strftime("%Y-%m-%d"),
+                "close": np.linspace(46000.0, 38633.29, n),
+                "MA189": np.linspace(41000.0, 42495.94, n),
+            }
+        )
+        # 1) evaluate_market_regime 應直接保留 120 列 DataFrame 中已算好的真實 MA189
+        reg_direct = evaluate_market_regime(bench, benchmark_label="TAIEX")
+        self.assertAlmostEqual(float(reg_direct["MA189"]), 42495.94, places=2)
+        self.assertIn("189MA 42,495.94", str(reg_direct["summary"]))
+        self.assertNotIn("189MA 資料不足", str(reg_direct["summary"]))
+
+        # 2) backfill_market_regime_ma189 同時可修「資料不足」與被 120MA 汙染的錯數 (44,726.23 -> 42,495.94)
+        reg_missing = {"summary": "🔴紅燈｜TAIEX（189MA 資料不足）", "MA189": None}
+        self.assertTrue(backfill_market_regime_ma189(reg_missing, bench))
+        self.assertIn("189MA 42,495.94", reg_missing["summary"])
+
+        reg_wrong = {"summary": "🔴紅燈｜TAIEX（189MA 44,726.23）", "MA189": 44726.23}
+        self.assertTrue(backfill_market_regime_ma189(reg_wrong, bench))
+        self.assertIn("189MA 42,495.94", reg_wrong["summary"])
+        self.assertAlmostEqual(float(reg_wrong["MA189"]), 42495.94, places=2)
+
+    def test_broken_bullish_bars_and_low_volume_vacuum_and_bvps_floor(self) -> None:
+        from finmind_stock_scanner import build_strategic_tech_and_chip_package, compute_rebound_trade_setup
+
+        n = 70
+        dates = pd.date_range("2026-08-25", periods=n, freq="B")
+        # 模擬 2886：前段 52~56 元爆量，末段急跌至 45.50 且最後一天 44.10~45.50 量僅 1%
+        closes = np.concatenate([np.linspace(52.0, 54.5, 50), np.linspace(53.0, 45.5, 19), [45.5]])
+        opens = closes - 0.3
+        highs = closes + 0.8
+        lows = closes - 0.5
+        vols = np.concatenate([np.full(50, 50000.0), np.full(19, 60000.0), [20000.0]])
+        vols[45] = 150000.0  # 高檔爆量紅K（低點遠高於 45.50）
+        lows[-1] = 44.10
+        prices = pd.DataFrame(
+            {
+                "date": dates.strftime("%Y-%m-%d"),
+                "open": opens,
+                "high": highs,
+                "low": lows,
+                "close": closes,
+                "volume": vols,
+            }
+        )
+        pkg = build_strategic_tech_and_chip_package(
+            "2886",
+            "兆豐金",
+            prices,
+            annual_cash_dividend=1.75,
+            bvps=27.53,
+            selection_mode="rebound",
+        )
+        pb = str(pkg["prompt_block"])
+        self.assertIn("上方已跌破套牢反壓牆", pb)
+        self.assertIn("下檔量能真空", pb)
+        self.assertIn("每股淨值(BVPS)=27.53元", pb)
+        self.assertNotIn("0.786深度回檔", pb)
+        self.assertNotIn("Python 大量支撐定位器", pb)
+        self.assertNotIn("Python 結構化支撐錨點參考", pb)
+
+        setup = compute_rebound_trade_setup(prices)
+        self.assertIsNotNone(setup)
+        assert setup is not None
+        self.assertIn("短波回測/破線洗盤區", setup["anchor_tiers"]["tier2_steady_washout"])
+
+    def test_low_beta_label_decoupled_from_positive_rs(self) -> None:
+        from finmind_stock_scanner import compute_relative_strength_and_beta
+
+        n = 70
+        dates = pd.date_range("2026-08-25", periods=n, freq="B")
+        rng = np.random.default_rng(42)
+        b_ret = rng.normal(0.0, 0.02, n)
+        # 個股 Beta 約 0.3，但最後 5 日微幅落後大盤
+        s_ret = 0.30 * b_ret + rng.normal(0.0, 0.002, n)
+        b_ret[-5:] = -0.01
+        s_ret[-5:] = -0.012
+        b_close = 40000.0 * np.cumprod(1.0 + b_ret)
+        s_close = 50.0 * np.cumprod(1.0 + s_ret)
+        b_df = pd.DataFrame(
+            {
+                "date": dates.strftime("%Y-%m-%d"),
+                "open": b_close,
+                "high": b_close * 1.005,
+                "low": b_close * 0.995,
+                "close": b_close,
+                "volume": np.full(n, 100000.0),
+            }
+        )
+        s_df = pd.DataFrame(
+            {
+                "date": dates.strftime("%Y-%m-%d"),
+                "open": s_close,
+                "high": s_close * 1.005,
+                "low": s_close * 0.995,
+                "close": s_close,
+                "volume": np.full(n, 20000.0),
+            }
+        )
+        res = compute_relative_strength_and_beta(s_df, b_df)
+        self.assertIsNotNone(res)
+        assert res is not None
+        self.assertLessEqual(float(res["beta_60d"]), 0.65)
+        self.assertIn("低Beta", str(res["rs_tag"]))
+        self.assertNotIn("隨大盤同步", str(res["rs_tag"]))
+
+    def test_news_intel_enable_ai_false_preserves_existing_ai_cache(self) -> None:
+        import json
+        import tempfile
+        from datetime import datetime, timezone
+        from pathlib import Path
+        from unittest.mock import patch
+
+        from services.news_intel_service import get_stock_intel
+
+        with tempfile.TemporaryDirectory() as td:
+            cdir = Path(td)
+            cache_file = cdir / "stock_2886.json"
+            old_ts = datetime(2026, 12, 9, 14, 0, tzinfo=timezone.utc).timestamp()
+            cache_file.write_text(
+                json.dumps(
+                    {
+                        "stock_id": "2886",
+                        "stock_name": "兆豐金",
+                        "as_of": "2026-12-09T22:00:00+08:00",
+                        "mode": "ai",
+                        "model_version": "gemini-3.5-flash-lite",
+                        "calendar_events": [],
+                        "factset_consensus": [],
+                        "recent_catalysts": ["既有催化"],
+                        "risk_flags": ["子公司訴訟風險 [12-04｜公開資訊觀測站]"],
+                        "outlook_claims": ["前十月獲利創高"],
+                        "outlook_has_substance": True,
+                        "raw_recent_articles": [],
+                        "raw_outlook_articles": [],
+                        "recent_fetched_at_epoch": old_ts,
+                        "outlook_fetched_at_epoch": old_ts,
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            fake_bundle = {
+                "calendar_events": [],
+                "factset_articles": [],
+                "recent_articles": [
+                    {
+                        "title": "隔夜新重訊",
+                        "source": "公開資訊觀測站",
+                        "mm_dd": "12-10",
+                        "pub_ts": datetime(2026, 12, 9, 23, 0, tzinfo=timezone.utc).timestamp(),
+                        "body": "測試內文",
+                    }
+                ],
+                "outlook_articles": [],
+            }
+            now_morning = datetime(2026, 12, 9, 23, 30, tzinfo=timezone.utc)
+            with patch("services.news_intel_service.fetch_stock_news_bundle", return_value=fake_bundle):
+                card = get_stock_intel(
+                    "2886",
+                    "兆豐金",
+                    enable_ai=False,
+                    cache_dir=cdir,
+                    recent_ttl_seconds=3 * 3600,
+                    now_utc=now_morning,
+                )
+            self.assertEqual(len(card.raw_recent_articles), 1)
+            self.assertEqual(card.risk_flags, ["子公司訴訟風險 [12-04｜公開資訊觀測站]"])
+            # 磁碟快取未被 fallback_excerpt 覆寫
+            on_disk = json.loads(cache_file.read_text(encoding="utf-8"))
+            self.assertEqual(on_disk["mode"], "ai")
+            self.assertEqual(on_disk["risk_flags"], ["子公司訴訟風險 [12-04｜公開資訊觀測站]"])
+
+    def test_parser_ai_prompt_keeps_markdown_unwrapped_and_audit_memo_clean(self) -> None:
+        import importlib.util
+        import tempfile
+        from pathlib import Path
+        from quant import signal_audit_service as sas
+
+        spec = importlib.util.spec_from_file_location("parser_ai_prompt", Path("scripts/parser_ai_prompt.py"))
+        assert spec and spec.loader
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        md_in = "# 🌅 台股盤前實戰戰略書\n\n- 重點一"
+        md_out = mod.format_response(md_in)
+        self.assertNotIn("```json", md_out)
+        self.assertIn("# 🌅 台股盤前實戰戰略書", md_out)
+
+        json_out = mod.format_response('{"ok": true}')
+        self.assertIn("```json", json_out)
+        self.assertIn('"ok": true', json_out)
+
+        with tempfile.TemporaryDirectory() as td:
+            db_path = Path(td) / "audit.db"
+            store = sas.SignalAuditStore(db_path)
+            sig_date = pd.Timestamp.now().strftime("%Y-%m-%d")
+            store.record_signal(
+                {
+                    "signal_date": sig_date,
+                    "strategy_id": "rebound_2200",
+                    "stock_id": "2886",
+                    "stock_name": "兆豐金",
+                    "pick_category": sas.CATEGORY_TOP_PICK,
+                    "scanner_signal_type": "REBOUND_TOUCH_HOLD",
+                    "ai_verdict_grade": "A",
+                    "execution_strategy_type": "STYLE_B_PULLBACK",
+                    "close_t": 45.5,
+                    "chase_limit_price": 45.8,
+                    "hard_stop_loss": 43.5,
+                    "tp1_price": 49.1,
+                    "deterministic_rr_ratio": 2.5,
+                }
+            )
+            import sqlite3
+            from contextlib import closing
+            with closing(sqlite3.connect(str(db_path))) as conn:
+                conn.execute(
+                    "UPDATE signal_audit_log SET outcome_status_10d = ?, net_return_10d_pct = ? WHERE stock_id = ?",
+                    (sas.OUTCOME_TP1, 8.0, "2886"),
+                )
+                conn.commit()
+            memo = sas.build_recent_audit_calibration_memo(db_path, strategy_id="rebound_2200", lookback_days=30)
+            self.assertIn("長均線反彈策略", memo)
+            self.assertNotIn("rebound_2200", memo)
+
+
 if __name__ == "__main__":
     unittest.main()

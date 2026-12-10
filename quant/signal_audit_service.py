@@ -1382,11 +1382,16 @@ def build_recent_audit_calibration_memo(
     except Exception:  # noqa: BLE001
         return "（近 30 日結算資料庫讀取失敗，略過校準備忘錄。）"
 
+    strat_display = {
+        "alignment_2130": "順勢突破策略",
+        "rebound_2200": "長均線反彈策略",
+    }.get(str(strategy_id or "").strip().lower(), str(strategy_id or "核心選股策略"))
+
     top_rows = [r for r in rows if str(r.get("pick_category") or "").upper() in ("", CATEGORY_TOP_PICK)]
     veto_rows = [r for r in rows if str(r.get("pick_category") or "").upper() == CATEGORY_CIO_VETO]
     n_tot = len(top_rows)
     if n_tot == 0:
-        return f"（策略 `{strategy_id}` 近 {lookback_days} 日尚無已結算 TOP_PICK 樣本 n=0。）"
+        return f"（{strat_display} 近 {lookback_days} 日尚無已結算嚴選樣本 n=0。）"
 
     n_win = sum(1 for r in top_rows if r.get("outcome_status_10d") in (OUTCOME_TP1, OUTCOME_TP2))
     n_sl = sum(1 for r in top_rows if r.get("outcome_status_10d") == OUTCOME_STOP)
@@ -1407,7 +1412,7 @@ def build_recent_audit_calibration_memo(
         else f"統計樣本 n={n_tot}（近 {lookback_days} 日已結算）"
     )
     parts = [
-        f"- **近 {lookback_days} 日實戰校準 (`{strategy_id}`)**：{warn_line}",
+        f"- **近 {lookback_days} 日實戰校準（{strat_display}）**：{warn_line}",
         f"  - TOP_PICK 成交 {n_tot - n_unf}/{n_tot} 筆（踏空率 {n_unf / n_tot * 100:.0f}%）｜停利勝率 {n_win / n_filled * 100:.0f}% ({n_win}勝/{n_sl}停損/{n_expired}到期結算)｜成交均報酬 {avg_ret:+.2f}%｜洗盤被掃 {n_whip} 筆",
     ]
     if veto_rows:

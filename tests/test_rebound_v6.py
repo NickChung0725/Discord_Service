@@ -298,7 +298,7 @@ class ReboundV6Tests(unittest.TestCase):
             selection_mode="trend",
         )
         block = str(pkg["prompt_block"])
-        self.assertIn("Python 大量支撐定位器", block)
+        self.assertIn("系統量化量價結構定位器", block)
         self.assertIn("下檔大量支撐區 #1", block)
         self.assertIn("法人買超持倉成本錨點 (VWAP)", block)
         self.assertIn("近 20 個交易日「價、量、五線歷史均線、KD/RSI/MACD、外資與投信、融資」逐日對齊明細表", block)

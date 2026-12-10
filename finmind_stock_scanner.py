@@ -692,10 +692,20 @@ def compute_rebound_trade_setup(
         if rr_ratio < RR_WARNING_THRESHOLD:
             rr_warning = "POOR_RR_RATIO"
 
-    tier2_low = round_tw_tick(min(p_fib_786, buy_low * 0.985))
-    tier2_high = round_tw_tick(max(p_fib_786, buy_low * 0.992))
+    tier2_high = round_tw_tick(min(max(p_fib_786, buy_low * 0.992), buy_low * 0.995))
+    if tier2_high >= buy_low:
+        tier2_high = round_tw_tick(buy_low * 0.99)
+    tier2_low = round_tw_tick(min(p_fib_786, buy_low * 0.985, tier2_high))
     tier3_low = round_tw_tick(l12)
-    tier3_high = round_tw_tick(max(l12 * 1.015, hard_stop + 0.5 * atr))
+    raw_tier3_high = round_tw_tick(max(l12 * 1.015, hard_stop + 0.5 * atr))
+    # 嚴格避免支撐#3 與支撐#2 區間重疊
+    tier3_high = round_tw_tick(min(raw_tier3_high, tier2_low * 0.995)) if tier2_low > tier3_low else tier3_low
+    if tier3_high < tier3_low:
+        tier3_high = tier3_low
+
+    def _fmt_band(lo_v: float, hi_v: float) -> str:
+        lo_s, hi_s = (lo_v, hi_v) if lo_v <= hi_v else (hi_v, lo_v)
+        return f"{hi_s:.2f}" if abs(hi_s - lo_s) < 1e-6 else f"{lo_s:.2f}~{hi_s:.2f}"
 
     return {
         "signal_type": SIGNAL_STYLE_B_PULLBACK,
@@ -721,12 +731,9 @@ def compute_rebound_trade_setup(
         "tier2_price": tier2_high,
         "tier3_price": tier3_high,
         "anchor_tiers": {
-            "tier1_aggressive_support": (
-                f"{buy_high:.2f}" if abs(buy_high - buy_low) < 1e-6 else f"{buy_low:.2f}~{buy_high:.2f}"
-            )
-            + f"（{resolved_ma_name or '長均線'}與整數關卡）",
-            "tier2_steady_washout": f"{tier2_low:.2f}~{tier2_high:.2f}（0.786深度回檔/破線洗盤區）",
-            "tier3_extreme_left_foot": f"{tier3_low:.2f}~{tier3_high:.2f}（前波左腳低點防守區）",
+            "tier1_aggressive_support": f"{_fmt_band(buy_low, buy_high)}（{resolved_ma_name or '長均線'}與整數關卡）",
+            "tier2_steady_washout": f"{_fmt_band(tier2_low, tier2_high)}（短波回測/破線洗盤區）",
+            "tier3_extreme_left_foot": f"{_fmt_band(tier3_low, tier3_high)}（前波左腳低點防守區）",
         },
     }
 
@@ -809,7 +816,7 @@ def compute_relative_strength_and_beta(
     if rs_5d is None and rs_20d is None and beta_60d is None:
         return None
 
-    # 抗跌／強弱風格標籤
+    # 抗跌／強弱風格標籤（解耦低 Beta 波動屬性與短線 RS 強弱，避免 Beta=0.34 被誤標「隨大盤同步」）
     tag = "➖ 隨大盤同步"
     if beta_60d is not None and beta_60d <= 0.85 and (rs_5d or 0.0) >= 1.0:
         tag = "🛡️ 低Beta相對抗跌防禦"
@@ -817,6 +824,8 @@ def compute_relative_strength_and_beta(
         tag = "🔥 強於大盤領漲強勢"
     elif beta_60d is not None and beta_60d >= 1.25 and (rs_5d or 0.0) <= -2.0:
         tag = "⚠️ 高Beta補跌弱勢"
+    elif beta_60d is not None and beta_60d <= 0.65:
+        tag = "🛡️ 低Beta低波動防禦（短線偏弱修正）" if (rs_5d or 0.0) <= -2.0 else "🛡️ 低Beta低波動防禦（短線同步整理）"
     elif (rs_5d or 0.0) <= -2.0 and (rs_20d or 0.0) <= -3.0:
         tag = "⚠️ 弱於大盤修正"
 
@@ -1003,6 +1012,7 @@ def build_strategic_tech_and_chip_package(
     forward_eps: float | None = None,
     peer_median_pe: float | None = None,
     annual_cash_dividend: float | None = None,
+    bvps: float | None = None,
     selection_mode: str = "trend",
     table_days: int = 20,
 ) -> dict[str, object]:
@@ -1085,18 +1095,29 @@ def build_strategic_tech_and_chip_package(
         if not below_bins:
             # 若現價正落於最低分箱內，退而允許區間中點 <= 現價
             below_bins = [b for b in sorted_bins if b[2] <= close_t and b[3] > 0]
-        for rank_i, (b_lo, b_hi, _b_mid, v_sum) in enumerate(below_bins[:2], start=1):
+        significant_below = [b for b in below_bins if (b[3] / total_v60 * 100.0) >= 5.0]
+        if significant_below:
+            for rank_i, (b_lo, b_hi, _b_mid, v_sum) in enumerate(significant_below[:2], start=1):
+                share_pct = round(v_sum / total_v60 * 100.0, 1)
+                lo_t, hi_t = round_tw_tick(b_lo), round_tw_tick(b_hi)
+                zone_txt = f"{lo_t:.2f}" if lo_t == hi_t else f"{lo_t:.2f}~{hi_t:.2f}"
+                lower_support_nodes.append(
+                    f"下檔大量支撐區 #{rank_i}：{zone_txt} 元"
+                    f"（累計 {int(v_sum):,} 張，佔60日量 {share_pct}%）"
+                )
+        elif below_bins:
+            b_lo, b_hi, _b_mid, v_sum = below_bins[0]
             share_pct = round(v_sum / total_v60 * 100.0, 1)
             lo_t, hi_t = round_tw_tick(b_lo), round_tw_tick(b_hi)
             zone_txt = f"{lo_t:.2f}" if lo_t == hi_t else f"{lo_t:.2f}~{hi_t:.2f}"
             lower_support_nodes.append(
-                f"下檔大量支撐區 #{rank_i}：{zone_txt} 元"
-                f"（累計 {int(v_sum):,} 張，佔60日量 {share_pct}%）"
+                f"⚠️ 下檔量能真空／Support POC 空洞（現價下方最大量僅在 {zone_txt} 元，"
+                f"累計 {int(v_sum):,} 張、佔60日量 {share_pct}% < 5%，非厚實大量支撐）"
             )
     if not lower_support_nodes:
-        lower_support_nodes.append(f"現價處於近60日底部區（60日最低 {round_tw_tick(p_min_60):.2f} 元）")
+        lower_support_nodes.append(f"⚠️ 現價處於近60日底部量能空洞區（60日最低 {round_tw_tick(p_min_60):.2f} 元）")
 
-    # 1B. 近60日前3大「爆量紅K／長下影線承接日」防守低點
+    # 1B. 近60日前3大「爆量紅K／長下影線承接日」依現價自動分流（下檔支撐 vs 已跌破轉上方套牢反壓牆）
     bull_mask = (w60["vol_lots"] >= w60["vol_ma20_lots"] * 1.2) & (
         (w60["close"] >= w60["open"])
         | ((w60[["open", "close"]].min(axis=1) - w60["low"]) >= (w60["high"] - w60["low"]) * 0.38)
@@ -1105,13 +1126,26 @@ def build_strategic_tech_and_chip_package(
     if bull_bars.empty:
         bull_bars = w60.nlargest(3, "vol_lots")
     key_bullish_bars: list[str] = []
+    support_bull_bars: list[str] = []
+    broken_bull_bars: list[str] = []
     for _, brow in bull_bars.iterrows():
         f_txt = f"，外資{brow['foreign_net_lots']:+.0f}張" if pd.notna(brow.get("foreign_net_lots")) else ""
         t_txt = f"，投信{brow['trust_net_lots']:+.0f}張" if pd.notna(brow.get("trust_net_lots")) else ""
-        key_bullish_bars.append(
-            f"[{brow['date_str']}] 爆量 {int(brow['vol_lots']):,} 張（20MA量 {int(brow['vol_ma20_lots']):,} 張）"
-            f"｜鐵板防守低點 {float(brow['low']):.2f} 元 ～ 收盤 {float(brow['close']):.2f} 元{t_txt}{f_txt}"
-        )
+        b_low = float(brow["low"])
+        b_close = float(brow["close"])
+        if b_low <= close_t * 1.005:
+            item_txt = (
+                f"[{brow['date_str']}] 爆量 {int(brow['vol_lots']):,} 張（20MA量 {int(brow['vol_ma20_lots']):,} 張）"
+                f"｜下檔防守低點 {b_low:.2f} 元 ～ 收盤 {b_close:.2f} 元{t_txt}{f_txt}"
+            )
+            support_bull_bars.append(item_txt)
+        else:
+            item_txt = (
+                f"[{brow['date_str']}] 爆量 {int(brow['vol_lots']):,} 張（20MA量 {int(brow['vol_ma20_lots']):,} 張）"
+                f"｜⚠️已跌破轉上方套牢反壓牆（原低點 {b_low:.2f} 元 ～ 收盤 {b_close:.2f} 元）{t_txt}{f_txt}"
+            )
+            broken_bull_bars.append(item_txt)
+        key_bullish_bars.append(item_txt)
 
     # 1C. 投信／外資近20日與60日買超加權成本均價 (Institutional VWAP) 與最大買超日
     def _calc_inst_vwap(df_window: pd.DataFrame, col_name: str) -> float | None:
@@ -1253,6 +1287,11 @@ def build_strategic_tech_and_chip_package(
             val_floors.append(
                 f"本業前瞻EPS={forward_eps:.2f}元（保守估值底{conservative_pe:.1f}x PE={pe_floor:.2f}元）"
             )
+    elif bvps and bvps > 0:
+        pb_now = close_t / bvps
+        val_floors.append(
+            f"每股淨值(BVPS)={bvps:.2f}元（現價 PB={pb_now:.2f}x｜1.0x PB淨值底={round_tw_tick(bvps):.2f}元／1.3x PB參考={round_tw_tick(bvps * 1.3):.2f}元）"
+        )
     if annual_cash_dividend and annual_cash_dividend > 0:
         div_4pct_floor = round_tw_tick(annual_cash_dividend / 0.04)
         val_floors.append(f"4%殖利率保護價={div_4pct_floor:.2f}元")
@@ -1392,9 +1431,23 @@ def build_strategic_tech_and_chip_package(
             if tdcc_summary_info
             else []
         ),
-        "- **🎯 【Python 大量支撐定位器（一眼看出下檔鐵板支撐價位）】**：",
+        "- **🎯 【系統量化量價結構定位器（自動區分下檔支撐 vs 上方套牢反壓）】**：",
         f"  1. **60日分價量密集區 (Volume Profile)**：全區最大量 POC={round_tw_tick(poc_60d):.2f} 元｜70%籌碼密集區 VAL={val_60d:.2f} ~ VAH={vah_60d:.2f} 元｜" + "；".join(lower_support_nodes),
-        "  2. **近60日關鍵爆量紅K／長下影承接防守價**：" + ("；".join(key_bullish_bars) if key_bullish_bars else "無明顯爆量紅K"),
+        (
+            "  2. **近60日關鍵爆量紅K／長下影線位階（依現價分流）**："
+            + (
+                " ｜ ".join(
+                    part
+                    for part in (
+                        ("【下檔支撐】" + "；".join(support_bull_bars)) if support_bull_bars else "",
+                        ("【上方已跌破套牢反壓牆】" + "；".join(broken_bull_bars)) if broken_bull_bars else "",
+                    )
+                    if part
+                )
+                if (support_bull_bars or broken_bull_bars)
+                else "無明顯爆量紅K"
+            )
+        ),
         (
             f"  3. **法人買超持倉成本錨點 (VWAP)**：投信 20日成本={f'{trust_vwap_20:.2f}元' if trust_vwap_20 else '無買超'} / 60日成本={f'{trust_vwap_60:.2f}元' if trust_vwap_60 else '無買超'}"
             f"｜外資 20日成本={f'{foreign_vwap_20:.2f}元' if foreign_vwap_20 else '無買超'} / 60日成本={f'{foreign_vwap_60:.2f}元' if foreign_vwap_60 else '無買超'}"
@@ -1407,7 +1460,7 @@ def build_strategic_tech_and_chip_package(
             + ("；".join(unfilled_up_gaps[-2:] + unfilled_down_gaps[-2:]) if (unfilled_up_gaps or unfilled_down_gaps) else "無未回補缺口")
         ),
         "- **🛡️ 基本面價值鐵底參考**：" + (" ｜ ".join(val_floors) if val_floors else "依長均線與前波低點防守"),
-        f"- **🧭 Python 結構化支撐錨點參考（現價 {close_t:.2f}；供 CIO 依盤勢自主擇優劇本，非強制三階）**：支撐#1 {t1_ref}｜支撐#2 {t2_ref}｜支撐#3 {t3_ref}｜結構硬停損參考 {hard_sl:.2f}｜TP1參考 {tp1_def:.2f}",
+        f"- **🧭 系統量化支撐錨點參考（現價 {close_t:.2f}；供 CIO 依盤勢自主擇優劇本，非強制三階）**：支撐#1 {t1_ref}｜支撐#2 {t2_ref}｜支撐#3 {t3_ref}｜結構硬停損參考 {hard_sl:.2f}｜TP1參考 {tp1_def:.2f}",
         f"- **📊 近 {len(w_table)} 個交易日「價、量、五線歷史均線、KD/RSI/MACD、外資與投信、融資」逐日對齊明細表**：",
         "",
         *table_lines,
@@ -3250,6 +3303,20 @@ def evaluate_market_regime(
     if benchmark_prices is None or benchmark_prices.empty or "close" not in benchmark_prices.columns:
         return default_regime
 
+    # 若輸入 DataFrame（如 6 個月截留版 prices.csv）已內含完整預計算 MA189，先保留最新值避免 add_moving_averages(min_periods=189) 洗成 NaN
+    precomputed_ma189: float | None = None
+    if "MA189" in benchmark_prices.columns:
+        try:
+            tmp_bp = benchmark_prices.copy()
+            if "date" in tmp_bp.columns:
+                tmp_bp["_d_sort"] = pd.to_datetime(tmp_bp["date"], errors="coerce")
+                tmp_bp = tmp_bp.sort_values("_d_sort")
+            pre_s = pd.to_numeric(tmp_bp["MA189"], errors="coerce").dropna()
+            if not pre_s.empty:
+                precomputed_ma189 = float(pre_s.iloc[-1])
+        except Exception:  # noqa: BLE001
+            precomputed_ma189 = None
+
     try:
         analyzed = add_moving_averages(benchmark_prices)
     except Exception:
@@ -3265,7 +3332,7 @@ def evaluate_market_regime(
     ma45 = float(latest["MA45"])
     ma117 = float(latest["MA117"]) if pd.notna(latest.get("MA117")) else ma45
     ma189_raw = latest.get("MA189")
-    ma189 = float(ma189_raw) if pd.notna(ma189_raw) else None
+    ma189 = float(ma189_raw) if pd.notna(ma189_raw) else precomputed_ma189
 
     prev_ma17 = float(usable.iloc[-2]["MA17"]) if len(usable) >= 2 else ma17
     prev_ma45 = float(usable.iloc[-2]["MA45"]) if len(usable) >= 2 else ma45
@@ -3353,24 +3420,52 @@ def backfill_market_regime_ma189(
     market_regime: dict[str, Any] | None,
     benchmark_prices: pd.DataFrame | None,
 ) -> bool:
-    """v7.0.3：以完整 TAIEX 日線補齊大盤紅綠燈摘要中的「189MA 資料不足」（與下方逐日表同源，杜絕前後矛盾）。"""
+    """v7.0.3+：以完整 TAIEX 日線補齊大盤紅綠燈摘要中的「189MA 資料不足」或不一致數值。
+
+    優先採用 `prices.csv` 已預計算之真實 `MA189` 欄位（避免僅截留 6 個月 ~120 筆日線時，
+    重跑 `add_moving_averages(min_periods=189)` 將真實 189MA 洗成 NaN）；僅在欄位缺漏時才重算。
+    """
     if not isinstance(market_regime, dict):
         return False
     summary = str(market_regime.get("summary") or "")
-    if "189MA 資料不足" not in summary:
-        return False
     if benchmark_prices is None or benchmark_prices.empty or "close" not in benchmark_prices.columns:
         return False
-    try:
-        analyzed = add_moving_averages(benchmark_prices)
-        ma_series = analyzed["MA189"].dropna()
-    except Exception:  # noqa: BLE001
+
+    ma189: float | None = None
+    if "MA189" in benchmark_prices.columns:
+        try:
+            tmp_bp = benchmark_prices.copy()
+            if "date" in tmp_bp.columns:
+                tmp_bp["_d_sort"] = pd.to_datetime(tmp_bp["date"], errors="coerce")
+                tmp_bp = tmp_bp.sort_values("_d_sort")
+            pre_s = pd.to_numeric(tmp_bp["MA189"], errors="coerce").dropna()
+            if not pre_s.empty:
+                ma189 = float(pre_s.iloc[-1])
+        except Exception:  # noqa: BLE001
+            ma189 = None
+
+    if ma189 is None:
+        try:
+            analyzed = add_moving_averages(benchmark_prices)
+            ma_series = analyzed["MA189"].dropna()
+            if not ma_series.empty:
+                ma189 = float(ma_series.iloc[-1])
+        except Exception:  # noqa: BLE001
+            return False
+
+    if ma189 is None or ma189 <= 0:
         return False
-    if ma_series.empty:
+
+    prev_ma189 = _parse_optional_float(market_regime.get("MA189"))
+    needs_update = ("189MA 資料不足" in summary) or (prev_ma189 is None) or (abs(prev_ma189 - ma189) >= 1.0)
+    if not needs_update:
         return False
-    ma189 = float(ma_series.iloc[-1])
+
     market_regime["MA189"] = round(ma189, 2)
-    market_regime["summary"] = summary.replace("189MA 資料不足", f"189MA {ma189:,.2f}")
+    if "189MA 資料不足" in summary:
+        market_regime["summary"] = summary.replace("189MA 資料不足", f"189MA {ma189:,.2f}")
+    elif "189MA " in summary:
+        market_regime["summary"] = re.sub(r"189MA\s+[0-9,]+(?:\.[0-9]+)?", f"189MA {ma189:,.2f}", summary, count=1)
     return True
 
 

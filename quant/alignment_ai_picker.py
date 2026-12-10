@@ -1709,7 +1709,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【三、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
+                "【二、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
                 calibration_memo.strip(),
             ]
         )
@@ -1717,7 +1717,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【四、產業研究總監跨股 PK 推理與總評交棒】",
+                "【三、產業研究總監跨股 PK 推理與總評交棒】",
                 f"- 跨股 PK 推理：{cross_stock_pk_reasoning.strip()}" if cross_stock_pk_reasoning.strip() else "",
                 f"- 產業趨勢總評：{selection_summary.strip()}" if selection_summary.strip() else "",
             ]
@@ -1726,14 +1726,14 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【五、獨立紅軍風控官逐檔質詢與進場節奏診斷】",
+                "【四、獨立紅軍風控官逐檔質詢與進場節奏診斷】",
                 red_team_block.strip(),
             ]
         )
     sections.extend(
         [
             "\n==================================================",
-            f"【六、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 三大大量支撐定位器】",
+            f"【五、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 系統量化結構定位器】",
             "\n\n---\n\n".join(strategic_blocks),
         ]
     )
@@ -2142,6 +2142,7 @@ async def execute_v61_quality_and_strategic_pipeline(
             if not div_vals.empty:
                 ann_div = float(div_vals.iloc[-1])
 
+        bvps_val = _parse_optional_num(fwd_val.get("bvps")) if isinstance(fwd_val, Mapping) else None
         pkg = build_strategic_tech_and_chip_package(
             sid,
             sname,
@@ -2153,6 +2154,7 @@ async def execute_v61_quality_and_strategic_pipeline(
             forward_eps=fwd_eps,
             peer_median_pe=peer_pe,
             annual_cash_dividend=ann_div,
+            bvps=bvps_val,
             selection_mode=selection_mode,
         )
         tech_packages[sid] = pkg
@@ -2172,20 +2174,33 @@ async def execute_v61_quality_and_strategic_pipeline(
             f"- **產業研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
             f"- **法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
         ]
-        if q_item.get("bear_case_and_rebuttal"):
-            block_lines.append(f"- **產業研究總監自評風險與反方重點**：{q_item['bear_case_and_rebuttal']}")
+        bear_txt = str(q_item.get("bear_case_and_rebuttal") or "").strip()
+        if bear_txt:
+            block_lines.append(f"- **產業研究總監自評風險與反方重點**：{bear_txt}")
         rt_assumptions = q_item.get("assumptions_for_red_team") or []
         if isinstance(rt_assumptions, list) and rt_assumptions:
-            block_lines.append("- **交棒紅軍必查假設**：" + "；".join(str(a) for a in rt_assumptions))
+            rt_joined = "；".join(str(a).strip() for a in rt_assumptions if str(a).strip())
+            if rt_joined and rt_joined != bear_txt:
+                block_lines.append("- **交棒紅軍必查假設**：" + rt_joined)
         if str(q_item.get("stage1_valuation_band_twd") or "").strip():
-            block_lines.append("- **基本面估值區間（悲觀/現價/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
+            block_lines.append("- **基本面估值區間（保守支撐/合理中樞/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
         if str(q_item.get("stage1_catalyst_timeline") or "").strip():
             block_lines.append("- **基本面催化劑時間軸**：" + str(q_item["stage1_catalyst_timeline"]))
         if sid in stock_intel_by_sid:
             s_card, s_reactions = stock_intel_by_sid[sid]
             news_txt = render_cross_stock_block(s_card, aligned_reactions=s_reactions)
             if news_txt.strip():
-                block_lines.append("- **近期重大事件日曆與量價反應（精煉版）**：\n" + news_txt[:450])
+                # 按完整行截斷，杜絕在字元邊界硬切造成「- [2026-」殘字
+                safe_news_lines: list[str] = []
+                for n_line in news_txt.splitlines():
+                    if not n_line.strip():
+                        continue
+                    if len(safe_news_lines) >= 6:
+                        break
+                    trimmed = n_line if len(n_line) <= 160 else (n_line[:157].rstrip() + "…")
+                    safe_news_lines.append(trimmed)
+                if safe_news_lines:
+                    block_lines.append("- **近期重大事件日曆與量價反應（精煉版）**：\n" + "\n".join(safe_news_lines))
         from ai_committee_schemas import anonymize_exposure_for_prompt
 
         block_lines.extend(
@@ -4303,6 +4318,7 @@ def dump_strategic_layout_prompt_only(
 
     from taishin_portfolio_service import evaluate_candidate_exposure, load_portfolio_exposure_inputs
     from finmind_stock_scanner import (
+        backfill_market_regime_ma189,
         build_market_daily_trend_block,
         build_strategic_tech_and_chip_package,
         compensate_ex_dividend_gaps,
@@ -4329,6 +4345,11 @@ def dump_strategic_layout_prompt_only(
         if not b_sub.empty:
             bench_prices_df = b_sub
             break
+
+    try:
+        backfill_market_regime_ma189(market_regime, bench_prices_df)
+    except Exception:  # noqa: BLE001
+        pass
 
     cache: FundamentalCacheManager | None = None
     analyzer: FundamentalAnalyzer | None = None
@@ -4441,6 +4462,7 @@ def dump_strategic_layout_prompt_only(
             if not div_vals.empty:
                 ann_div = float(div_vals.iloc[-1])
 
+        bvps_val = _parse_optional_num(fwd_val.get("bvps")) if isinstance(fwd_val, Mapping) else None
         pkg = build_strategic_tech_and_chip_package(
             sid,
             sname,
@@ -4452,6 +4474,7 @@ def dump_strategic_layout_prompt_only(
             forward_eps=fwd_eps,
             peer_median_pe=peer_pe,
             annual_cash_dividend=ann_div,
+            bvps=bvps_val,
             selection_mode=selection_mode,
         )
 

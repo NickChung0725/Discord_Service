@@ -629,7 +629,7 @@ def get_expected_watermarks(today: date) -> tuple[str, str]:
 PROMPT_TEMPLATES: dict[str, str] = {
     "system_rules": (
         "【數據包引用與防偽鐵則】\n"
-        "請嚴格根據下方由系統從 Google Sheets 快取資料庫與本地價格庫提取的真實數據進行分析：\n"
+        "請嚴格根據下方由系統財報資料庫與歷史價量資料庫提取的真實數據進行分析：\n"
         "1. 數據精確性：引用任何數據時，必須明確標註期別（如 2026Q2 或 2026-09）與精確數值；嚴禁將季度(Q)與月份(M)混用（如嚴禁寫出 2026Q9）。\n"
         "2. 零捏造與免心算原則：所有三率、費用率、CCC、FCF、EBITDA、成長率、均線、PE、PB、殖利率與乖離率皆已由系統後端精確算妥，請直接引用表格與標頭數字，嚴禁自行重新計算或捏造表格外數據。"
     ),
@@ -658,7 +658,8 @@ PROMPT_TEMPLATES: dict[str, str] = {
   分析近 8 季（表 1）毛利率、營益率與營業費用率是「三率連續擴張、本業轉佳、持平震盪、毛利受壓、還是本業虧損」？檢視業外佔稅前淨利比（non_op_share_pct = 業外淨收支 ÷ 稅前淨利；絕對值 > 20% 代表顯著受業外匯兌/轉投資/處分損益影響；若本業微利接近損益兩平時分母極小會導致該比率飆高，請同步對照 op_margin_pct 與 parent_net_margin_pct 差額），判斷單季 EPS 與 TTM EPS 是否受業外一次性損益扭曲。
 - Step 2【營運資金、先行指標與現金流定性】：
   結合表 2（DIO/DSO/DPO/CCC、合約負債）與表 3、表 4（OCF、CapEx、FCF、ROE、淨負債比）。
-  * 關鍵定性：將自由現金流（free_cf）明確定性為以下四類之一：
+  * **金融／金控／銀行／保險業專屬分流規則**：若標的屬金融保險或金控銀行業，其存貨／應收／CCC 與傳統有息負債比均不適用，存款負債會使總負債龐大，且存放款／債券部位變動會造成單季 OCF 與 FCF 劇烈正負震盪（表 3 負數 `interest_income` 亦屬間接法現金流量表調節項）。**嚴禁因單季 OCF 巨幅為正或 `total_debt=0`（淨負債比為負）而判定其為製造業意義的「低槓桿／充沛自由現金流」並額外加分**；請改以 **ROE 趨勢、營業費用率改善、淨利息／手續費收益成長、PB 淨值倍數（相較每股淨值）與現金配息率穩定度** 進行評估。
+  * 關鍵定性：將自由現金流（free_cf）明確定性為以下四類之一（金融業若缺乏傳統 CapEx 結構，請依獲利含金量與配息能力客觀定性並於文字說明金融業特性）：
     1.「充沛正現金流」（單季與累計 FCF 穩定為正，且 OCF/NI > 80%）
     2.「戰略擴產型流出」（單季 FCF 為負，但 ROE >= 15% + 合約負債或營收高成長 + CapEx 顯著投入）
     3.「營運資金短期佔用」（單季 FCF 為負，主因旺季備料或應收帳款季節性增加，但本業獲利穩健）
@@ -692,12 +693,12 @@ PROMPT_TEMPLATES: dict[str, str] = {
 - Step 7【綜合亮點、風險、最終評分與一句話結論】：
   * 核心亮點（1~4 點，含期別與精確數字）
   * 核心風險（1~4 點，含期別與精確數字，所有觸發之硬傷必須全數列出）
-  * 0~100 分體質評分（基準分 60 分：本業三率與 ROE 趨勢 ±15 分、現金流與資產負債健康度 ±10 分、營收動能與法說兌現度 ±10 分、籌碼與量價位階 ±5 分。注意：若觸發正乖離 > +12% 或量比 > 4.0x，量價位階項目強制扣 5 分）
+  * 0~100 分體質評分（基準分 60 分：本業三率與 ROE 趨勢 ±15 分、現金流與資產負債健康度 ±10 分【金融業改以 ROE 品質、PB 估值與配息穩定度評核，嚴禁對銀行存放款造成的巨額 OCF 或負淨負債比誤給高分】、營收動能與法說兌現度 ±10 分、籌碼與量價位階 ±5 分。注意：若觸發正乖離 > +12% 或量比 > 4.0x，量價位階項目強制扣 5 分）
   * 一句話核心結論
 
 【輸出格式硬性規定】
 先依上述精煉紀律輸出 Step 1 ~ Step 7 審計筆記（合計約 1,500 ~ 2,200 字，勿逐季抄表）；最後另起一行輸出標記 ===SUMMARY_JSON=== ，
-其後只放一個合法 JSON 物件（不要使用 markdown 程式碼區塊，嚴禁換行未閉合），每個字串欄位不超過 200 字：
+其後只放一個合法 JSON 物件（不要使用 markdown 程式碼區塊，嚴禁換行未閉合），每個字串欄位不超過 200 字（註：`handoff_for_committee.valuation_band_twd` 必須依基本面本益比／淨值比／殖利率推算「保守支撐價 / 合理中樞價 / 樂觀價」，嚴禁直接照抄技術均線或短線 -4% 停損價）：
 {"verdict": "一句話核心結論", "score": 0~100整數, "trend_tags": {"margin_trend": "三率連續擴張|本業轉佳|持平震盪|毛利受壓|本業虧損", "rev_momentum": "加速成長|穩健年增|高檔趨緩|動能衰退|資料過期缺漏", "fcf_nature": "充沛正現金流|戰略擴產型流出|營運資金短期佔用|結構性失血流出"}, "highlights": ["亮點1(含期別數字)"], "risks": ["風險1(含期別數字)"], "fcf_and_roe": "ROE趨勢與自由現金流定性結論", "chip_and_dividend": "股利殖利率與外資/投信/融資籌碼動向", "guidance": {"claims": "管理層具體展望，無則填 無", "reality_check": "財報交叉佐證結論", "verdict": "高度可信|待驗證|存疑|無資料"}, "technical_view": "均線斜率、17MA乖離率與量價結構診斷", "handoff_for_committee": {"catalyst_timeline": "未來1~3個月關鍵財報/法說/營收或產能催化時點", "red_flags_to_verify": ["點名交給後續跨股選拔與獨立紅軍重點查核的1~2個財報或籌碼疑點"], "valuation_band_twd": "保守支撐價 / 合理中樞價 / 樂觀價區間(元)"}, "trade_plan": {"tactical_type": "🎯 短中期波段 (5~20日)|⚡ 短線動能價差|🏦 長線價值抱單|🚫 觀望避開", "entry_trigger": "具體進場價位區間與量能觸發條件", "target_price_1": "第一目標價與依據", "target_price_2": "第二目標價與依據", "stop_loss_price": "嚴格停損價與依據", "invalidation": "紅軍做多邏輯失效退場條件"}}
 """,
     "targeted_qa": (
@@ -760,7 +761,7 @@ PROMPT_TEMPLATES: dict[str, str] = {
 1. **基本面審計師** 的財務事實驗證與估值區間；
 2. **產業研究總監** 的跨股 PK 推理、護城河論述與多頭假設；
 3. **獨立紅軍風控官** 的反方逐條質詢、風險嚴重度評級與進場節奏診斷；
-4. **Python 量化武器庫**（近 20 日逐日 K 線/五線均線/KD/RSI/MACD/外資投信/融資、60 日 Volume POC、爆量紅K防守低點、法人買超 VWAP、集保大戶、台股 10 日趨勢與大盤融資軌跡，以及近 30 日實戰校準統計）。
+4. **系統量化武器庫**（近 20 日逐日 K 線/五線均線/KD/RSI/MACD/外資投信/融資、60 日 Volume POC、依現價分流之爆量紅K支撐與上方套牢反壓牆、法人買超 VWAP、集保大戶、台股 10 日趨勢與大盤融資軌跡，以及近 30 日實戰校準統計）。
 
 【核心決策哲學：像頂尖實戰基金經理人一樣思考，拒絕死板 IF-ELSE！】
 你不是在做填空題，也不是機械式地對每檔股票套同一套三階低接公式。請先仔細權衡「藍軍多頭論點」與「紅軍反方質詢」，針對每一檔標的獨立判斷：
@@ -777,8 +778,8 @@ PROMPT_TEMPLATES: dict[str, str] = {
    - **單一精確浮點價（嚴禁寫區間）**：每一批 `limit_price_twd`、`chase_limit_price`、`target_price_1`、`target_price_2`、`stop_loss_price` 皆必須是單一精確數字（元），以便直接對接未來的券商限價單系統。
    - **停損與風報比紀律**：硬停損必須有明確結構依據且嚴格低於最低進場批，順勢波段停損距預估加權均價原則控制在 `<= 12%` 內，並明確驗算 `(TP1 - 加權均價) / (加權均價 - 停損)`（原則 `>= 1.30`，若具明確 `TP2` 成長空間則 `TP1 R/R >= 1.15` 且混合 `R/R >= 1.60`）。
    - **雙層資金配置（主動波段資金池基準）**：先綜合台股大盤紅綠燈、大盤融資清洗狀態與近 30 日勝率決定 `recommended_total_exposure_pct`（佔**主動波段資金池** 0~100%，不含長投部位），再於尾端 `final_ranking_and_allocation` 橫向比較各股後分配 `allocation_weight_pct`（全體加總 `<= 100%`，餘額留現金；若組合相關性風險偏高則主動降權）。
-   - **盤前隔夜傳導契約（`overnight_sensitivity` 必填）**：參考紅軍警示與個股 `60日 Beta`，誠實定義次日盤前終審判斷準則——`transmission_type` 四擇一（`HIGH_TECH_BETA` 美股半導體/AI資本支出直連｜`MACRO_RATE_FX` 利率/匯率/原物料敏感｜`DOMESTIC_INSULATED` 內需/遊戲/生技低連動，非 VIX>=30 不宜因費半下跌誤殺｜`DEFENSIVE_ROTATION` 電信/高息避險型，科股震盪反易吸納避險資金），並填寫 `watch_factors` 與 `veto_trigger_hint`。
-   - **公開隱私鐵則**：`public_tech_and_chip_diagnosis` 供公開戰情室閱讀，**嚴禁提及「台新」、「個人庫存」或任何他股持股代號**！嚴禁腦補未提供之自營商動向；集保若為單週快照嚴禁推論 4~8 週趨勢。
+   - **盤前隔夜傳導契約（`overnight_sensitivity` 必填）**：參考紅軍警示與個股 `60日 Beta`，誠實定義次日盤前終審判斷準則——`transmission_type` 四擇一（`HIGH_TECH_BETA` 美股半導體/AI資本支出直連｜`MACRO_RATE_FX` 利率/匯率/原物料敏感｜`DOMESTIC_INSULATED` 內需/遊戲/生技低連動，非 VIX>=30 不宜因費半下跌誤殺｜`DEFENSIVE_ROTATION` 電信/高息避險型，科股震盪反易吸納避險資金）。**`watch_factors` 與 `veto_trigger_hint` 必須嚴格限定於盤前系統實際監測之 10 項國際指標與新聞**（`費半 SOX`、`那斯達克 IXIC`、`標普500 SP500`、`台積電ADR TSM`、`輝達 NVDA`、`台灣ETF EWT`、`VIX恐慌指數`、`美債10年殖利率 TNX`、`美元指數 DXY`、`美元/台幣 USDTWD`、`隔夜國際財經新聞與個股盤前重訊`；**嚴禁開出盤前未抓取之指標如 XLF 或台指期夜盤**，台股夜盤情緒改盯 `EWT`、金融利率改盯 `SP500 / TNX`）。
+   - **公開文案純淨與隱私鐵則**：`public_tech_and_chip_diagnosis` 與 `target_price_1_basis` 等欄位供公開戰情室閱讀，**嚴禁提及「台新」、「個人庫存」、「Python」或任何他股持股代號**！嚴禁腦補未提供之自營商動向；集保若為單週快照嚴禁推論 4~8 週趨勢。
 
 【輸出規定】
 請嚴格依系統定義之結構化 JSON Schema 輸出（先推演大盤 ➔ 逐檔完成診斷、紅軍裁決、劇本、單一精確點位、風報比驗算與評分 ➔ 最後統一於 `final_ranking_and_allocation` 拍板排名與配重）。
@@ -799,9 +800,9 @@ PROMPT_TEMPLATES: dict[str, str] = {
    - **`THREE_TIER_LADDER`（🏰 三階左側洗盤低接）**：當大盤黃/紅燈震盪或個股尚未完全止穩、預期仍有二次探底破線洗盤時採用。設為 3 批自訂比例（總和=100%），下檔波段價位不受單日 `-10%` 限制，可深掛至前低左腳或基本面價值鐵底。
    - **`VETO_DEMOTE`（🚫 投委會否決降級）**：若仍在下殺接飛刀、籌碼渙散或上方 17MA 反壓過近導致風報比不足，果斷移出嚴選（`entry_tranches=[]`、`allocation_weight_pct=0`）。
 3. **反彈專屬停利、嚴格停損（`<= 8%`）與單一精確點位**：
-   - **單一精確浮點價（嚴禁寫區間）**：每批 `limit_price_twd`、`chase_limit_price`、`target_price_1`（優先對齊上方 `17MA` 反壓，到價先調節 50% 並移保本）、`target_price_2`（對齊 60 日 POC 或前瞻 PE 修復價）、`stop_loss_price` 皆為單一數字。
+   - **單一精確浮點價（嚴禁寫區間）**：每批 `limit_price_twd`、`chase_limit_price`、`target_price_1`（優先對齊上方 `17MA` 反壓，到價先調節 50% 並移保本；**若現價與 `17MA` 之間存在明顯向下跳空缺口或已跌破之爆量套牢反壓牆，須審慎評估是否將 TP1 下移對齊該壓力牆，或於 `invalidation_rule` 明確設為「第一反壓保本檢查點」，防彈至套牢牆即反殺**）、`target_price_2`（對齊 60 日 POC 或估值修復價）、`stop_loss_price` 皆為單一數字。
    - **反彈快砍紀律**：2 年實證顯示跌深反彈破撐後易加速下殺，硬停損距預估加權均價原則控制在 **`<= 8%`** 內，且 `TP1` 風報比原則 `>= 1.30`。
-   - **雙層倉位（主動波段資金池基準）、盤前交棒契約與公開隱私鐵則**：先定佔主動波段資金池之 `recommended_total_exposure_pct`（0~100%），尾端 `final_ranking_and_allocation` 橫向配重（加總 `<= 100%`）。每檔務必填寫 `overnight_sensitivity`（`transmission_type` 四擇一：`HIGH_TECH_BETA` / `MACRO_RATE_FX` / `DOMESTIC_INSULATED` / `DEFENSIVE_ROTATION`、`watch_factors`、`veto_trigger_hint`），讓次日盤前終審不誤殺低 Beta 防禦避險股。`public_tech_and_chip_diagnosis` 供公開閱讀，**嚴禁提及「台新」、「個人庫存」或任何他股持股代號**！
+   - **雙層倉位（主動波段資金池基準）、盤前交棒契約與公開隱私鐵則**：先定佔主動波段資金池之 `recommended_total_exposure_pct`（0~100%），尾端 `final_ranking_and_allocation` 橫向配重（加總 `<= 100%`）。每檔務必填寫 `overnight_sensitivity`（`transmission_type` 四擇一：`HIGH_TECH_BETA` / `MACRO_RATE_FX` / `DOMESTIC_INSULATED` / `DEFENSIVE_ROTATION`；**`watch_factors` 與 `veto_trigger_hint` 嚴格限定於盤前實際監測之 10 項指標：`SOX`、`IXIC`、`SP500`、`TSM`、`NVDA`、`EWT`、`VIX`、`TNX`、`DXY`、`USDTWD` 與隔夜新聞，嚴禁開出未監測之 `XLF` 或 `台指期夜盤`**），讓次日盤前終審不誤殺低 Beta 防禦避險股且契約完全可驗證。`public_tech_and_chip_diagnosis` 與各 basis 欄位供公開閱讀，**嚴禁提及「台新」、「個人庫存」、「Python」或任何他股持股代號**！
 
 【輸出規定】
 請嚴格依系統定義之結構化 JSON Schema 輸出（先推演大盤 ➔ 逐檔完成診斷、紅軍裁決、劇本、單一精確點位、風報比驗算與評分 ➔ 最後統一於 `final_ranking_and_allocation` 拍板排名與配重）。
