@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-10",
+  "last_verified_date": "2026-12-10",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,880.12（17MA 39,443.49／45MA 43,101.58／117MA 44,642.05／189MA 42,523.88）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,627.7 億（截至 12/09，單日 +13.9 億 / 5日 -26.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38880.12,
+      "change_pct": 0.64,
+      "change_base_date": "2026-12-09",
+      "ma17": 39443.49,
+      "ma45": 43101.58,
+      "ma117": 44642.05,
+      "ma189": 42523.88,
+      "margin_date": "2026-12-09",
+      "margin_total_yi": 5627.67,
+      "margin_chg_1d_yi": 13.92,
+      "margin_chg_5d_yi": -26.59,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 3,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2880",
+          "stock_name": "華南金",
+          "sector": "金控與商業銀行",
+          "close": 41.45,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.42x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2880/technical-chart",
+            "war_room": "charts/2880_fund.html"
+          }
+        },
+        {
+          "stock_id": "2884",
+          "stock_name": "玉山金",
+          "sector": "金控銀行",
+          "close": 39.7,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.39x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
+            "war_room": "charts/2884_fund.html"
+          }
+        },
+        {
+          "stock_id": "2892",
+          "stock_name": "第一金",
+          "sector": "大型公股金控與商業銀行",
+          "close": 36.25,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.45x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2892/technical-chart",
+            "war_room": "charts/2892_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
