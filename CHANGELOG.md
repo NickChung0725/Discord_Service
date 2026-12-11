@@ -4,6 +4,16 @@
 
 ---
 
+## [v7.2.2] - 2026-12-11
+### ✨ 新增功能 — 公開戰情總部「📋 複製盤中複核包」
+
+- **用途**：盤中猶豫是否照計畫執行時，一鍵複製該檔夜間原定計畫＋固定中立提問範本，貼到外部對話 AI（如自有訂閱之網頁版）並附上即時盤中截圖複核，不新增系統 AI 呼叫與盤中報價來源。
+- **前端（[`web/index.html`](/web/index.html)）**：每張嚴選卡片新增 `📋 複製盤中複核包` 按鈕（`buildIntradayReviewPack()`；`navigator.clipboard` 失敗時退回 `execCommand`）。範本僅允許「維持計畫／減碼／取消未成交掛單／依停損出場」四選一，明文禁止加碼、追價、提高掛單價與下移停損；截圖無法判讀時須寫「無法判讀」；未觸及任何預設條件之單純波動應判維持計畫。計畫錨點含推薦日收盤、追高上限、分批價位與權重、TP1／TP2 與依據、停損與依據、進場理由、失效條件、隔夜否決條件、投資委員會辯證摘要（各欄截斷，全文約 600～1,500 字）及推薦後至今之成交狀態；末段保留「我的補充」供手動貼上盤前終審結論與實際成交。
+- **資料（[`services/portal_publisher.py`](/services/portal_publisher.py)）**：嚴選個股 `details` 新增 `sl_basis`、`tp1_basis`、`overnight_contract`（`format_overnight_contract_conditions()`，經 `sanitize_public_text()`）。盤前終審結論可能含個人資金與持股脈絡，刻意不進入公開 JSON。
+- **測試**：[`tests/test_exposure_caps_and_overnight_contract.py`](/tests/test_exposure_caps_and_overnight_contract.py) 新增公開欄位與「只准減、不准加」範本斷言。
+
+---
+
 ## [v7.2.1] - 2026-12-11
 ### 🔧 優化與修正 — 倉位上限改由程式確定性執行 × 隔夜契約結構化（僅記錄） × 推翻前提寫入持股記憶
 

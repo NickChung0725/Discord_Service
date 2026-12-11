@@ -32,6 +32,7 @@
     .ctrl-btn, .ctrl-select, .btn-link, .tabs button, .search-input { background: #fff; color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; text-decoration: none; display: inline-block; cursor: pointer; }
     .ctrl-select { font-weight: 700; padding: 6px 8px; }
     .ctrl-btn:hover:not(:disabled), .btn-link:hover, .tabs button:hover { border-color: var(--blu); }
+    button.btn-link { font: inherit; }
     .ctrl-btn:disabled { opacity: .45; cursor: not-allowed; }
     :focus-visible { outline: 2px solid var(--blu); outline-offset: 1px; }
 
@@ -373,7 +374,7 @@
         return `https://www.wantgoo.com/stock/${encodeURIComponent(stockId)}/technical-chart`;
       }
 
-      function renderActionButtons(stockId, stockName, links) {
+      function renderActionButtons(stockId, stockName, links, extraHtml = "") {
         const wg = (links && links.wantgoo) || wantgooUrl(stockId);
         const wr = (links && links.war_room) || `charts/${encodeURIComponent(stockId)}_fund.html`;
         const labelTitle = `${stockId} ${stockName || ""}`.trim();
@@ -381,9 +382,92 @@
           <div class="action-links">
             <a class="btn-link btn-wantgoo" href="${escapeHtml(wg)}" target="_blank" rel="noopener noreferrer">📈 玩股網技術線圖</a>
             <a class="btn-link btn-warroom js-warroom-link" href="${escapeHtml(wr)}" target="_blank" rel="noopener noreferrer" data-stock-id="${escapeHtml(stockId)}" data-stock-title="${escapeHtml(labelTitle)}" data-wantgoo="${escapeHtml(wg)}">📊 財報與K線戰情室</a>
+            ${extraHtml}
           </div>
         `;
       }
+
+      // 盤中複核包：把夜間原定計畫＋固定中立提問模板組成純文字，供貼到外部對話 AI 搭配即時盤中截圖複核。
+      // 設計原則：只准減、不准加（維持／減碼／取消掛單／依停損出場），避免盤中情緒推翻紀律。
+      const reviewPacks = new Map();
+      const clip = (text, n) => {
+        const s = String(text || "").replace(/\s+/g, " ").trim();
+        return s.length > n ? `${s.slice(0, n)}…` : s;
+      };
+      const px = (v) => (hasNum(v) ? String(Number(Number(v).toFixed(2))) : "");
+
+      function buildIntradayReviewPack(pick, dailyDate, lastVerifiedDate, strategyLabel) {
+        const plan = pick.predicted_plan || {};
+        const verify = pick.actual_verification || {};
+        const d = pick.details || {};
+        const lines = [];
+        lines.push(`【盤中複核】${pick.stock_id} ${pick.stock_name || ""}${pick.sector ? `（${pick.sector}）` : ""}｜推薦日 ${dailyDate}${strategyLabel ? `｜${strategyLabel}` : ""}`);
+        lines.push("請只根據下方「原定計畫」與我附上的即時盤中截圖，做三件事：");
+        lines.push("1. 逐條檢查計畫中的價位與條件（掛單價、追高上限、停損、失效條件、隔夜否決條件）在截圖上是否已觸發；截圖看不清楚或無法判斷者，直接寫「無法判讀」，不要推測。");
+        lines.push("2. 指出截圖中是否出現計畫沒有涵蓋的新事實（例如爆量長黑、跌破關鍵價、急拉後量縮、類股同步重挫）；沒有就寫「無」。");
+        lines.push("3. 從「維持計畫／減碼／取消未成交掛單／依停損出場」四者擇一，並以兩句話說明理由。");
+        lines.push("限制：不得建議加碼、追價、提高掛單價或下移停損；單純盤中波動、未觸及任何預設條件者，應判「維持計畫」。");
+        lines.push("");
+        lines.push("【原定計畫】");
+        const head = [];
+        if (hasNum(plan.close_at_pick)) head.push(`推薦日收盤 ${px(plan.close_at_pick)}`);
+        if (hasNum(plan.chase_limit)) head.push(`嚴禁追高上限 ${px(plan.chase_limit)}`);
+        if (pick.execution_playbook_label) head.push(`執行方式 ${pick.execution_playbook_label}`);
+        if (head.length) lines.push(head.join("｜"));
+        const tranches = Array.isArray(plan.tranches) && plan.tranches.length
+          ? plan.tranches.map((tr, i) => `第${tr.tranche_no || i + 1}批 ${px(tr.price)}（${tr.weight_pct}%${tr.order_type === "OPEN_OR_LIMIT" ? "，開盤限價" : ""}）`)
+          : [plan.tier1, plan.tier2, plan.tier3].map((t, i) => (t && hasNum(t.price) ? `第${i + 1}批 ${px(t.price)}` : "")).filter(Boolean);
+        if (tranches.length) lines.push(`進場分批：${tranches.join("、")}`);
+        const tps = [["TP1", plan.tp1], ["TP2", plan.tp2]].filter(([, v]) => hasNum(v)).map(([k, v]) => `${k} ${px(v)}`);
+        if (tps.length) lines.push(`目標：${tps.join("、")}${d.tp1_basis ? `（TP1 依據：${clip(d.tp1_basis, 80)}）` : ""}`);
+        if (hasNum(plan.stop_loss)) lines.push(`停損：${px(plan.stop_loss)}${d.sl_basis ? `（依據：${clip(d.sl_basis, 80)}）` : ""}`);
+        if (d.bull_thesis) lines.push(`進場理由：${clip(d.bull_thesis, 260)}`);
+        if (d.invalidation_rule) lines.push(`失效條件：${clip(d.invalidation_rule, 220)}`);
+        if (d.overnight_contract) lines.push(`隔夜否決條件（前一晚美股／匯率若觸及即不進場）：${clip(d.overnight_contract, 160)}`);
+        if (d.committee_debate) lines.push(`投資委員會辯證摘要：${clip(d.committee_debate, 300)}`);
+        if (verify.trading_days_elapsed && !verify.is_pending) {
+          const st = [];
+          if (hasNum(verify.latest_close)) st.push(`最新收盤 ${px(verify.latest_close)}${lastVerifiedDate ? `（${lastVerifiedDate}）` : ""}`);
+          if (hasNum(verify.period_low) && hasNum(verify.period_high)) st.push(`推薦後區間 ${px(verify.period_low)}～${px(verify.period_high)}`);
+          st.push(verify.entry_fill_status === "PENDING" ? "掛單尚未成交" : `已成交批次 ${verify.filled_tiers_text || "--"}`);
+          lines.push(`推薦後至今：${st.join("｜")}`);
+        }
+        lines.push("");
+        lines.push("【我的補充】（選填：今日盤前終審結論、我的實際成交價與張數）");
+        lines.push("");
+        return lines.join("\n");
+      }
+
+      async function copyText(text) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (_) {
+          // 非安全來源或權限被拒時退回舊式複製
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          let ok = false;
+          try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+          document.body.removeChild(ta);
+          return ok;
+        }
+      }
+
+      document.addEventListener("click", async (evt) => {
+        const btn = evt.target.closest(".js-copy-pack");
+        if (!btn) return;
+        const text = reviewPacks.get(btn.getAttribute("data-pack-key") || "");
+        if (!text) return;
+        const label = btn.getAttribute("data-label") || btn.textContent;
+        const ok = await copyText(text);
+        btn.textContent = ok ? "✅ 已複製，請貼到對話 AI 並附上盤中截圖" : "⚠️ 複製失敗，請改用電腦瀏覽器";
+        setTimeout(() => { btn.textContent = label; }, 2500);
+      });
 
       function openWarRoomDrawer(url, title, wgUrl) {
         el.drawerTitle.textContent = `📊 ${title} 財報與 K 線戰情室`;
@@ -667,7 +751,7 @@
           ${hasRange ? `<div class="legend"><span>🟨 T+1 後實際走過區間</span></div>` : ""}`;
       }
 
-      function renderTopPickCard(pick, dailyDate, lastVerifiedDate) {
+      function renderTopPickCard(pick, dailyDate, lastVerifiedDate, strategyLabel = "") {
         const plan = pick.predicted_plan || {};
         const verify = pick.actual_verification || { is_pending: true, trading_days_elapsed: 0 };
         const details = pick.details || {};
@@ -703,6 +787,9 @@
         const invalidShort = invalid.includes("失效退場：") ? invalid.split("失效退場：").pop() : firstSentence(invalid);
         const tierTexts = tiers.map((t) => t.text).filter(Boolean);
         const verifyRow = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+        const packKey = `${dailyDate}|${strategyLabel}|${pick.stock_id}`;
+        reviewPacks.set(packKey, buildIntradayReviewPack(pick, dailyDate, lastVerifiedDate, strategyLabel));
+        const copyBtn = `<button type="button" class="btn-link btn-copy js-copy-pack" data-pack-key="${escapeHtml(packKey)}" data-label="📋 複製盤中複核包" title="複製原定計畫與中立提問範本，貼到對話 AI 並附上即時盤中截圖">📋 複製盤中複核包</button>`;
 
         return `
           <article class="pick">
@@ -762,7 +849,7 @@
               ${String(details.bull_thesis || "").split("｜").filter(Boolean).map((t) => `<p>${escapeHtml(t)}</p>`).join("")}
               ${invalid.split("｜").filter(Boolean).map((t) => `<p class="red">${escapeHtml(t)}</p>`).join("")}
             </details>` : ""}
-            ${renderActionButtons(pick.stock_id, pick.stock_name, pick.links)}
+            ${renderActionButtons(pick.stock_id, pick.stock_name, pick.links, copyBtn)}
           </article>`;
       }
 
@@ -867,7 +954,7 @@
         const empty = picks.length ? "" : `<div class="state">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>`;
         const comment = strat.strategy_comment
           ? `<div class="reason">📝 ${escapeHtml(strat.strategy_comment)}<div class="note">深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔${strat.ai_model ? `｜決策模型 ${escapeHtml(strat.ai_model)}` : ""}</div></div>` : "";
-        el.mainContent.innerHTML = empty + comment + picks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date)).join("");
+        el.mainContent.innerHTML = empty + comment + picks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date, strat.tab_name || STRATEGY_LABEL_FALLBACK[strat.id] || "")).join("");
       }
 
       el.strategyTabs.addEventListener("click", (evt) => {

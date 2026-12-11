@@ -35,6 +35,7 @@ for _sub in (_ROOT, _ROOT / "services", _ROOT / "quant", _ROOT / "taishin"):
         sys.path.insert(0, str(_sub))
 
 from ai_committee_schemas import PLAYBOOK_LABELS as _PLAYBOOK_LABELS
+from ai_committee_schemas import format_overnight_contract_conditions
 from ai_committee_schemas import sanitize_public_text as _sanitize_public_field
 from github_uploader import get_github_pages_base_url, sync_portal_batch
 from signal_audit_service import (
@@ -711,6 +712,12 @@ def _build_strategy_from_rec_json(
                     "bull_thesis": _sanitize_public_field(pick.get("bull_thesis") or pick.get("thesis") or ""),
                     "invalidation_rule": _sanitize_public_field(pick.get("bear_case_and_invalidation") or pick.get("risk") or ""),
                     "committee_debate": committee_debate,
+                    # 盤中複核包所需之夜間錨點（停損／目標依據、隔夜否決條件）
+                    "sl_basis": _sanitize_public_field(audit_rec.get("SL_Basis") or ""),
+                    "tp1_basis": _sanitize_public_field(audit_rec.get("TP1_Basis") or ""),
+                    "overnight_contract": _sanitize_public_field(
+                        format_overnight_contract_conditions(audit_rec.get("Overnight_Sensitivity"))
+                    ),
                 },
             }
         )

@@ -292,5 +292,45 @@ class OverridePremiseMemoryTests(unittest.TestCase):
             self.assertNotIn("盤前推翻隔夜契約之前提", mem["invalidation_rule"])
 
 
+class IntradayReviewPackTests(unittest.TestCase):
+    def test_public_pick_details_carry_review_anchors(self) -> None:
+        import portal_publisher as pp
+
+        rec = {
+            "decision": {
+                "top_picks": [
+                    {
+                        "stock_id": "2880",
+                        "stock_name": "華南金",
+                        "bull_thesis": "殖利率支撐",
+                        "bear_case_and_invalidation": "收盤跌破 39.6",
+                        "audit": {
+                            "SL_Basis": "189MA 下緣",
+                            "TP1_Basis": "前高套牢區",
+                            "Overnight_Sensitivity": {
+                                "transmission_type": "MACRO_RATE",
+                                "veto_triggers": [{"factor": "USDTWD", "op": ">=", "threshold": 33.2}],
+                                "news_condition": "",
+                            },
+                        },
+                    }
+                ]
+            }
+        }
+        out = pp._build_strategy_from_rec_json(
+            "alignment_2130", rec, csv_by_sid={}, audit_by_key={}, taxonomy_lookup={}, signal_date="2026-12-10"
+        )
+        d = out["top_picks"][0]["details"]
+        self.assertEqual(d["sl_basis"], "189MA 下緣")
+        self.assertEqual(d["tp1_basis"], "前高套牢區")
+        self.assertIn("33.2", d["overnight_contract"])
+
+    def test_web_has_copy_pack_with_reduce_only_template(self) -> None:
+        html = (_ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("複製盤中複核包", html)
+        self.assertIn("維持計畫／減碼／取消未成交掛單／依停損出場", html)
+        self.assertIn("不得建議加碼、追價、提高掛單價或下移停損", html)
+
+
 if __name__ == "__main__":
     unittest.main()
