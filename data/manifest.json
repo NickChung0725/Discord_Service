@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-11 19:06:37",
+  "updated_at": "2026-12-11 21:32:42",
   "available_dates": [
     "2026-12-11",
     "2026-12-10",
@@ -23,8 +23,7 @@
     "2026-11-16",
     "2026-11-13",
     "2026-11-12",
-    "2026-11-11",
-    "2026-11-10"
+    "2026-11-11"
   ],
   "strategies_catalog": [
     {
@@ -579,13 +578,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-11-10",
-          "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -1060,13 +1052,6 @@
           "category": "AVOID",
           "rank": null,
           "score": null
-        },
-        {
-          "date": "2026-11-10",
-          "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -1267,9 +1252,9 @@
         {
           "date": "2026-12-11",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 76
         },
         {
           "date": "2026-12-10",
@@ -2090,13 +2075,6 @@
           "category": "TOP_PICK",
           "rank": 2,
           "score": 93
-        },
-        {
-          "date": "2026-11-10",
-          "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2364,13 +2342,6 @@
           "date": "2026-11-11",
           "strategy_id": "alignment_2130",
           "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-11-10",
-          "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
           "rank": null,
           "score": null
         }

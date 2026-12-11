@@ -4,8 +4,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 25,
-    "summary": "🔴紅燈｜TAIEX 收盤 36,814.39（17MA 39,244.63／45MA 42,812.51／117MA 44,554.13／189MA 42,548.77）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,676.8 億（截至 12/10，單日 +49.1 億 / 5日 -40.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "recommended_exposure_pct": 30,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,814.39（17MA 39,244.63／45MA 42,812.51／117MA 44,554.13／189MA 42,548.77）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,554.8 億（單日 -122.0 億 / 5日 -151.3 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -16,43 +16,92 @@
       "ma45": 42812.51,
       "ma117": 44554.13,
       "ma189": 42548.77,
-      "margin_date": "2026-12-10",
-      "margin_total_yi": 5676.81,
-      "margin_chg_1d_yi": 49.14,
-      "margin_chg_5d_yi": -40.65,
-      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
-      "base_exposure": "<= 25%"
+      "margin_date": "2026-12-11",
+      "margin_total_yi": 5554.82,
+      "margin_chg_1d_yi": -121.99,
+      "margin_chg_5d_yi": -151.32,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
     }
   },
   "strategies": [
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股重挫5.31%收36,814.39點，跌破四線且MACD柱翻負，屬🔴紅燈空頭防禦警戒；大盤單日融資大減122億呈斷頭宣洩，短線仍有餘震但已近恐慌洗盤區。近30日長均線反彈勝率73%惟踏空率33%，紅燈下全面禁用直接追價，建議總投入上限嚴控30%，僅精選低Beta防禦績優股採二階分批低接，並嚴守8%內快砍停損。",
+      "recommended_exposure_pct": 30,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "2884",
           "stock_name": "玉山金",
           "sector": "金控銀行",
-          "close": 39.1,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.57x)",
+          "score": 76,
+          "outlook_verdict": "高度可信",
+          "allocation_weight_pct": 30.0,
+          "tactical_type": "⚖️ 低Beta抗跌箱底＋189MA洗盤二階低接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
             "war_room": "charts/2884_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 39.1,
+            "chase_limit": 39.1,
+            "weighted_avg_entry": 37.75,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 38.1,
+                "weight_pct": 50.0,
+                "text": "對齊近三週三度測試有撐之38.00元箱底(11/25、12/03、12/08低點)，量縮回測不破即可卡位。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 37.4,
+                "weight_pct": 50.0,
+                "text": "緊貼上揚189MA(37.36元)並略低於11/23左腳37.50元，專門承接大盤餘震引發之盤中破線洗盤。"
+              }
+            ],
+            "tier1": {
+              "price": 38.1,
+              "text": "【第1批 50% 拉回限價】38.10元（對齊近三週三度測試有撐之38.00元箱底(11/25、12/03、12/08低點)，量縮回測不破即可卡位。）"
+            },
+            "tier2": {
+              "price": 37.4,
+              "text": "【第2批 50% 拉回限價】37.40元（緊貼上揚189MA(37.36元)並略低於11/23左腳37.50元，專門承接大盤餘震引發之盤中破線洗盤。）"
+            },
+            "tier3": {
+              "price": 36.6,
+              "text": ""
+            },
+            "tp1": 41.0,
+            "tp2": 43.55,
+            "stop_loss": 35.9
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "本業獲利與ROE穩健擴張、配息政策明確，惟短期受外資大賣與10月營收轉弱壓抑，宜待量縮回測189MA支撐或帶量轉強後再行波段布局。｜2026Q3 ROE達12.91%呈穩步擴張；金融業單季OCF波動大(2026Q3為1040.25億元)，整體獲利含金量高且配息穩定，定性為充沛正現金流。｜籌碼底氣：2025年現金殖利率3.58%(1.40元)；2026-W50外資近20日大賣10.3萬張、投信5日轉買2,115張，融資維持率159.60%無斷頭風險，屬籌碼雙退清洗浮額。｜技術與支撐定位：近20日於11/23急殺測37.50元長下影後，在38.00至40.50元量縮橫盤築底，近4日量能萎縮至20MA量半數附近。K9/D9低檔金叉、MACD柱翻紅至+0.114，大盤重挫日僅跌1.51%，近5日超額報酬+8.37%、Beta僅0.30具強韌防禦性。籌碼面外資20日賣超逾10萬張尚未止血，融資處區間95%高水位，但投信連4買且400張大戶佔74.8%，下檔189MA(37.36元)斜率向上有撐。",
+            "invalidation_rule": "2026-W50外資近20日賣超103,453.10張，籌碼持續調節；2026-10單月營收68.47億元(YoY -16.03%)，短期動能轉弱｜失效退場：收盤有效跌破35.90元立即停損；若投信轉為連續大賣且外資單日賣超逾1.5萬張加速下殺則提前退場。反彈至40.10元(投信20日成本與爆量反壓下緣)設為第一反壓保本檢查點，遇帶量黑K即移保本。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 下檔量能真空：現價39.10元下方37.50~38.55元量能僅佔60日0.9%，跌破189MA(37.36元)恐無厚實支撐牆。；上方套牢重壓：40.10~41.20元爆量區、117MA(41.15元)及41.50~42.00元向下跳空缺口形成層層反壓。；融資處於高水位：融資餘額13,649張位於近20日區間95%高檔，若大盤續殺恐有浮額鬆動風險。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對外資未止血、融資偏高與上方40.10至41.20元爆量反壓及下檔量能真空之警示；惟本股MACD已翻紅、投信連4買且低Beta抗跌，非接飛刀型態。故採二階分批低接、絕不追高，將TP1保守鎖定於117MA前緣並設40.10元保本檢查點。"
           }
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }
