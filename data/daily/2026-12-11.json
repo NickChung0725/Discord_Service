@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-11",
+  "last_verified_date": "2026-12-11",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,814.39（17MA 39,244.63／45MA 42,812.51／117MA 44,554.13／189MA 42,548.77）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 5,676.8 億（截至 12/10，單日 +49.1 億 / 5日 -40.6 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 36814.39,
+      "change_pct": -5.31,
+      "change_base_date": "2026-12-10",
+      "ma17": 39244.63,
+      "ma45": 42812.51,
+      "ma117": 44554.13,
+      "ma189": 42548.77,
+      "margin_date": "2026-12-10",
+      "margin_total_yi": 5676.81,
+      "margin_chg_1d_yi": 49.14,
+      "margin_chg_5d_yi": -40.65,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2884",
+          "stock_name": "玉山金",
+          "sector": "金控銀行",
+          "close": 39.1,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.57x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
+            "war_room": "charts/2884_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

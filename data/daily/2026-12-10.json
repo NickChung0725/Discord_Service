@@ -1,6 +1,6 @@
 {
   "date": "2026-12-10",
-  "last_verified_date": "2026-12-10",
+  "last_verified_date": "2026-12-11",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -89,8 +89,24 @@
             "stop_loss": 38.95
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 40.55,
+            "period_low": 40.55,
+            "period_high": 41.75,
+            "effective_entry_price": 41.0,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(40%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(40%) (均價 41.0)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 40.5)",
+            "mfe_pct": 1.83,
+            "mae_pct": -1.1,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -1.1%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3 ROE攀升至13.32%創近年新高，TTM EPS達2.35元，單季FCF 314.42億(OCF/NI 349.2%)現金流充沛。核心動能來自華南銀財富管理手收年增27%及華南永昌證券獲利年增148.15%，帶動前11月稅後純益首破300億元(EPS 2.14元)。未來1~2個月催化劑為全年自結獲利創高與明年高配息政策公布。｜籌碼底氣：呈現「法人鎖碼、散戶退場」強勢結構。外資近20日買超42,381張(近5日+3,132張)，投信20日雖調節84,363張但近5日已轉買344張，三大法人近5日合計買超6,366張；融資餘額僅1,097張且近5日續減309張，籌碼沉澱極佳。｜技術與支撐定位：股價急跌後回測117MA(43.25)下方整理，12/10收41.45元量縮至9,675張，守住11/30爆量紅K低點41.40元；KD低檔金叉、MACD綠柱收斂，5日相對大盤強勢且Beta僅0.41具防禦性。籌碼面外資20日買超4.2萬張、融資僅1,097張且近5日續減，400張大戶持股82.5%，惟跌破VAL(41.85)後下檔量能偏薄，須防回測189MA(39.14)。",
@@ -143,8 +159,24 @@
             "stop_loss": 34.45
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 35.7,
+            "period_low": 35.45,
+            "period_high": 36.45,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 35.5)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 35.7)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "大型公股金控核心企金與財管穩健，2026Q3 ROE連兩季站上10%(10.30%)，TTM EPS達2.18元，單季FCF 111.07億(OCF/NI 131.8%)現金流健康。現金股利配發率維持60%以上目標(2025年達69.52%，殖利率3.59%)，防禦性高。後續催化劑為11月營收止跌回溫及2027年Q1股利政策公布。｜籌碼底氣：外資與投信激烈對作但內資鎖碼力道更強。近20日外資大賣355,793張，投信卻逆勢大買385,856張(近5日再買93,890張)，帶動三大法人近5日淨買超9,414張；融資餘額僅2,250張(使用率0.06%)，無散戶斷頭風險。｜技術與支撐定位：股價回踩117MA(36.75)下方後於12/10收36.25元量縮長紅，KD低檔醞釀金叉、MACD綠柱收斂，Beta僅0.44相對抗跌。籌碼呈現土洋對作，外資20日大賣35.58萬張但近二日賣壓急縮至2千張內，投信逆勢狂買38.59萬張鎖碼，融資使用率僅0.06%籌碼乾淨；下檔35.00至35.35元為明確生命線，上方37.25至38.00元套牢重壓。",
@@ -161,8 +193,24 @@
           "reason": "ROE 12.91%、TTM EPS 2.49元與PE 15.94x具中長線價值，惟10月營收驟降(MoM -20.31%、YoY -16.03%)致Q4進度落後，近20日外資與投信同步賣超逾12.6萬張且融資大增9,184張，加上受限同細分產業入選上限2檔，列觀察名單靜待12/11法說與11月營收驗證止穩。",
           "close_at_pick": 39.7,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 39.1,
+            "period_low": 38.8,
+            "period_high": 39.7,
+            "effective_entry_price": 39.83,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中低接區間 (均價 39.8)",
+            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 39.1)",
+            "mfe_pct": 0.0,
+            "mae_pct": -2.59,
+            "pain_badge": "📉 最大套牢 -2.6% / 最高浮盈 +0.0%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
