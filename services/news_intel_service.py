@@ -38,7 +38,7 @@ from pathlib import Path
 import re
 import threading
 import time
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 import xml.etree.ElementTree as ET
 
 from pydantic import BaseModel, Field
@@ -69,6 +69,15 @@ HTTP_HEADERS = {"User-Agent": DEFAULT_USER_AGENT}
 MACRO_CACHE_TTL_SECONDS = 2 * 3600       # 2h: 21:30 & 22:00 reuse; 08:15 refreshes
 STOCK_RECENT_CACHE_TTL_SECONDS = 6 * 3600  # 6h: 21:30 & 22:00 reuse; 08:15 refreshes
 STOCK_OUTLOOK_CACHE_TTL_SECONDS = 7 * 86400  # 7d: early-invalidated on new 法說/財測
+EARNINGS_CALL_CACHE_TTL_SECONDS = 14 * 86400  # 14d: funnel-end earnings call digest
+EARNINGS_CALL_PROBE_STALE_SECONDS = 86400  # 法說快取超過 1 天時，重新檢查是否有新法說標題
+EARNINGS_CALL_FALLBACK_TTL_SECONDS = 6 * 3600  # AI 失敗之原文片段僅短期保留，待下次重新濃縮
+EARNINGS_CALL_EMPTY_TTL_SECONDS = 7 * 86400   # 7d: negative cache when no recent call exists
+
+_EARNINGS_CALL_TITLE_RE = re.compile(
+    r"(法人說明會|法說會|法說|機構投資人說明會|業績發表會|營運展望)",
+    re.IGNORECASE,
+)
 
 DEFAULT_MIN_AI_INTERVAL_SEC = 5.0  # <= 12 RPM pacing (Free Tier limit is 15 RPM)
 
@@ -338,6 +347,53 @@ class StockIntelCard:
         )
 
 
+class EarningsCallAIOutput(BaseModel):
+    call_date: str = Field(
+        default="",
+        description="法說會或報導日期 (YYYY-MM-DD)，無明確日期則空字串。",
+    )
+    highlights: list[str] = Field(
+        default_factory=list,
+        description="1~3 條法說會中管理層揭露的營收、毛利率、產能、資本支出或獲利量化指引，每條 <= 60 字並附 [YYYY-MM-DD｜來源]。",
+    )
+    qa_and_risks: list[str] = Field(
+        default_factory=list,
+        description="0~2 條法人關注焦點、保守變數、匯率／折舊／庫存或下行風險實據，每條 <= 60 字並附 [YYYY-MM-DD｜來源]。",
+    )
+
+
+@dataclass
+class EarningsCallIntelCard:
+    stock_id: str
+    stock_name: str
+    as_of: str
+    mode: str  # "ai" | "fallback_excerpt" | "no_call"
+    model_version: str = ""
+    call_date: str = ""
+    highlights: list[str] = field(default_factory=list)
+    qa_and_risks: list[str] = field(default_factory=list)
+    fetched_at_epoch: float = 0.0
+    from_cache: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any], *, from_cache: bool = False) -> EarningsCallIntelCard:
+        return cls(
+            stock_id=str(data.get("stock_id") or ""),
+            stock_name=str(data.get("stock_name") or ""),
+            as_of=str(data.get("as_of") or ""),
+            mode=str(data.get("mode") or "no_call"),
+            model_version=str(data.get("model_version") or ""),
+            call_date=str(data.get("call_date") or ""),
+            highlights=[str(x) for x in (data.get("highlights") or []) if str(x).strip()],
+            qa_and_risks=[str(x) for x in (data.get("qa_and_risks") or []) if str(x).strip()],
+            fetched_at_epoch=float(data.get("fetched_at_epoch") or 0.0),
+            from_cache=from_cache,
+        )
+
+
 # --------------------------------------------------------------------------- #
 # Text Cleaning, MOPS Header Stripping & Calendar Extraction
 # --------------------------------------------------------------------------- #
@@ -491,6 +547,42 @@ def is_relevant_macro_article(title: str, body: str = "") -> bool:
     if _MACRO_NOISE_RE.search(t):
         return False
     return bool(_MACRO_FINANCE_WHITELIST_RE.search(t) or _MACRO_FINANCE_WHITELIST_RE.search((body or "")[:160]))
+
+
+def _is_stock_subject_match(title: str, stock_id: str, stock_name: str = "") -> bool:
+    """驗證公告／法說新聞主體確為目標個股，避免因券商主辦或同業提及而混入他股（如『金麗科受邀參加永豐金證券』）。"""
+    t = re.sub(r"^【[^】]+】\s*", "", str(title or "")).strip()
+    if not t:
+        return False
+    sid = str(stock_id or "").strip()
+    sname = str(stock_name or "").strip()
+    if sid and sid in t:
+        return True
+    if not sname:
+        return False
+    if sname not in t:
+        return False
+    # 若標題為『XX受邀參加YY證券舉辦...』且 YY 才含 sname，則主體不是目標股
+    m_invite = re.match(r"^([^\s:：()（）]{2,10}?)(?:受邀|參加|召開|舉辦)", t)
+    if m_invite:
+        subj = m_invite.group(1)
+        if sname not in subj and subj not in sname:
+            return False
+    return True
+
+
+def _strip_stock_name_prefix(clean_title: str, stock_name: str) -> str:
+    """僅當 stock_name 後接分隔符號（空白/冒號/括號）或完全相等時才剝離，避免把『玉山金控』截成『控...』。"""
+    t = clean_title.strip()
+    sname = str(stock_name or "").strip()
+    if not sname or not t.startswith(sname):
+        return t
+    rest = t[len(sname) :]
+    if not rest:
+        return ""
+    if rest[0] in (" ", ":", "：", "(", "（", "-", "－"):
+        return rest.lstrip(" :：-－")
+    return t
 
 
 def classify_mops_or_notice(title: str, category: str = "") -> str:
@@ -712,26 +804,39 @@ def _fetch_cnyes_stock_raw(
     session: Any | None = None,
     timeout: int = DEFAULT_HTTP_TIMEOUT_SEC,
     now_utc: datetime | None = None,
+    max_pages: int = 1,
 ) -> list[dict[str, Any]]:
+    """鉅亨個股新聞列表（API 每頁上限 30 筆；``max_pages`` > 1 時逐頁回溯，取到最後一頁即停）。"""
     ref_utc = now_utc or datetime.now(timezone.utc)
     end_ts = int(ref_utc.timestamp())
     start_ts = end_ts - days * 86400
     url = CNYES_STOCK_NEWS_URL_TMPL.format(stock_id=stock_id)
-    try:
-        resp = _http_get_with_retry(
-            url,
-            params={"limit": limit, "startAt": start_ts, "endAt": end_ts},
-            session=session,
-            timeout=timeout,
-            max_attempts=2,
-        )
-        resp.raise_for_status()
-        payload = resp.json()
-    except Exception as err:  # noqa: BLE001
-        logger.warning("cnyes stock list fetch failed (%s): %s", stock_id, err)
+    data: list[Any] = []
+    for page in range(1, max(1, int(max_pages)) + 1):
+        try:
+            if page > 1:
+                time.sleep(0.35)
+            resp = _http_get_with_retry(
+                url,
+                params={"limit": limit, "startAt": start_ts, "endAt": end_ts, "page": page},
+                session=session,
+                timeout=timeout,
+                max_attempts=2,
+            )
+            resp.raise_for_status()
+            payload = resp.json()
+        except Exception as err:  # noqa: BLE001
+            logger.warning("cnyes stock list fetch failed (%s p%d): %s", stock_id, page, err)
+            break
+        items_obj = (payload.get("items") or {}) if isinstance(payload, dict) else {}
+        page_data = items_obj.get("data") or []
+        data.extend(page_data)
+        last_page = int(items_obj.get("last_page") or 1)
+        if not page_data or page >= last_page:
+            break
+    if not data:
         return []
 
-    data = ((payload.get("items") or {}).get("data") or []) if isinstance(payload, dict) else []
     items: list[dict[str, Any]] = []
     for row in data:
         if not isinstance(row, dict):
@@ -898,12 +1003,13 @@ def fetch_stock_news_bundle(
     calendar_events: list[dict[str, str]] = []
     seen_cal_keys: set[str] = set()
     for c_it in calendar_candidates[:max_calendar]:
+        if not _is_stock_subject_match(c_it["title"], stock_id, stock_name):
+            continue
         body = fetch_article_body_html(c_it["url"], session=session, max_chars=700)
         event_date = extract_event_date_from_text(body or c_it.get("rss_desc", ""), fallback_ymd=c_it["ymd"])
         clean_title = re.sub(r"^【公告】\s*", "", c_it["title"])
         clean_title = re.sub(r"^[^\s:：]{2,8}\s*[:：]\s*(?:公告本公司|本公司|公告)?", "", clean_title).strip()
-        if stock_name and clean_title.startswith(stock_name):
-            clean_title = clean_title[len(stock_name):].lstrip(" :：")
+        clean_title = _strip_stock_name_prefix(clean_title, stock_name)
         clean_title = re.sub(r"^(?:公告本公司|本公司|公告)\s*", "", clean_title).strip()
         cal_key = f"{event_date}|{re.sub(r'[\W_]+', '', clean_title).lower()[:20]}"
         if cal_key in seen_cal_keys:
@@ -940,6 +1046,8 @@ def fetch_stock_news_bundle(
             "pub_ts": item["pub_ts"],
             "url": u,
             "body": body_cache[u],
+            "_kind": item.get("_kind") or "",
+            "_is_risk": bool(item.get("_is_risk")),
         }
 
     factset_articles = [_hydrate(x, "factset") for x in factset_candidates[:max_factset]]
@@ -1016,9 +1124,13 @@ def _build_stock_distill_prompt(
         for idx, art in enumerate(filtered, start=1):
             if art.get("url"):
                 printed_urls.add(str(art["url"]))
-            date_tag = art.get("ymd") or art.get("mm_dd") or "近期"
+            date_tag = art.get("pub_date") or art.get("ymd") or art.get("mm_dd") or "近期"
+            after_close_tag = ""
+            pd_str = str(art.get("pub_date") or "")
+            if len(pd_str) >= 16 and pd_str[11:16] >= "13:30":
+                after_close_tag = " [盤後發布，尚未反映於今日 K 線]"
             lines.append(
-                f"[{idx}] ({date_tag}｜{art.get('source')}) 標題：{art.get('title')}\n"
+                f"[{idx}] ({date_tag}｜{art.get('source')}){after_close_tag} 標題：{art.get('title')}\n"
                 f"    正文：{art.get('body') or '（無內文）'}"
             )
         lines.append("")
@@ -1151,14 +1263,79 @@ def get_macro_intel(
     return card
 
 
+def _probe_new_earnings_call_title(
+    stock_id: str,
+    stock_name: str,
+    since_d: date,
+    ref_today: date,
+) -> str:
+    """僅比對標題（不抓內文、不呼叫 AI）：回傳 since_d 之後出現之實質法說會報導日期，無則空字串。"""
+    raw_items: list[dict[str, Any]] = []
+    raw_items.extend(_fetch_cnyes_stock_raw(stock_id, days=14, limit=30, max_pages=2))
+    raw_items.extend(_fetch_yahoo_stock_rss_raw(stock_id))
+    for it in _filter_earnings_call_items(raw_items, stock_id, stock_name, None):
+        pub_dt = it.get("pub_dt")
+        if pub_dt is None:
+            continue
+        d = pub_dt.date()
+        if since_d < d <= ref_today:
+            return d.isoformat()
+    return ""
+
+
+def fetch_overnight_mops_filings(
+    stock_id: str,
+    stock_name: str = "",
+    *,
+    since_epoch: float | None = None,
+    session: Any | None = None,
+    max_items: int = 6,
+) -> list[dict[str, Any]]:
+    """盤前輕量官方重訊清單：只打 1 次 Yahoo 個股 RSS，僅保留實質重大訊息（不抓內文、不呼叫 AI、不寫快取）。
+
+    回傳依時間新→舊之 ``{"title","source","mm_dd","pub_ts","is_risk","after_since"}``。
+    """
+    sid = str(stock_id or "").strip()
+    if not sid:
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for it in _fetch_yahoo_stock_rss_raw(sid, session=session):
+        title = str(it.get("title") or "").strip()
+        cat = str(it.get("category") or "").strip()
+        if not title or classify_mops_or_notice(title, cat) != "substantive_mops":
+            continue
+        if not _is_stock_subject_match(title, sid, stock_name):
+            continue
+        key = _norm_title_key(title, stock_name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        ts = float(it.get("pub_ts") or 0.0)
+        out.append(
+            {
+                "title": title,
+                "source": str(it.get("source") or ""),
+                "mm_dd": str(it.get("mm_dd") or ""),
+                "pub_ts": ts,
+                "is_risk": bool(is_risk_event_title(title)),
+                "after_since": bool(since_epoch is not None and ts > float(since_epoch)),
+            }
+        )
+    out.sort(key=lambda x: x["pub_ts"], reverse=True)
+    return out[:max_items]
+
+
 def has_newer_stock_intel_event(
     stock_id: str,
     since_date_iso: str,
     *,
     cache_dir: Path | None = None,
     today_date: date | None = None,
+    probe_network: bool = False,
+    stock_name: str = "",
 ) -> tuple[bool, str]:
-    """Read-only local cache check (0 network / 0 AI) for material news/outlook newer than ``since_date_iso``.
+    """Read-only local cache check (0 AI; optional title-only network probe when ``probe_network``) for material news/outlook newer than ``since_date_iso``.
 
     Returns ``(triggered, reason)``. Triggers when the locally cached ``stock_{sid}.json``
     contains:
@@ -1177,6 +1354,34 @@ def has_newer_stock_intel_event(
 
     ref_today = today_date or datetime.now(TAIPEI_TZ).date()
     c_dir = cache_dir or _default_cache_dir()
+
+    # 0. Check 14d earnings call digest cache (`earnings_call_{sid}.json`)
+    ec_cached = _read_json_cache(c_dir / f"earnings_call_{sid}.json")
+    if probe_network:
+        ec_age = (
+            datetime.now(timezone.utc).timestamp() - float(ec_cached.get("fetched_at_epoch") or 0.0)
+            if ec_cached
+            else None
+        )
+        if ec_age is None or ec_age > EARNINGS_CALL_PROBE_STALE_SECONDS:
+            probed = _probe_new_earnings_call_title(sid, stock_name, since_d, ref_today)
+            if probed:
+                # 作廢舊法說快取，確保重審時重新抓取並濃縮新法說，而非讀到未過期之舊摘要
+                try:
+                    (c_dir / f"earnings_call_{sid}.json").unlink(missing_ok=True)
+                except OSError:
+                    pass
+                return True, f"新法說會({probed})"
+    if ec_cached and str(ec_cached.get("mode") or "") != "no_call":
+        ec_dt_str = str(ec_cached.get("call_date") or "").strip()[:10]
+        if len(ec_dt_str) == 10:
+            try:
+                ec_d = date.fromisoformat(ec_dt_str)
+                if since_d < ec_d <= ref_today:
+                    return True, f"新法說會({ec_dt_str})"
+            except ValueError:
+                pass
+
     cached = _read_json_cache(c_dir / f"stock_{sid}.json")
     if not cached:
         return False, ""
@@ -1536,6 +1741,246 @@ def render_morning_brief_stock_block(
     if not lines:
         lines.append("近期無實質基本面新聞催化劑（僅例行公告，已自動減噪）")
     return lines
+
+
+# --------------------------------------------------------------------------- #
+# Funnel-End Earnings Call Digest (14d Cache / 7d Negative Cache)
+# --------------------------------------------------------------------------- #
+_EARNINGS_CALL_SYSTEM_INSTRUCTION = (
+    "你是極度嚴謹的台股法說會摘要編輯。任務是從個股法說會新聞與營運展望專文中，"
+    "濃縮出高密度、純事實的「管理層展望指引」與「法人關注風險」，總字數嚴格控制在 800 字以內。\n"
+    "鐵則：\n"
+    "1. 只准摘錄原文出現的數字、產能、毛利率、資本支出、訂單能見度與保守變數，嚴禁臆測。\n"
+    "2. 若原文僅為『本公司受邀參加某某券商法說會』之開會通知而無任何實質營運展望或問答內容，highlights 與 qa_and_risks 一律輸出空陣列 []。\n"
+    "3. 每條 <= 60 字，結尾須附 [YYYY-MM-DD｜來源]。"
+)
+
+
+_EARNINGS_CALL_NOTICE_ONLY_RE = re.compile(
+    r"^(?:【公告】)?[^\s:：]{2,10}\s*[:：]?\s*(?:公告)?(?:本公司)?(?:受邀)?(?:參加|出席).*"
+    r"(?:法人說明會|投資人說明會|法說會|Corporate Day)"
+)
+
+
+def _filter_earnings_call_items(
+    raw_items: Sequence[Mapping[str, Any]],
+    stock_id: str,
+    stock_name: str,
+    cutoff: datetime | None,
+) -> list[dict[str, Any]]:
+    """法說會／營運展望專文標題過濾（法說抓取與盤中新法說偵測共用同一套規則）。"""
+    candidates: list[dict[str, Any]] = []
+    seen_keys: set[str] = set()
+    for it in raw_items:
+        title = str(it.get("title") or "").strip()
+        cat = str(it.get("category") or "").strip()
+        if not title or is_spam_or_noise_title(title, cat):
+            continue
+        if "Factset" in title or "FactSet" in title or cat == "台股預估":
+            continue
+        if not _EARNINGS_CALL_TITLE_RE.search(title):
+            continue
+        if not _is_stock_subject_match(title, stock_id, stock_name):
+            continue
+        # 略過純開會通知重訊（無營運內容）
+        if _EARNINGS_CALL_NOTICE_ONLY_RE.match(title):
+            continue
+        pub_dt = it.get("pub_dt")
+        if cutoff is not None and pub_dt is not None and pub_dt < cutoff:
+            continue
+        key = _norm_title_key(title, stock_name)
+        if not key or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        candidates.append(dict(it))
+    candidates.sort(key=lambda x: float(x.get("pub_ts") or 0.0), reverse=True)
+    return candidates
+
+
+def fetch_earnings_call_articles(
+    stock_id: str,
+    stock_name: str = "",
+    *,
+    session: Any | None = None,
+    now_utc: datetime | None = None,
+    lookback_days: int = 180,
+    max_articles: int = 3,
+) -> list[dict[str, Any]]:
+    """自公開無反爬來源嚴格過濾出屬於目標個股的法說會／營運展望專文（最多 3 篇）。"""
+    ref_now = (now_utc or datetime.now(timezone.utc)).astimezone(TAIPEI_TZ)
+    cutoff = ref_now - timedelta(days=lookback_days)
+    raw_items: list[dict[str, Any]] = []
+    raw_items.extend(
+        _fetch_cnyes_stock_raw(
+            stock_id, days=lookback_days, limit=30, session=session, now_utc=now_utc, max_pages=4
+        )
+    )
+    raw_items.extend(_fetch_yahoo_stock_rss_raw(stock_id, session=session))
+    candidates = _filter_earnings_call_items(raw_items, stock_id, stock_name, cutoff)
+    hydrated: list[dict[str, Any]] = []
+    for it in candidates[:max_articles]:
+        raw_body = fetch_article_body_html(it["url"], session=session, max_chars=1200)
+        if not raw_body:
+            raw_body = it.get("rss_desc") or ""
+        clean_body = strip_mops_header(raw_body)[:900]
+        if not clean_body and len(it["title"]) < 18:
+            continue
+        hydrated.append(
+            {
+                "title": it["title"],
+                "source": it["source"],
+                "ymd": it["ymd"],
+                "pub_ts": it["pub_ts"],
+                "body": clean_body,
+            }
+        )
+    return hydrated
+
+
+def get_earnings_call_intel(
+    stock_id: str,
+    stock_name: str = "",
+    *,
+    force_refresh: bool = False,
+    enable_ai: bool | None = None,
+    log_prompts: bool | None = None,
+    cache_dir: Path | None = None,
+    ttl_seconds: int = EARNINGS_CALL_CACHE_TTL_SECONDS,
+    empty_ttl_seconds: int = EARNINGS_CALL_EMPTY_TTL_SECONDS,
+    session: Any | None = None,
+    now_utc: datetime | None = None,
+) -> EarningsCallIntelCard:
+    """取得漏斗末端個股 14 天長效法說會重點快取（無近期法說則負向快取 7 天）。"""
+    sid = str(stock_id).strip()
+    ref_now = now_utc or datetime.now(timezone.utc)
+    now_epoch = ref_now.timestamp()
+    c_dir = cache_dir or _default_cache_dir()
+    cache_path = c_dir / f"earnings_call_{sid}.json"
+
+    cached = None if force_refresh else _read_json_cache(cache_path)
+    if cached:
+        age = now_epoch - float(cached.get("fetched_at_epoch") or 0.0)
+        mode_c = str(cached.get("mode") or "no_call")
+        if mode_c == "no_call":
+            eff_ttl = empty_ttl_seconds
+        elif mode_c == "fallback_excerpt":
+            eff_ttl = min(ttl_seconds, EARNINGS_CALL_FALLBACK_TTL_SECONDS)
+        else:
+            eff_ttl = ttl_seconds
+        if age < eff_ttl:
+            card = EarningsCallIntelCard.from_dict(cached, from_cache=True)
+            if stock_name and not card.stock_name:
+                card.stock_name = stock_name
+            return card
+
+    articles = fetch_earnings_call_articles(sid, stock_name=stock_name, session=session, now_utc=ref_now)
+    as_of = ref_now.astimezone(TAIPEI_TZ).isoformat(timespec="seconds")
+    if not articles:
+        card = EarningsCallIntelCard(
+            stock_id=sid,
+            stock_name=stock_name,
+            as_of=as_of,
+            mode="no_call",
+            fetched_at_epoch=now_epoch,
+            from_cache=False,
+        )
+        _write_json_cache(cache_path, card.to_dict())
+        return card
+
+    latest_ymd = str(articles[0].get("ymd") or "")
+    if is_news_intel_ai_enabled(enable_ai):
+        try:
+            from services.ai_service import call_google_ai_structured
+
+            lines = [f"目標個股：【{sid} {stock_name}】", "請從以下法說報導濃縮重點與風險（總字數 <= 800 字）：", ""]
+            for idx, a in enumerate(articles, 1):
+                lines.append(f"[{idx}] ({a.get('ymd')}｜{a.get('source')}) {a.get('title')}\n{a.get('body')}")
+            _pace_ai_call()
+            resp = call_google_ai_structured(
+                "\n".join(lines),
+                response_schema=EarningsCallAIOutput,
+                temperature=0.1,
+                system_instruction=_EARNINGS_CALL_SYSTEM_INSTRUCTION,
+                tag=f"earnings_call_{sid}",
+                task_type="NEWS_INTEL_EARNINGS_CALL",
+                stock_id=sid,
+                log_prompts=log_prompts,
+            )
+            parsed = _parse_json_safe(resp.text)
+            validated = EarningsCallAIOutput.model_validate(parsed)
+            if not validated.highlights and not validated.qa_and_risks:
+                card = EarningsCallIntelCard(
+                    stock_id=sid,
+                    stock_name=stock_name,
+                    as_of=as_of,
+                    mode="no_call",
+                    model_version=resp.model_version,
+                    fetched_at_epoch=now_epoch,
+                    from_cache=False,
+                )
+            else:
+                card = EarningsCallIntelCard(
+                    stock_id=sid,
+                    stock_name=stock_name,
+                    as_of=as_of,
+                    mode="ai",
+                    model_version=resp.model_version,
+                    call_date=validated.call_date or latest_ymd,
+                    highlights=validated.highlights[:3],
+                    qa_and_risks=validated.qa_and_risks[:2],
+                    fetched_at_epoch=now_epoch,
+                    from_cache=False,
+                )
+            _write_json_cache(cache_path, card.to_dict())
+            return card
+        except Exception as err:  # noqa: BLE001
+            logger.warning("Earnings call AI distillation failed for %s: %s", sid, err)
+
+    fallback_bullets = [_fallback_excerpt_bullet(a, full_date=True, max_chars=140) for a in articles[:2]]
+    card = EarningsCallIntelCard(
+        stock_id=sid,
+        stock_name=stock_name,
+        as_of=as_of,
+        mode="fallback_excerpt",
+        call_date=latest_ymd,
+        highlights=fallback_bullets,
+        qa_and_risks=[],
+        fetched_at_epoch=now_epoch,
+        from_cache=False,
+    )
+    _write_json_cache(cache_path, card.to_dict())
+    return card
+
+
+def render_earnings_call_stage1_block(card: EarningsCallIntelCard | None) -> str:
+    """渲染供基本面審計師 Step 3 交叉驗證之精簡法說摘要（<= 800 字；無則純數據審計）。"""
+    if card is None or card.mode == "no_call" or not card.highlights:
+        return (
+            "\n■ 近期法說會展望摘要\n"
+            "- （近期無公開法說會實質紀錄，Step 3 請純粹以月營收動能與本季營收達成率進行硬數據審計，勿因缺法說紀錄扣分）"
+        )
+    dt_txt = f"（法說日期：{card.call_date}）" if card.call_date else ""
+    lines = [f"\n■ 近期法說會展望摘要{dt_txt}"]
+    for item in card.highlights[:3]:
+        lines.append(f"- [展望] {item}")
+    if card.qa_and_risks:
+        for item in card.qa_and_risks[:2]:
+            lines.append(f"- [保守變數] {item}")
+    return "\n".join(lines)[:800]
+
+
+def render_earnings_call_red_team_block(card: EarningsCallIntelCard | None) -> str:
+    """渲染供獨立紅軍風控官檢核之法說風險與待驗證假設（<= 500 字）。"""
+    if card is None or card.mode == "no_call" or not (card.highlights or card.qa_and_risks):
+        return ""
+    lines: list[str] = []
+    if card.call_date:
+        lines.append(f"  - 🎙️ 法說基準日：{card.call_date}")
+    for item in card.qa_and_risks[:2]:
+        lines.append(f"  - ⚠️ 法說保守變數／Q&A 風險：{item}")
+    for item in card.highlights[:2]:
+        lines.append(f"  - 📌 管理層公開指引（待核對營收兌現）：{item}")
+    return "\n".join(lines)[:500]
 
 
 # --------------------------------------------------------------------------- #

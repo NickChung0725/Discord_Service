@@ -1,8 +1,8 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.1.1 (Single Source of Truth — 方案 2 夜間純台股藍圖 × 07:30 四態統一盤前終審官 × 防賣飛混合紀律 × 全鏈路實戰校準修復)
-* **最後更新日期**：2026-12-10
+* **版本**：v7.2.0 (結構公式校準 × 統一 10 日大盤結構與市場寬度 × Taxonomy 2.0 × 停用日常個股新聞改接 14 天法說快取 × 確定性後置風控總控)
+* **最後更新日期**：2026-12-11
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
 ---
@@ -55,7 +55,7 @@
 
 | 需求編號 | 模組領域 | 需求描述 |
 | :--- | :--- | :--- |
-| **FR-01** | **大盤環境判讀** | 每日自動計算加權指數（TAIEX）之 17MA、45MA、117MA、189MA、騰落指標與外資期貨未平倉，判定大盤紅綠燈狀態（`GREEN` / `YELLOW` / `RED`）。 |
+| **FR-01** | **大盤環境判讀** | 每日自動計算加權指數（TAIEX）與櫃買（OTC）之 17MA、45MA、117MA、189MA、上市／上櫃市場寬度（排除 ETF）、上市／上櫃拆分融資與有符號外資期貨淨未平倉，判定大盤紅綠燈並產出統一 10 日結構卡。 |
 | **FR-02** | **量化雙策略選股** | 支援「均線多頭順勢排列（Alignment）」與「型態 A 跌深支撐反彈（Rebound）」兩種量化策略，並針對產業特性與流動性進行前置過濾（Pre-filter）。 |
 | **FR-03** | **雙層 AI 財報診斷** | 結合產業分類規則（Sub-sector Taxonomy）與 Google Sheets 12 分頁財報快取，對候選股執行「真實性檢驗（Reality Check）」，並支援單筆即時與 Vertex AI Batch 離線批次雙模式。 |
 | **FR-04** | **互動式圖表戰情室** | 自動產出包含 K 線、四條核心均線（17/45/117/189MA）、成交量、法人買賣超與財報儀表板的 Plotly 互動網頁，並自動發布至 GitHub Pages。 |
@@ -80,7 +80,7 @@
 | 核心痛點 | 系統設計解決方案 | 對應核心模組 |
 | :--- | :--- | :--- |
 | **資料抓取緩慢與配額限制** | 建立 **Google Sheets 12 分頁智慧快取架構**，區分季報、月營收與日籌碼之 TTL（存活時間），搭配本地 JSON 快取。 | `quant/fundamental_cache.py` |
-| **產業標準不一（拿電子股標準審金融/營建）** | 建立 **Sub-sector Taxonomy 產業專屬評估引擎**，針對半導體、AI 伺服器、航運、金融、生技、營建等定義專屬關鍵指標與地雷條件。 | `quant/taxonomy_service.py`<br>`quant/fundamental_config.py` |
+| **產業標準不一（拿電子股標準審金融/營建）** | 建立 **Taxonomy 2.0 產業專屬評估引擎**（TPEx 官方產業鏈＋MoneyDJ 產品營收＋標準產業碼 `canonical_sector_key`）並統一金融股免除製造業 FCF 與 `20x PE` 硬性門檻。 | `quant/taxonomy_service.py`<br>`quant/fundamental_config.py`<br>`quant/fundamental_analyzer.py` |
 | **無效標的浪費 AI Token** | 設計 **兩階段量化守門員（Stage Guards）**，先剔除日均量不足、淨值比異常或財務硬傷標的，僅放行高勝率候選股進入 AI 診斷。 | `finmind_stock_scanner.py`<br>`quant/alignment_ai_picker.py` |
 | **批次選股 API 逾時與高成本** | 將診斷流程拆解為 `prepare_diagnosis_context()` 與 `finalize_diagnosis_from_ai()`，導入 **Vertex AI Batch API + BigQuery（input_/predictions_ 暫存表）** 離線非同步推論。 | `services/ai_service.py`<br>`quant/fundamental_analyzer.py` |
 | **散戶凹單與停利過早** | 設計 **05_Position_Thesis_Memory 建倉記憶庫**，強制錨定初始 TP/SL，並實作 **風格 B（觸及 TP1 賣一半 + 單向棘輪移動停利）**。 | `taishin_portfolio_service.py`<br>`taishin/taishin_config.py` |
@@ -102,11 +102,11 @@ graph TB
         BOT["bot_server.py / services/bot.py<br/>(Discord 互動指令與常駐排程)"]
         SCAN["finmind_stock_scanner.py<br/>(大盤紅綠燈 + 17/45/117/189MA 掃描)"]
         LAKE["quant/market_lake.py + early_radar.py<br/>(SQLite 資料湖 + 潛伏雷達)"]
-        PICK["quant/alignment_ai_picker.py + ai_committee_schemas.py<br/>(4-Agent 投委會：審計➔研究➔紅軍A2➔CIO 5劇本)"]
+        PICK["quant/alignment_ai_picker.py + ai_committee_schemas.py<br/>(4-Agent 投委會 + 組合層紅15%/黃30%/綠50% 確定性風控)"]
         AUDIT["quant/signal_audit_service.py<br/>(彈性 1~3 階結算 + 0-Token 反事實 + 30日校準)"]
-        FA["quant/fundamental_analyzer.py<br/>(脈絡組裝 + 雙層財報真實性檢驗)"]
-        NEWS["services/news_intel_service.py<br/>(鉅亨網/MOPS 事實卡 + 差異化TTL快取)"]
-        TAX["quant/taxonomy_service.py<br/>(次產業分類與四級流動性護欄)"]
+        FA["quant/fundamental_analyzer.py<br/>(脈絡組裝 + 金融股規則 + 雙層財報真實性與後置校驗)"]
+        NEWS["services/news_intel_service.py<br/>(晨間美股總經新聞 + 14天法說摘要快取)"]
+        TAX["quant/taxonomy_service.py<br/>(Taxonomy 2.0: TPEx產業鏈/營收佔比/標準產業碼)"]
         PORT["taishin_portfolio_service.py<br/>(07:30 開盤晨報/0050定投/22:45 記憶歸因)"]
         MACRO["taishin/macro_context.py<br/>(國際總經 RISK_ON/OFF 判讀)"]
         PUB["services/portal_publisher.py + my_stock_publisher.py<br/>(公開戰情總部 + MY_STOCK 模式 B 端到端加密)"]
@@ -333,7 +333,7 @@ flowchart TD
    ↓
 [Python 戰略武器庫 + 隱私去識別化組裝] (僅針對入選績優股)
    ├─ `build_strategic_tech_and_chip_package()`：近 20 日價量/5線均線/KD/RSI/MACD/三大法人/融資對齊表 + 3 大大量支撐定位器 + RS/Beta + TDCC 大戶
-   ├─ `build_market_daily_trend_block()` ＋ `fetch_global_macro_context()`：台股雙指數/大盤融資 10 日趨勢 ＋ 美股 10 大指標
+   ├─ `build_market_daily_trend_block()` ＋ `get_market_breadth_snapshot()` ＋ `fetch_foreign_tx_futures_net_oi()`：統一 10 日台股雙指數結構卡、上市／上櫃市場寬度、拆分融資與有符號期貨未平倉
    ├─ `anonymize_exposure_for_prompt()`：源頭去識別化，只傳匿名現金水位、產業佔比與風險燈號，嚴禁送出個人持股代號與損益
    └─ `build_recent_audit_calibration_memo()`：近 30 日各劇本實戰勝率／報酬／錯殺校準備忘錄（含樣本數 `< 15` 警告）
    ↓
@@ -369,11 +369,11 @@ flowchart TD
 ### 4.1 任務一：Stage 0 細分產業分類與同業定錨 (`TAXONOMY`)
 
 * **觸發時機**：個股首次進入候選池或 `/stock_ai` 查詢，且 `08_Stock_Taxonomy`（TTL 90 天）尚未快取時。
-* **使用模型與資料源**：`AI_MODEL_BASE`（`gemini-flash-lite-latest`）+ Yahoo 股市公司業務簡介（`_extract_yahoo_business_summary()`，自動過濾 SEO 樣板字）。
+* **使用模型與資料源**：`AI_MODEL_BASE`（`gemini-flash-lite-latest`）+ **TPEx 官方產業鏈 (`ic.tpex.org.tw`)** + **MoneyDJ 產品營收比重 (`justdata.moneydj.com`)** + Yahoo 股市公司業務簡介（`_extract_yahoo_business_summary()`）。
 * **餵給 AI 的資訊 (Inputs)**：
-  * 股票代號 (`stock_id`)、股票名稱 (`stock_name`)、證交所/FinMind 官方大類 (`official_industry`)、Yahoo 股市實質業務與產品描述。
+  * 股票代號 (`stock_id`)、股票名稱 (`stock_name`)、證交所/FinMind 官方大類 (`official_industry`)、TPEx 上中下游分類、產品營收比重與 Yahoo 股市實質業務描述。
 * **要求 AI 產出的結構化欄位 (`08_Stock_Taxonomy`)**：
-  1. `sector_group`（互斥六大板塊）、`sub_industry`（細分次產業，供 Stage 2 同業限額與廣度計算）。
+  1. `sector_group`（互斥六大板塊）、`sub_industry`（細分次產業）、`canonical_sector_key`（由 `normalize_canonical_sector()` 標準化輸出，供 Stage 2 與晨間同產業曝險控管）。
   2. `valuation_regime`（`景氣循環股` / `穩健價值與高息股` / `成長型科技與利基股` / `高本益比/題材研發股`）。
   3. `component_nature`、`supply_chain_role`、`core_products`、`theme_tags`、`peers`（經 Python 真實代號防幻覺校驗）。
 
@@ -390,7 +390,7 @@ flowchart TD
 | 資訊維度 | 餵入 AI Prompt 的具體數據欄位與計算邏輯 | 資料時間跨度 |
 | :--- | :--- | :--- |
 | **1. Stage 0 產業定錨與預計算錨點** | • `sector_group`、`sub_industry`、`valuation_regime`、直接同業清單<br/>• Python 預先算妥之 `PE`、`PB`、`近一年現金殖利率`、`17MA 乖離率`、`17MA+12% 極值價` | 靜態規則庫 + 最新日資料 |
-| **2. 共用新聞情報與法說共識** | • 經 `services/news_intel_service.py`（`NEWS_INTEL_STOCK`）清洗之鉅亨網多區＋Yahoo/MOPS 完整報導、FactSet 目標價共識與事件日曆<br/>• 每則強制附 `[日期｜來源]` 溯源與發布日量價反應標籤 | 近 30 ~ 180 天公開資訊 |
+| **2. 法說摘要與行事曆情報** | • **已移除日常個股新聞搜尋**（杜絕業配與盤後雜訊幹擾）；改由 `get_earnings_call_intel()` 提供 14 天 TTL 法說會重點／法人 QA 摘要快取（無紀錄寫入 7 天負向快取；AI 濃縮失敗之原文片段僅保留 6 小時）<br/>• 護欄 D `has_newer_stock_intel_event(probe_network=True)`：法說快取逾 1 天時以共用標題規則 `_filter_earnings_call_items()` 輕量探測新法說（不抓內文、不呼叫 AI），命中即作廢舊法說快取以確保重審重新濃縮<br/>• 盤前昨夜新星僅以 `fetch_overnight_mops_filings()` 單次 Yahoo RSS 比對**官方重大訊息**（`substantive_mops`）之 🆕隔夜新增／☑️已消化，不納入媒體稿、不寫快取<br/>• 搭配精準股票名稱／代號過濾之行事曆事件並保留 `HH:MM` 與 `[盤後發布，尚未反映於今日 K 線]` 時間錨點 | 14 天法說快取 ＋ 當日行事曆 |
 | **3. 獲利能力 (表 1 損益結構)** | • 單季營收（億元）、毛利率、營業費用率、營益率、業外佔稅前淨利比 (`non_op_share_pct`)、母公司淨利率<br/>• 單季 EPS、近四季累積 $EPS_{TTM}$ 與單季營收 YoY | 近 8 季趨勢 |
 | **4. 營收動能 (表 5 月營收)** | • 單月營收（億元）、月增率 ($\text{MoM } \%$)、年增率 ($\text{YoY } \%$)<br/>• Phase 2 擴充：含春節豁免之加權 3M YoY 與本季達成率 (`QTD Run-Rate`) | 近 12 個月 |
 | **5. 領先指標與營運效率 (表 2)** | • **現金轉換週期 ($CCC$)**：$$\text{CCC} = \text{DSO (應收天數)} + \text{DIO (存貨天數)} - \text{DPO (應付天數)}$$<br/>• **合約負債 (`contract_liab_亿元`)**：預收貨款/在手訂單領先指標 | 近 8 季比較 |
@@ -407,7 +407,7 @@ flowchart TD
 * **Agent 2 / Agent 3 / Agent 4 原生 Structured Output Schema 銜接產出**：
   * **Agent 2 (`QualitySelectionResponse`)**：依序輸出 `market_brief` ➔ `cross_stock_pk_reasoning` ➔ 各檔 `bear_case_and_rebuttal` / `assumptions_for_red_team` ➔ `quality_score` / `quality_grade`（單股候選且 `score >= 70` 可走 fastpath）。
   * **Agent 3 (`RedTeamChallengeResponse`)**：獨立質疑官輸出 `regime_risk_assessment`、各檔反方質疑理由、`doubt_severity`、`entry_timing_diagnosis`（踏空 vs 接刀）與 `timing_regime`。
-  * **Agent 4 CIO (`CIOExecutionResponse`)**：匯流三棒情報後依自回歸順序輸出 `market_comment`、`recommended_total_exposure_pct`、`execution_playbook`、單一浮點限價 `tranches`（1~3 階）、`target_price_1` / `target_price_2` / `stop_loss_price`、`rr_math_and_sizing_rationale` ➔ 最終由 `final_ranking_and_allocation` 拍板與 `validate_and_normalize_cio_plan()` 客觀風控校驗。
+  * **Agent 4 CIO (`CIOExecutionResponse`)**：匯流三棒情報後依自回歸順序輸出 `market_comment`、`recommended_total_exposure_pct`、`execution_playbook`、單一浮點限價 `tranches`（1~3 階）、`target_price_1` / `target_price_2` / `stop_loss_price`、`rr_math_and_sizing_rationale` ➔ 最終由 `final_ranking_and_allocation` 拍板，並先後經過 `validate_and_normalize_cio_plan()`（追價 R/R 自動夾緊、-12%/-8% SL 上限與第 1 批獨立 R/R 警告）及 `enforce_cio_portfolio_constraints()`（紅 15% / 黃 30% / 綠 50% 同標準產業上限與總權重 `<= recommended_total_exposure_pct`）確定性校驗。
 
 ---
 
@@ -422,9 +422,9 @@ flowchart TD
      * 台積電 ADR (`TSM`)、輝達 (`NVDA`) 最新漲跌幅與近 3~4 日連續軌跡。
      * 恐慌指數 (`^VIX`) 水位與近 3~4 日連續變化、美元兌台幣匯率 (`TWD=X`) 軌跡。
      * 系統量化判定之總經環境標籤：`RISK_ON`（積極偏多）、`NEUTRAL`（震盪分歧）、`RISK_OFF`（避險防守）。
-  2. **台股大盤紅綠燈與近 5 日大盤融資軌跡**：
-     * 加權指數收盤價與 $\text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$ 相對位階、櫃買（OTC）雙核心摘要。
-     * **台股大盤與市場融資近 5 日逐日軌跡表 (`daily_trend_block_5d`)**：呼叫 `build_market_daily_trend_block(..., days=5)` 注入近 5 個交易日大盤收盤、五線均線、KD/RSI/MACD 與大盤融資餘額單日增減序列。
+  2. **台股大盤紅綠燈與統一近 10 日大盤結構／融資軌跡**：
+     * 加權指數收盤價與 $\text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$ 相對位階、櫃買（OTC）雙核心摘要與 4 行【台股大盤中長期結構卡】（含上市／上櫃市場寬度與有符號外資台指期淨未平倉）。
+     * **台股大盤與上市／上櫃拆分融資近 10 日逐日軌跡表 (`daily_trend_block_10d`／向後相容別名 `daily_trend_block_5d`)**：呼叫 `build_market_daily_trend_block(..., days=10)` 注入近 10 個交易日大盤收盤、五線均線、KD/RSI/MACD 與上市／上櫃拆分融資單日增減序列。
   3. **帳戶資金與交割狀態**：
      * 今日與明日 ($T+1, T+2$) 應收付交割款淨額、帳戶可用現金水位。
   4. **個別持股部位、三階建倉進度、滾動戰略日記與近 5 日戰略定位包**：
@@ -433,7 +433,7 @@ flowchart TD
      * **滾動戰略日記 (`recent_battle_log`)**：置頂保留 `[YYYY-MM-DD 建倉]` 錨點，並按時間序排列近 5 個交易日成對之 `[YYYY-MM-DD 盤前晨報]`（前幾日 AI 給出的操作標籤、防守價與指令）與 `[YYYY-MM-DD 盤後事實]`（當日實際買賣或無買賣續抱、收盤價、均線得失與外資/投信/融資單日變化）。
      * **個股近 5 日逐日價量籌碼表與下檔大量支撐定位包 (`strategic_tech_pkg`)**：呼叫 `build_strategic_tech_and_chip_package(..., table_days=5)` 注入近 5 日 OHLC+影線+量+五線均線+KD/RSI14/MACD+外資+投信+融資逐日對齊小表，以及現價下方最大量支撐區（`Lower Support POC #1/#2`）、近 60 日爆量紅 K 防守低點、投信/外資 60d 買超成本均價（`VWAP`）、均線未來 5 日扣抵與相對大盤強弱（`RS / 60d Beta`）。
      * 技術微結構與支撐位：該股最新 $\text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$、17MA/189MA 乖離率、`RSI(14)`、昨高/昨低、`ATR(14)`、60 日大量 POC、當日漲跌幅同業百分位 `daily_return_pr`、同細分產業 17MA 資金廣度 (`sector_breadth_pct`)、處置過熱預警 (`disposition_tag`)，以及右側棘輪防守參考 (`ratchet_stop_floor`)、左側結構支撐參考 (`left_side_structural_floor`) 與反彈第一反壓參考 (`rebound_resistance_target`)。
-     * 深度基本面與籌碼微結構（由 `FundamentalCacheManager` + `FundamentalAnalyzer` 整合）：最新季報 EPS / 三率、`存貨 / 合約負債 / DIO / DSO`、單季 OCF / FCF、月營收 YoY/MoM、Phase 2 本業前瞻估值（`Implied Core Forward EPS` / `Sector PE Ratio` / `QTD Run-Rate` / 三率趨勢語意）、近 5 日外資/投信/融資與估算融資維持率、週集保 400/1000 張大戶底氣 (`tdcc_summary`)、日融資 K 棒效率 (`daily_margin_eff_tag`)、強制回補日曆與近 3 則個股新聞量價反應 (`recent_news`)。
+     * 深度基本面與籌碼微結構（由 `FundamentalCacheManager` + `FundamentalAnalyzer` 整合）：最新季報 EPS / 三率、`存貨 / 合約負債 / DIO / DSO`、單季 OCF / FCF、月營收 YoY/MoM、Phase 2 本業前瞻估值（`Implied Core Forward EPS` / `Sector PE Ratio` / `QTD Run-Rate` / 三率趨勢語意）、近 5 日外資/投信/融資與估算融資維持率、週集保 400/1000 張大戶底氣 (`tdcc_summary`)、日融資 K 棒效率 (`daily_margin_eff_tag`)、強制回補日曆與精簡無新聞雜訊之庫存資訊（已停用日常個股新聞搜尋）。
      * 記憶庫錨定值：`initial_tp1`、`initial_tp2`、`initial_sl`、目前移動停利價 `trailing_stop`、`status`、當初買進理由 `entry_thesis`、失效紅線 `invalidation_rule`，以及建倉時紅藍軍審計備忘（`Audit_Grade`、`Execution_Tactic`、`Deterministic_RR`、`Bear_Case_Warning`、`Invalidation_Triggers`）。
   5. **昨晚最新《AI 嚴選強勢潛力新星》（`fresh_top_picks_block` 雙池整合與已持有庫存聯動）**：
      * 同時彙整最新掃描日順勢 `AI_Daily_Picks` (`TOP_PICK`) 與型態 A 回踩長均線反彈 `Rebound_Watchlist`，作為破線股執行 `🔄 趁彈減碼換股` 汰弱留強之機會成本對照；若已持有之波段追蹤股再度入選昨晚最新嚴選榜單（`find_latest_pick_reselection`），自動於新星榜加註 `📌【已在您的波段庫存中】` 並於該股持倉作戰卡附上 `🔥【昨晚最新 AI 嚴選再度入榜】` 最新低接支撐參考（原建倉 `initial_tp1/tp2` 維持鎖死）。
@@ -465,7 +465,7 @@ flowchart TD
 | **基本面三表與現金流** | 涵蓋毛利/營益率、EPS、ROE、合約負債、CCC、OCF/NI、FCF、淨負債比、月營收 YoY/MoM、Phase 2 本業前瞻 EPS 與同業中位數 PE 對齊。 | **⭐⭐⭐⭐⭐<br/>(極度充足)** | 目前財務比率與橫斷面同業 PE 比值已達機構法人級別。唯一可再微調的是加入 **「同次產業毛利率橫向百分位數」**，減少 AI 對單一數值高低的誤判。 |
 | **技術面趨勢與支撐** | 涵蓋收盤價、量能倍數、3/17/45/117/189MA、17MA 斜率與乖離率、ATR14、近 60 日大量成交密集區（Volume POC）與確定性 TP1/停損點位。 | **⭐⭐⭐⭐⭐<br/>(v5.6.0 補齊)** | 五線均線骨架與 60 日 Volume POC 已完整實作。未來若要強化突破真偽判斷，可補充 **「盤中分時均價線 (VWAP) 收斂度」** 或 **「歷史前波頸線壓力位」**。 |
 | **籌碼面結構** | 涵蓋外資/投信/自營商 5D & 20D 買賣超、外資持股比例、融資使用率與維持率、日融資 K 線效率，以及 **TDCC 集保中心官方免費 Open Data (`smart.tdcc.com.tw`)** 400/1,000 張大戶與總股東人數。 | **⭐⭐⭐⭐⭐<br/>(v5.9.4 / v6.5.0 補齊)** | 已於 `07_Chip_Summary` 與 `data/market_lake.sqlite3` 零成本補齊 TDCC 週集保大戶歷史序列與近 8~12 週摘要。 |
-| **法說指引與新聞輿情** | 透過 `services/news_intel_service.py` 串接 **鉅亨網多區 JSON API＋Yahoo/MOPS 完整頁＋FactSet 目標價共識與事件日曆**，清洗成含 `[日期｜來源]` 溯源之事實卡並綁定發布日量價反應。 | **⭐⭐⭐⭐⭐<br/>(v6.3.3 補齊)** | 已排除農場文與空殼標題並整合 FactSet 共識；未來可進一步強化法說簡報 PDF 原始逐字數據抽取。 |
+| **法說指引與總經新聞** | 日常個股新聞已停用，夜間改以 `get_earnings_call_intel()` 14 天法說會重點＋QA 摘要快取（7 天負向快取）配合行事曆時間錨點交叉驗證；晨間保留鉅亨網美股總經新聞。 | **⭐⭐⭐⭐⭐<br/>(v7.2.0 優化)** | 消除個股新聞雜訊與雙重扣分風險，同時保留法說問答作為紅軍壓力測試依據。 |
 | **盤前晨報與帳務風控** | 涵蓋美股四大指數/TSM/NVDA/VIX/匯率、庫存均價、3~189MA、單一持股權重 (`weight_pct`)、同產業與 60 日報酬相關係數曝險、初始 TP/SL/Thesis 與棘輪防守價。 | **⭐⭐⭐⭐⭐<br/>(極度充足)** | 部位權重、同產業集中度與雙軌停損定錨已全面閉環。 |
 
 ---
@@ -501,6 +501,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.2.0** | 2026-12-11 | **結構公式校準 × 統一 10 日大盤結構與寬度 × Taxonomy 2.0 × 停用日常個股新聞改接 14 天法說摘要 × 組合確定性風控總控**：<br/>1. **數據與大盤結構統一**：修正 R2 `room_from_close_pct` 分母、反彈支撐#1 低於現價濾網、60 日新高曾跌破站回加註、漲跌停 K 棒優先分類、`17MA/45MA` 分母及 MOPS 2 小時營收記憶體疊加（含 10 分鐘失敗冷卻）；夜間（含 `run_rebound_pipeline()`）與晨間統一注入 **近 10 日大盤結構卡**（含 `get_market_breadth_snapshot()` 排除 ETF 市場寬度、上市／上櫃融資 90 日拆分追蹤／`上櫃單日(億)` 與有符號 `fetch_foreign_tx_futures_net_oi()` 且消弭 `RegimeRouter` 重複呼叫）。<br/>2. **Taxonomy 2.0 與情報去雜訊**：新增 TPEx 產業鏈＋MoneyDJ 產品營收比重與標準產業碼 `normalize_canonical_sector()`（支援 `ic_chain_tags` 與 `60xx` 券商），同步擴充 `SHEET_SCHEMAS["08_Stock_Taxonomy"]` 尾端 5 欄（`canonical_sector_key`/`revenue_mix`/`ic_chain_tags`/`hist_pe_range`/`peer_avg_pe`）與既有快取靜態回補；`compute_fundamental_features()` 本地同業 `<3` 時優先採 MoneyDJ `peer_avg_pe`；移除日常個股新聞搜尋（僅保留晨間美股總經新聞），改以 14 天法說摘要快取＋護欄 D 同步檢查 `earnings_call_{sid}.json`＋行事曆精準過濾＋`is_financial_entity()` 金融股規則與 `>30%` 負債跳升告警強化審計品質。<br/>3. **Prompt 契約與確定性後置護欄**：Stage 1 `sanitize_stage1_json()` 新增均線複製偵測／SL 重疊檢查／程式碼區塊剝離；CIO `validate_and_normalize_cio_plan()` 新增 `chase_limit_price` R/R 自動夾緊（`floor_tw_tick()` 無條件捨去 tick），搭配 `enforce_cio_portfolio_constraints()` 強制控管紅／黃／綠燈單一標準產業 15%／30%／50% 與總曝險上限，並於降載歸零後同步 `audit_records` 且重新排序 `rank`。<br/>4. **二次複審修正**：`is_financial_entity()` 與 `normalize_canonical_sector()` 共用 `strip_non_financial_terms()` 去誤判詞（保險絲／金融科技／銀行核心系統），獨立 `IP` 限半導體語境；`enrich_with_taxonomy()` 寫入 `canonical_sector_key`，選股與組合兩道產業上限共用同一產業碼；`_extract_twd_prices_from_text()`／`_first_price()` 支援千分位並排除天數、批數、指標前綴（PE/RSI/EPS）與年度季別；鉅亨個股新聞支援分頁回溯。 | `finmind_stock_scanner.py`<br>`quant/market_lake.py`<br>`quant/fundamental_cache.py`<br>`quant/fundamental_analyzer.py`<br>`quant/taxonomy_service.py`<br>`services/news_intel_service.py`<br>`quant/fundamental_config.py`<br>`quant/ai_committee_schemas.py`<br>`quant/alignment_ai_picker.py`<br>`taishin/macro_context.py`<br>`taishin/taishin_config.py`<br>`taishin_portfolio_service.py`<br>`tests/test_review1210_upgrades.py` |
 | **v7.1.2** | 2026-12-10 | **19:00 雙軌清單一次落盤 × 21:15 夜間 AI 循序接棒（保留獨立執行）**：<br/>1. **19:00 `scan-all` 併掃型態 A 反彈清單**：`scan_configured_universe()` 寫出 `prices.csv` 後立即執行 `scan_rebound_from_prices()`，同步 `08_Stock_Taxonomy`、初版 `Rebound_Watchlist`、單次發布戰情總部雙分頁並推播清單卡片（具備錯誤隔離不影響多頭主流程，由 `enable_rebound_in_scan_all` 控制）。<br/>2. **21:15 `analyze-all` 循序接棒與預計算沿用**：考量 TWSE / FinMind 融資約 21:00 才齊備，將 `finmind-ai-pick.timer` 調至 **21:15** 執行 `analyze-all`（先順勢、完畢即接跑反彈，錯誤隔離並退役獨立 `finmind-rebound-ai.timer`）；`run_rebound_pipeline()` 預設沿用 19:00 `rebound_signals.csv` 並略過重複清單推播，同時完整保留獨立 `analyze-alignment` / `analyze-rebound`（含 `--rescan` / `--post-scan-list`）與 `finmind-rebound-ai.service`。 | `finmind_stock_scanner.py`<br>`finmind_scanner.json`<br>`quant/alignment_ai_picker.py`<br>`deploy/finmind-ai-pick.*`<br>`tests/test_finmind_stock_scanner.py`<br>`tests/test_rebound_v6.py` |
 | **v7.1.1** | 2026-12-10 | **全鏈路實戰 Review 修復（真 189MA 年線對齊 × 支撐/套牢自動分流 × 金融股審計分流 × 隔夜契約對齊與盤前零重跑）**：<br/>1. **真 `189MA` 全鏈路一致**：`evaluate_market_regime()`、`backfill_market_regime_ma189()` 與 `taishin_portfolio_service.py` `tech_map` 一律優先採用 `prices.csv` 內已預計算之非空 `MA189`（及各均線）欄位，解決 6 個月截留日線（~120 筆）導致夜間印「資料不足」、晨報誤算 120MA（偏差逾 2,200 點）與持股年線失真。<br/>2. **量價結構定位與金融股分流**：60 日下檔量能 `<5%` 改標「下檔量能真空／Support POC 空洞」；近 60 日爆量紅 K 依現價自動分流為「下檔支撐」vs「上方已跌破套牢反壓牆」；反彈支撐#2/#3 去重疊且去衝突 0.786 標籤；解耦 `Beta <= 0.65` 與 `rs_5d >= 1.0` 標籤；Stage 1 依細分產業／代號識別金融金控股注入專屬審計指引與 `BVPS/PB` 價值底（不誤判航空／電信股）。<br/>3. **隔夜契約鎖定、零無謂重跑與防呆淨化**：夜間 CIO `watch_factors` 鎖定盤前實際監測之 10 項國際指標與隔夜新聞；修正估值帶標籤（`保守支撐/合理中樞/樂觀`）、CIO 段落編號、單股舊快取重複行與按行截斷新聞事件卡；07:30 隔夜增量新聞比對改以 `enable_ai=False` 不重跑 LLM 且保留既有 AI 快取；晨報後端新增意外 Markdown 外殼剝離防呆與 `scripts/parser_ai_prompt.py` 純 Markdown 支援；清除 Prompt 殘留開發代號與排程時刻。 | `finmind_stock_scanner.py`<br>`quant/alignment_ai_picker.py`<br>`quant/fundamental_analyzer.py`<br>`quant/fundamental_config.py`<br>`quant/signal_audit_service.py`<br>`taishin_portfolio_service.py`<br>`taishin/taishin_config.py`<br>`services/news_intel_service.py`<br>`scripts/parser_ai_prompt.py`<br>`tests/test_phase05_data_fixes.py` |
 | **v7.1.0** | 2026-12-09 | **階段 1：方案 2 夜間純台股藍圖 × 07:30 四態統一盤前終審官 × 防賣飛混合紀律 × 反事實審計閉環**：<br/>1. **夜間純化與單點交棒契約（ADR：夜間只出純台股結構藍圖，隔夜裁決統一歸 07:30 私人終審官）**：`alignment_ai_picker.py` 移除夜間 `fetch_global_macro_context()` 與 `extreme_meltdown` 死碼，補齊多股模式 Stage 1 估值帶與催化劑回填；`CIOStrategicPick` 新增 `overnight_sensitivity`（`HIGH_TECH_BETA`/`MACRO_RATE_FX`/`DOMESTIC_INSULATED`/`DEFENSIVE_ROTATION`）與 `TP1/TP2/SL_Basis` 並落地本地 JSON。<br/>2. **07:30 四態統一引擎（Batch 4500s 至 08:45）與三道確定性護欄**：`MORNING_BRIEF_USE_VERTEX_BATCH` 預設 `true`、`DEFAULT_MORNING_BRIEF_BATCH_TIMEOUT_SECONDS=4500.0`；State A/B/C 共用單次兩階段呼叫、State D 0-Token；前置納入週一見週五／過期 `STALE_EXPIRED`、美股休市日提醒、依 `generated_at`＋標題去重增量新聞、主動波段池隔離 0050 與四維強勢防賣飛（`STRONG_ONE_THIRD` 1/3 鎖利 vs `STANDARD_TRIM` 50%+）；`normalize_and_guard_pick_verdicts()` 實施傳導型別/Beta 分流閘門、1 批降檔價上下界檢查與漏萃 `UNVERIFIED_MANUAL_CHECK` 安全鎖（已持有豁免誤鎖）；`reconcile_position_memory()` 建卡回溯 3 日 `[YYYY-MM-DD 晨報終審]` 寫入 `recent_battle_log` 不覆寫原權重。<br/>3. **反事實審計與 `MY_STOCK` 防手滑連動**：`signal_audit_log` 新增 `morning_verdict` / `morning_adjusted_alloc_pct` / `morning_rationale` 與訊號級 VETO 反事實摘要；`MY_STOCK` 私人端呈現 07:30 終審與防賣飛／紅旗徽章並自動將 VETO/未覆核/滿額/過期移出可掛單票匣。 | `quant/ai_committee_schemas.py`<br>`quant/fundamental_config.py`<br>`quant/alignment_ai_picker.py`<br>`quant/signal_audit_service.py`<br>`taishin/taishin_config.py`<br>`taishin_portfolio_service.py`<br>`services/my_stock_publisher.py`<br>`web/private/index.html`<br>`.env.example`<br>`tests/test_stage1_dual_morning_brief.py` |

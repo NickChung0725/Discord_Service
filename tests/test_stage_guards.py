@@ -49,29 +49,28 @@ class RssFilterTests(unittest.TestCase):
         from pathlib import Path
         from tempfile import TemporaryDirectory
         from unittest.mock import Mock, patch
-        from services.news_intel_service import StockIntelCard
+        from services.news_intel_service import EarningsCallIntelCard
 
         with TemporaryDirectory() as tmpdir:
             analyzer = FundamentalAnalyzer(cache=Mock(), reports_dir=Path(tmpdir))
-            fake_card = StockIntelCard(
+            fake_card = EarningsCallIntelCard(
                 stock_id="8045",
                 stock_name="達運光電",
                 as_of="2026-10-22T10:00:00+08:00",
                 mode="ai",
-                calendar_events=[{"date": "2026-10-25", "event": "參與法人說明會", "source": "Yahoo"}],
-                recent_catalysts=["公司公告新廠擴建進度 [10-22｜鉅亨網]"],
-                outlook_claims=["管理層預期明年出貨量年增 20% [2026-10-20｜鉅亨網]"],
-                outlook_has_substance=True,
+                call_date="2026-10-20",
+                highlights=["管理層預期明年出貨量年增 20% [2026-10-20｜鉅亨網]"],
+                qa_and_risks=["法人關注新產線良率爬坡進度 [2026-10-20｜鉅亨網]"],
             )
-            with patch("services.news_intel_service.get_stock_intel", return_value=fake_card):
+            with patch("services.news_intel_service.get_earnings_call_intel", return_value=fake_card):
                 out = analyzer.fetch_free_stock_news_and_search("8045", "達運光電")
-            self.assertIn("近期法說展望、機構預估與實質新聞事實卡", out)
-            self.assertIn("2026-10-25 參與法人說明會", out)
+            self.assertIn("近期法說會展望摘要", out)
+            self.assertIn("2026-10-20", out)
             self.assertIn("管理層預期明年出貨量年增 20%", out)
 
-            with patch("services.news_intel_service.get_stock_intel", side_effect=RuntimeError("network down")):
+            with patch("services.news_intel_service.get_earnings_call_intel", side_effect=RuntimeError("network down")):
                 out_err = analyzer.fetch_free_stock_news_and_search("8045", "達運光電")
-            self.assertIn("本次新聞情報取得失敗", out_err)
+            self.assertIn("本次法說資料取得失敗", out_err)
 
 
 class SanitizerTests(unittest.TestCase):

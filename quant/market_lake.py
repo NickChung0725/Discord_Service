@@ -2624,3 +2624,77 @@ def mirror_private_taishin_sheet(
 
         conn.commit()
     return counts
+
+
+def get_market_breadth_snapshot(
+    trade_date: str | None = None,
+    db_path: Path | None = None,
+) -> dict[str, Any] | None:
+    """從本地 market_lake.sqlite3 聚合最新（或指定）交易日全市場上市／上櫃漲跌與漲跌停寬度（排除 00* ETF）。"""
+    resolved_db = Path(db_path) if db_path is not None else DEFAULT_MARKET_LAKE_PATH
+    if not resolved_db.is_file():
+        return None
+    try:
+        with closing(sqlite3.connect(str(resolved_db), timeout=5.0)) as conn:
+            conn.row_factory = sqlite3.Row
+            target_dt = str(trade_date or "").strip()[:10]
+            if not target_dt:
+                row = conn.execute("SELECT MAX(date) AS max_dt FROM daily_bars").fetchone()
+                target_dt = str(row["max_dt"] or "").strip() if row else ""
+            if not target_dt:
+                return None
+
+            sql = """
+                SELECT
+                    market,
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN spread > 0 THEN 1 ELSE 0 END) AS advancers,
+                    SUM(CASE WHEN spread < 0 THEN 1 ELSE 0 END) AS decliners,
+                    SUM(CASE WHEN spread = 0 THEN 1 ELSE 0 END) AS unchanged,
+                    SUM(CASE WHEN (close - spread) > 0 AND (spread / (close - spread)) >= 0.095 THEN 1 ELSE 0 END) AS limit_up,
+                    SUM(CASE WHEN (close - spread) > 0 AND (spread / (close - spread)) <= -0.095 THEN 1 ELSE 0 END) AS limit_down
+                FROM daily_bars
+                WHERE date = ? AND stock_id NOT LIKE '00%' AND close > 0
+                GROUP BY market
+            """
+            rows = conn.execute(sql, (target_dt,)).fetchall()
+            if not rows:
+                return None
+
+            markets: dict[str, dict[str, int]] = {}
+            tot_adv = tot_dec = tot_unc = tot_lu = tot_ld = tot_all = 0
+            for r in rows:
+                mkt = str(r["market"] or "").strip() or "其他"
+                adv = int(r["advancers"] or 0)
+                dec = int(r["decliners"] or 0)
+                unc = int(r["unchanged"] or 0)
+                lu = int(r["limit_up"] or 0)
+                ld = int(r["limit_down"] or 0)
+                cnt = int(r["total"] or 0)
+                markets[mkt] = {
+                    "total": cnt,
+                    "advancers": adv,
+                    "decliners": dec,
+                    "unchanged": unc,
+                    "limit_up": lu,
+                    "limit_down": ld,
+                }
+                tot_adv += adv
+                tot_dec += dec
+                tot_unc += unc
+                tot_lu += lu
+                tot_ld += ld
+                tot_all += cnt
+            return {
+                "date": target_dt,
+                "markets": markets,
+                "total": tot_all,
+                "advancers": tot_adv,
+                "decliners": tot_dec,
+                "unchanged": tot_unc,
+                "limit_up": tot_lu,
+                "limit_down": tot_ld,
+            }
+    except Exception:  # noqa: BLE001
+        logger.debug("get_market_breadth_snapshot failed", exc_info=True)
+        return None

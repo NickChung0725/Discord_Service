@@ -93,6 +93,35 @@ DEFAULT_RISK_BUDGET_PER_TRADE_PCT = 3.0
 # --------------------------------------------------------------------------- #
 # 2. TWSE Tick Alignment & Daily Brokerage Orderability
 # --------------------------------------------------------------------------- #
+def _tw_tick_size(p: float, *, stock_id: str = "", is_etf: bool | None = None) -> float:
+    etf_flag = is_etf if is_etf is not None else str(stock_id or "").strip().startswith("00")
+    if etf_flag:
+        return 0.01 if p < 50.0 else 0.05
+    if p < 10.0:
+        return 0.01
+    if p < 50.0:
+        return 0.05
+    if p < 100.0:
+        return 0.1
+    if p < 500.0:
+        return 0.5
+    if p < 1000.0:
+        return 1.0
+    return 5.0
+
+
+def floor_tw_tick(price: float, *, stock_id: str = "", is_etf: bool | None = None) -> float:
+    """Align price DOWN to legal TWSE/TPEx tick size（安全上限類價格不可四捨五入進位）。"""
+    try:
+        p = float(price)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(p) or p <= 0:
+        return 0.0
+    tick = _tw_tick_size(p, stock_id=stock_id, is_etf=is_etf)
+    return round(math.floor(p / tick + 1e-9) * tick, 2)
+
+
 def round_tw_tick(price: float, *, stock_id: str = "", is_etf: bool | None = None) -> float:
     """Align price to legal TWSE/TPEx tick size."""
     try:
@@ -270,7 +299,7 @@ class QualityPickItem(BaseModel):
     fundamental_invalidation: str = Field(..., description="基本面或長線籌碼失效退場條件，120字內")
     outlook_verdict: str = Field(..., description="高度可信 | 待驗證 | 存疑 | 無資料")
     quality_score: int = Field(..., ge=0, le=100, description="0~100 體質總分（最後才打分）")
-    quality_grade: str = Field(..., description="S_TIER_CORE | A_TIER_GROWTH")
+    quality_grade: str = Field(..., description="S_TIER_CORE | A_TIER_GROWTH | A_TIER_DEFENSIVE")
 
 
 class BucketStockItem(BaseModel):
@@ -323,7 +352,7 @@ class EntryTranche(BaseModel):
     order_type: TrancheOrderType = Field(..., description="OPEN_OR_LIMIT（開盤積極限價）| LIMIT_PULLBACK（拉回支撐限價）")
     limit_price_twd: float = Field(..., ge=0.01, description="單一精確限價（台幣元，絕不寫區間）")
     weight_pct: int = Field(..., ge=1, le=100, description="佔該股總資金之百分比（各批加總須為 100）")
-    trigger_rationale: str = Field(..., description="該批價位依據（均線/POC/VWAP/缺口）與量價觸發條件，90字內")
+    trigger_rationale: str = Field(..., description="該批價位依據（均線/POC/VWAP/缺口）與量能觸發條件（預掛限價單禁止混寫「尾盤收腳／收盤不破才買」等互斥條件），90字內")
 
 
 class CIODebateResolution(BaseModel):
@@ -405,7 +434,7 @@ class CIOStrategicPick(BaseModel):
 class FinalAllocationItem(BaseModel):
     stock_id: str
     rank: int = Field(..., ge=1)
-    allocation_weight_pct: int = Field(..., ge=0, le=100, description="佔總可用資金百分比（VETO_DEMOTE 必為 0，全體加總 <= 100）")
+    allocation_weight_pct: int = Field(..., ge=0, le=100, description="直接佔主動波段總資金池百分比（否決降級必為 0，全體加總 <= recommended_total_exposure_pct）")
     sizing_note: str = Field(..., description="跨股橫向比較後之排名與配資說明，80字內")
 
 
@@ -725,6 +754,29 @@ def validate_and_normalize_cio_plan(
             "allocation_weight_pct": 0.0,
             "guard_notes": ["below_min_rr_floor"],
         }
+
+    # 5B) Worst-case chase_limit_price R/R auto-clamp & Tranche-1 standalone R/R check
+    if chase_px > sl_px:
+        chase_rr = (tp1_px - chase_px) / (chase_px - sl_px)
+        min_chase_rr = MIN_RR_TP1_WITH_TP2_TREND if (not is_rebound and rr_blended is not None) else MIN_RR_TP1_STANDARD
+        if chase_rr < min_chase_rr:
+            max_safe_chase = floor_tw_tick(
+                (tp1_px + min_chase_rr * sl_px) / (1.0 + min_chase_rr),
+                stock_id=sid,
+            )
+            # 確保鎖低後仍不低於最高進場批（若最高進場批本身就低於門檻，至少鎖回最高進場批並記錄警語）
+            clamped_chase = max(highest_entry, min(chase_px, max_safe_chase))
+            if clamped_chase < chase_px:
+                old_chase = chase_px
+                chase_px = round_tw_tick(clamped_chase, stock_id=sid)
+                new_chase_rr = round((tp1_px - chase_px) / (chase_px - sl_px), 2) if chase_px > sl_px else 0.0
+                guard_notes.append(
+                    f"追價上限最差 R/R ({chase_rr:.2f}) 低於 {min_chase_rr:.2f}，由 {old_chase:.2f} 鎖低至 {chase_px:.2f} (R/R {new_chase_rr:.2f})"
+                )
+    if len(norm_tranches) >= 2 and highest_entry > sl_px:
+        t1_rr = (tp1_px - highest_entry) / (highest_entry - sl_px)
+        if t1_rr < MIN_RR_TP1_WITH_TP2_TREND:
+            guard_notes.append(f"第一批單批風報比偏低 ({t1_rr:.2f} < {MIN_RR_TP1_WITH_TP2_TREND:.2f})，嚴控首筆部位")
 
     # 6) Risk-budget position weight cap + Yellow-light DIRECT weight cap
     final_w = float(ai_allocation_weight_pct)

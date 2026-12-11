@@ -78,6 +78,69 @@ def _parse_iso_date(value: str | None) -> date | None:
         return None
 
 
+_MOPS_REV_CACHE_TTL_SEC = 2 * 3600
+_MOPS_REV_EMPTY_COOLDOWN_SEC = 600
+_MOPS_REV_CACHE: dict[str, Any] = {"fetched_at": None, "by_stock": {}}
+
+
+def _raw_date_from_rev_ym(rev_ym: str) -> str:
+    year_str, month_str = rev_ym.split("-")
+    year = int(year_str)
+    month = int(month_str)
+    if month == 12:
+        return f"{year + 1:04d}-01-01"
+    return f"{year:04d}-{month + 1:02d}-01"
+
+
+def _fetch_mops_monthly_revenue_rows(timeout: float = 8.0) -> dict[str, dict[str, Any]]:
+    """一次抓取 TWSE / TPEx 全市場當期月營收 OpenAPI（供 2 小時記憶體快取複用）。"""
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return {}
+    import requests
+    from market_lake import parse_monthly_revenue_openapi
+
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; DiscordStockAssistant/6.0)"}
+    out: dict[str, dict[str, Any]] = {}
+    for url, src in (
+        ("https://openapi.twse.com.tw/v1/opendata/t187ap05_L", "TWSE_OPENAPI"),
+        ("https://www.tpex.org.tw/openapi/v1/mopsfin_t187ap05_O", "TPEX_OPENAPI"),
+    ):
+        try:
+            resp = requests.get(url, headers=headers, timeout=timeout)
+            if resp.status_code != 200:
+                continue
+            payload = resp.json()
+            if not isinstance(payload, list):
+                continue
+            for item in parse_monthly_revenue_openapi(payload, src):
+                sid = str(item.get("stock_id") or "").strip()
+                if sid and item.get("rev_ym"):
+                    out[sid] = item
+        except Exception:  # noqa: BLE001
+            logger.debug("MOPS monthly revenue OpenAPI fetch skipped (%s)", src, exc_info=True)
+    return out
+
+
+def _get_mops_monthly_revenue_for_stock(stock_id: str) -> dict[str, Any] | None:
+    """從 2 小時記憶體快取取得個股最新 MOPS 官方月營收與重編 YoY（失敗空結果冷卻 10 分鐘）。"""
+    now_mono = time.monotonic()
+    fetched_at = _MOPS_REV_CACHE.get("fetched_at")
+    by_stock = _MOPS_REV_CACHE.get("by_stock")
+    need_refresh = False
+    if fetched_at is None or not isinstance(by_stock, dict):
+        need_refresh = True
+    else:
+        age = now_mono - float(fetched_at)
+        ttl = _MOPS_REV_CACHE_TTL_SEC if by_stock else _MOPS_REV_EMPTY_COOLDOWN_SEC
+        if age > ttl:
+            need_refresh = True
+    if need_refresh:
+        by_stock = _fetch_mops_monthly_revenue_rows()
+        _MOPS_REV_CACHE["fetched_at"] = now_mono
+        _MOPS_REV_CACHE["by_stock"] = by_stock
+    return by_stock.get(str(stock_id).strip())
+
+
 def _rev_ym_from_raw_date(raw_date: str) -> str:
     parsed = datetime.strptime(raw_date, "%Y-%m-%d").date()
     year = parsed.year
@@ -1522,20 +1585,57 @@ class FundamentalCacheManager:
             start_date=start_date,
             end_date=today.isoformat(),
         )
+        mops_row = _get_mops_monthly_revenue_for_stock(stock_id)
+
         if frame.empty:
-            return frame
+            frame = pd.DataFrame(columns=[c for c in SHEET_SCHEMAS["01_Monthly_Revenue"] if c not in ("mom_pct", "yoy_pct")])
+        else:
+            frame = frame.copy()
+            frame.rename(columns={"date": "raw_date"}, inplace=True)
+            frame["raw_date"] = frame["raw_date"].astype(str)
+            frame["rev_ym"] = frame["raw_date"].map(_rev_ym_from_raw_date)
+            frame["pk_key"] = frame["stock_id"].astype(str).str.strip() + "_" + frame["rev_ym"]
+            frame["updated_at"] = _now_in_taipei().isoformat(timespec="seconds")
+            for column in ("revenue", "revenue_year", "revenue_month"):
+                if column in frame.columns:
+                    frame[column] = pd.to_numeric(frame[column], errors="coerce")
+            frame = frame[[c for c in SHEET_SCHEMAS["01_Monthly_Revenue"] if c in frame.columns]].copy()
 
-        frame = frame.copy()
-        frame.rename(columns={"date": "raw_date"}, inplace=True)
-        frame["raw_date"] = frame["raw_date"].astype(str)
-        frame["rev_ym"] = frame["raw_date"].map(_rev_ym_from_raw_date)
-        frame["pk_key"] = frame["stock_id"].astype(str).str.strip() + "_" + frame["rev_ym"]
-        frame["updated_at"] = _now_in_taipei().isoformat(timespec="seconds")
-        for column in ("revenue", "revenue_year", "revenue_month"):
-            if column in frame.columns:
-                frame[column] = pd.to_numeric(frame[column], errors="coerce")
+        if mops_row and mops_row.get("rev_ym") and mops_row.get("revenue") is not None:
+            m_ym = str(mops_row["rev_ym"])
+            m_raw_date = _raw_date_from_rev_ym(m_ym)
+            m_pk = f"{str(stock_id).strip()}_{m_ym}"
+            m_year, m_month = [int(x) for x in m_ym.split("-")]
+            if "_mops_yoy_pct" not in frame.columns:
+                frame["_mops_yoy_pct"] = pd.NA
+            if "_mops_mom_pct" not in frame.columns:
+                frame["_mops_mom_pct"] = pd.NA
+            if not frame.empty and (frame["rev_ym"] == m_ym).any():
+                mask = frame["rev_ym"] == m_ym
+                if mops_row.get("yoy_pct") is not None:
+                    frame.loc[mask, "_mops_yoy_pct"] = float(mops_row["yoy_pct"])
+                if mops_row.get("mom_pct") is not None:
+                    frame.loc[mask, "_mops_mom_pct"] = float(mops_row["mom_pct"])
+            else:
+                new_mops_df = pd.DataFrame(
+                    [
+                        {
+                            "pk_key": m_pk,
+                            "stock_id": str(stock_id).strip(),
+                            "raw_date": m_raw_date,
+                            "rev_ym": m_ym,
+                            "revenue_year": m_year,
+                            "revenue_month": m_month,
+                            "revenue": float(mops_row["revenue"]),
+                            "updated_at": _now_in_taipei().isoformat(timespec="seconds"),
+                            "_mops_yoy_pct": float(mops_row["yoy_pct"]) if mops_row.get("yoy_pct") is not None else pd.NA,
+                            "_mops_mom_pct": float(mops_row["mom_pct"]) if mops_row.get("mom_pct") is not None else pd.NA,
+                        }
+                    ]
+                )
+                frame = pd.concat([frame, new_mops_df], ignore_index=True)
 
-        return frame[[c for c in SHEET_SCHEMAS["01_Monthly_Revenue"] if c in frame.columns]].copy()
+        return frame
 
     def _stitch_monthly_revenue(
         self, df_sheet: pd.DataFrame, df_new: pd.DataFrame
@@ -1552,6 +1652,14 @@ class FundamentalCacheManager:
         combined["yoy_pct"] = (
             combined["revenue"].pct_change(periods=12, fill_method=None) * 100.0
         ).round(2)
+        if "_mops_mom_pct" in combined.columns:
+            m_mom = pd.to_numeric(combined["_mops_mom_pct"], errors="coerce")
+            combined.loc[m_mom.notna(), "mom_pct"] = m_mom[m_mom.notna()].round(2)
+            combined.drop(columns=["_mops_mom_pct"], inplace=True)
+        if "_mops_yoy_pct" in combined.columns:
+            m_yoy = pd.to_numeric(combined["_mops_yoy_pct"], errors="coerce")
+            combined.loc[m_yoy.notna(), "yoy_pct"] = m_yoy[m_yoy.notna()].round(2)
+            combined.drop(columns=["_mops_yoy_pct"], inplace=True)
         combined["updated_at"] = _now_in_taipei().isoformat(timespec="seconds")
 
         # 月營收會回頭抓 1 期，因此 delta 不能只用 "new key"，必須比對內容差異，

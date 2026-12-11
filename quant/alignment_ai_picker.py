@@ -206,6 +206,7 @@ def enrich_with_taxonomy(
     result["sector_group"] = ""
     result["valuation_regime"] = ""
     result["taxonomy_badge"] = ""
+    result["canonical_sector_key"] = ""
     if result.empty:
         return result
 
@@ -255,6 +256,17 @@ def enrich_with_taxonomy(
                 result.at[idx, "valuation_regime"] = str(rec.get("valuation_regime", "")).strip()
                 result.at[idx, "component_nature"] = str(rec.get("component_nature", "")).strip()
                 result.at[idx, "taxonomy_badge"] = format_taxonomy_badge(rec)
+                canon_key = str(rec.get("canonical_sector_key") or "").strip()
+                if not canon_key:
+                    from taxonomy_service import _parse_str_list, normalize_canonical_sector
+
+                    canon_key = normalize_canonical_sector(
+                        str(result.at[idx, "sub_industry"]),
+                        str(result.at[idx, "industry_category"]) if "industry_category" in result.columns else "",
+                        stock_id=str(sid),
+                        ic_chain_tags=_parse_str_list(rec.get("ic_chain_tags")) or None,
+                    )
+                result.at[idx, "canonical_sector_key"] = canon_key
     except Exception as error:  # noqa: BLE001
         print(f"[warn] 無法載入細分產業知識庫，退回使用官方分類：{error}")
     return result
@@ -932,12 +944,18 @@ def _stage2_rank_score(row: Mapping[str, object], results: Mapping[str, Mapping[
 
 
 def _effective_sector_key(row: Mapping[str, object]) -> str:
-    """優先回傳細分次產業 sub_industry（如『被動元件-MLCC』），若無才退回官方 industry_category。"""
+    """優先回傳標準產業碼 canonical_sector_key（或由 sub_industry 歸一化），若無才退回官方 industry_category。"""
+    from taxonomy_service import normalize_canonical_sector
+
+    canon = str(row.get("canonical_sector_key") or "").strip()
+    if canon:
+        return canon
     sub = str(row.get("sub_industry") or "").strip()
-    if sub:
-        return sub
     ind = str(row.get("industry_category") or "").strip()
-    return ind or f"__NO_SECTOR__:{row.get('stock_id')}"
+    sid = str(row.get("stock_id") or "").strip()
+    if sub or ind:
+        return normalize_canonical_sector(sub, ind, stock_id=sid)
+    return f"__NO_SECTOR__:{row.get('stock_id')}"
 
 
 def limit_stage2_candidates(
@@ -981,6 +999,107 @@ def limit_stage2_candidates(
     return frame.iloc[picked_positions].reset_index(drop=True)
 
 
+def enforce_cio_portfolio_constraints(
+    top_picks: list[dict],
+    audit_records: dict[str, dict[str, object]],
+    *,
+    recommended_total_exposure_pct: float | int | None,
+    market_light: str,
+    taxonomy_records: Mapping[str, Mapping[str, Any]] | None = None,
+) -> list[dict]:
+    """CIO 終審後組合層風險總控：
+    1) 依標準產業碼 (canonical_sector_key) 控管單一產業合併曝險上限（紅燈 15%、黃燈 30%、綠燈 50%）。
+    2) 鎖定單層主動波段資金池口徑：確保所有標的權重加總 <= recommended_total_exposure_pct。
+    """
+    if not top_picks:
+        return top_picks
+    from taxonomy_service import _parse_str_list, normalize_canonical_sector
+
+    light_str = str(market_light or "")
+    if "🔴" in light_str:
+        sector_cap = 15
+    elif "🟢" in light_str:
+        sector_cap = 50
+    else:
+        sector_cap = 30
+
+    def _get_w(p: Mapping[str, Any]) -> float:
+        aud = p.get("audit") if isinstance(p.get("audit"), Mapping) else {}
+        return float(_parse_optional_num(aud.get("Allocation_Weight_Pct")) or 0.0)
+
+    def _set_w(p: dict, new_w: int, note: str) -> None:
+        sid = str(p.get("stock_id") or "")
+        aud = p.get("audit")
+        if isinstance(aud, dict):
+            aud["Allocation_Weight_Pct"] = new_w
+            gnotes = list(aud.get("Guard_Notes") or [])
+            if note:
+                gnotes.append(note)
+            aud["Guard_Notes"] = gnotes
+            if new_w <= 0 and str(aud.get("Execution_Tactic") or "") != "WAIT_OBSERVE":
+                aud["Execution_Tactic"] = "WAIT_OBSERVE"
+                aud["Ideal_Buy_Or_Ref"] = f"🛡️ 組合風控降載觀望（權重 0%）"
+        if sid in audit_records and isinstance(audit_records[sid], dict):
+            audit_records[sid]["Allocation_Weight_Pct"] = new_w
+            if new_w <= 0 and str(audit_records[sid].get("Execution_Tactic") or "") != "WAIT_OBSERVE":
+                audit_records[sid]["Execution_Tactic"] = "WAIT_OBSERVE"
+                audit_records[sid]["Ideal_Buy_Or_Ref"] = f"🛡️ 組合風控降載觀望（權重 0%）"
+            if note:
+                g2 = list(audit_records[sid].get("Guard_Notes") or [])
+                if note not in g2:
+                    g2.append(note)
+                audit_records[sid]["Guard_Notes"] = g2
+        entry_str = str(p.get("entry_zone_and_trigger") or "")
+        if "資金權重 " in entry_str:
+            p["entry_zone_and_trigger"] = re.sub(r"資金權重\s+[0-9.]+%", f"資金權重 {new_w}%", entry_str, count=1)
+
+    # 1) 同標準產業合併曝險上限
+    sector_used: dict[str, int] = {}
+    for p in top_picks:
+        w_cur = int(round(_get_w(p)))
+        if w_cur <= 0:
+            continue
+        sid = str(p.get("stock_id") or "")
+        tax_rec = (taxonomy_records or {}).get(sid) or {}
+        canon = str(tax_rec.get("canonical_sector_key") or "").strip() or normalize_canonical_sector(
+            str(p.get("sector") or tax_rec.get("sub_industry") or ""),
+            str(tax_rec.get("official_industry") or ""),
+            stock_id=sid,
+            ic_chain_tags=_parse_str_list(tax_rec.get("ic_chain_tags")) or None,
+        )
+        used = sector_used.get(canon, 0)
+        rem = max(0, sector_cap - used)
+        if w_cur > rem:
+            _set_w(p, rem, f"同標準產業({canon})曝險上限 {sector_cap}%，權重由 {w_cur}% 降載至 {rem}%")
+            w_cur = rem
+        sector_used[canon] = used + w_cur
+
+    # 2) 總曝險不超過 recommended_total_exposure_pct（單層口徑不變量）
+    if recommended_total_exposure_pct is not None:
+        cap_total = max(0, int(round(float(recommended_total_exposure_pct))))
+        total_w = sum(int(round(_get_w(p))) for p in top_picks)
+        if total_w > cap_total:
+            if cap_total == 0:
+                for p in top_picks:
+                    w_cur = int(round(_get_w(p)))
+                    if w_cur > 0:
+                        _set_w(p, 0, f"總曝險上限 {cap_total}%，權重由 {w_cur}% 歸零")
+            else:
+                # 優先保留高排名標的，從尾端依序縮減至總和 <= cap_total
+                excess = total_w - cap_total
+                for p in reversed(top_picks):
+                    if excess <= 0:
+                        break
+                    w_cur = int(round(_get_w(p)))
+                    if w_cur <= 0:
+                        continue
+                    cut = min(w_cur, excess)
+                    new_w = w_cur - cut
+                    _set_w(p, new_w, f"總曝險上限 {cap_total}%（單層總資金池口徑），權重由 {w_cur}% 調降為 {new_w}%")
+                    excess -= cut
+    return top_picks
+
+
 def enforce_sector_cap(
     decision: dict,
     frame: pd.DataFrame,
@@ -988,6 +1107,8 @@ def enforce_sector_cap(
     cap: int = SECTOR_PICK_CAP,
 ) -> dict:
     """同產業 top_picks 最多 cap 檔；超額者（依 rank 後者）移入 watchlist 並重排 rank。"""
+    from taxonomy_service import normalize_canonical_sector
+
     industries = {
         str(r.get("stock_id")): _effective_sector_key(r)
         for r in frame.to_dict("records")
@@ -996,7 +1117,10 @@ def enforce_sector_cap(
     kept: list[dict] = []
     demoted: list[dict] = []
     for pick in decision.get("top_picks", []):
-        sector = industries.get(pick["stock_id"]) or str(pick.get("sector", "") or "").strip() or pick["stock_id"]
+        raw_sec = str(pick.get("sector", "") or "").strip()
+        sector = industries.get(pick["stock_id"]) or (
+            normalize_canonical_sector(raw_sec, stock_id=str(pick["stock_id"])) if raw_sec else str(pick["stock_id"])
+        )
         if counts.get(sector, 0) >= cap:
             demoted.append(
                 {
@@ -1328,6 +1452,13 @@ async def run_quality_selection(
         if isinstance(market_regime, Mapping)
         else "🟡黃燈（無詳細大盤摘要）"
     )
+    structure_snippet = (
+        str(market_regime.get("structure_summary_block") or "").strip()
+        if isinstance(market_regime, Mapping)
+        else ""
+    )
+    if structure_snippet and structure_snippet not in regime_brief:
+        regime_brief = f"{regime_brief}\n{structure_snippet}"
     prompt = (
         PROMPT_TEMPLATES["quality_selection"]
         .replace("{max_top}", str(max_top))
@@ -1803,15 +1934,13 @@ async def execute_v61_quality_and_strategic_pipeline(
     3. AI #3 (`run_strategic_entry_planner`)：規劃雙層資金配置（總倉位% + 各股權重%）與三階金字塔回檔低接掛單（30%/40%/30%）。
     """
     from finmind_stock_scanner import (
-        align_news_with_price_action,
         build_market_daily_trend_block,
         build_strategic_tech_and_chip_package,
         compensate_ex_dividend_gaps,
     )
     from services.news_intel_service import (
-        get_stock_intel,
-        render_cross_stock_block,
-        stock_card_to_alignable_items,
+        get_earnings_call_intel,
+        render_earnings_call_red_team_block,
     )
     from taishin.macro_context import fetch_global_macro_context
     from taxonomy_service import build_sector_metrics_from_prices
@@ -1837,49 +1966,55 @@ async def execute_v61_quality_and_strategic_pipeline(
         except Exception:  # noqa: BLE001
             sector_pe_lookup = {}
 
-    # Step 1: 組裝 AI #2 績優股選拔資料卡（去重、附加共用新聞情報與量價反應）
+    benchmark_id = str(_cfg(config, "market_benchmark_id", "0050"))
+    pre_market_daily_block = build_market_daily_trend_block(
+        prices,
+        benchmark_id=benchmark_id,
+        margin_history_path=daily_dir.parent / ".state" / "market_margin_history.json",
+        days=10,
+        futures_info=market_regime.get("futures_oi_info") if isinstance(market_regime, Mapping) else None,
+    )
+    if isinstance(market_regime, dict) and pre_market_daily_block and "【台股大盤中長期結構卡】" in pre_market_daily_block:
+        struct_part = pre_market_daily_block.split("\n\n", 1)[0].strip()
+        if struct_part:
+            market_regime["structure_summary_block"] = struct_part
+
+    # Step 1: 組裝跨股研究總監資料卡（已移除日常個股新聞雜訊，僅附 14 天法說快取與真實同業 PE 定錨）
     quality_dossiers: list[str] = []
-    stock_intel_by_sid: dict[str, tuple[Any, list[dict[str, object]]]] = {}
+    earnings_call_by_sid: dict[str, Any] = {}
     for idx, row in enumerate(analyzed.to_dict("records"), start=1):
         sid = str(row["stock_id"])
         sname = str(row.get("stock_name") or "")
-        raw_stock_prices = (
-            prices.loc[prices["stock_id"] == sid] if prices is not None and not prices.empty else pd.DataFrame()
-        )
-        news_list: list[dict[str, object]] = []
-        intel_card = None
-        try:
-            intel_card = await asyncio.to_thread(get_stock_intel, sid, sname)
-            if not raw_stock_prices.empty:
-                align_items = stock_card_to_alignable_items(intel_card, max_items=AUDIT_NEWS_MAX_ITEMS)
-                recent_news = _filter_recent_rss_news(
-                    align_items, raw_stock_prices, trading_days=5, target_date=target_date
-                )
-                news_list = await asyncio.to_thread(
-                    align_news_with_price_action,
-                    recent_news[:AUDIT_NEWS_MAX_ITEMS],
-                    raw_stock_prices,
-                    excerpt_fetcher=None,
-                )
-        except Exception:  # noqa: BLE001
-            intel_card = None
-            news_list = []
-
-        if intel_card is not None:
-            stock_intel_by_sid[sid] = (intel_card, news_list)
+        ec_card = None
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            try:
+                ec_card = await asyncio.to_thread(get_earnings_call_intel, sid, sname)
+            except Exception:  # noqa: BLE001
+                ec_card = None
+        if ec_card is not None:
+            earnings_call_by_sid[sid] = ec_card
 
         snap_txt = str(stage1_results.get(sid, {}).get("snapshot") or "").strip()
+        if sector_pe_lookup and hasattr(analyzer, "build_quant_snapshot"):
+            try:
+                close_px = close_map.get(sid) or _parse_optional_num(row.get("close"))
+                refreshed_snap = await asyncio.to_thread(
+                    analyzer.build_quant_snapshot,
+                    sid,
+                    **_supported_kwargs(
+                        analyzer.build_quant_snapshot,
+                        {"close": close_px, "sector_pe_lookup": sector_pe_lookup},
+                    ),
+                )
+                if refreshed_snap:
+                    snap_txt = str(refreshed_snap).strip()
+            except Exception:  # noqa: BLE001
+                pass
         sum_txt = str(stage1_results.get(sid, {}).get("summary") or "").strip()
         dossier = build_dossier(idx, row, snap_txt, sum_txt)
-        if intel_card is not None:
-            news_block = render_cross_stock_block(intel_card, aligned_reactions=news_list)
-            dossier += "\n- [D. 近期重大新聞、機構共識與市場量價真實反應]\n" + news_block
-        elif news_list:
-            n_lines = [
-                f"  - [{n.get('pub_date', '')[:16]}] {n.get('title', '')} ➔ {n.get('reaction_tag', '')}"
-                for n in news_list
-            ]
-            dossier += "\n- [D. 近期重大新聞與市場量價真實反應]\n" + "\n".join(n_lines)
+        ec_block = render_earnings_call_red_team_block(ec_card)
+        if ec_block:
+            dossier += "\n- [D. 法說會重點與風險摘要（14天快取）]\n" + ec_block
         quality_dossiers.append(dossier)
 
     valid_ids = set(analyzed["stock_id"].astype(str))
@@ -1902,21 +2037,18 @@ async def execute_v61_quality_and_strategic_pipeline(
         s1_score = _parse_optional_num(s1_obj.get("score")) if isinstance(s1_obj, Mapping) else None
         s1_tp = s1_obj.get("trade_plan") if isinstance(s1_obj, Mapping) and isinstance(s1_obj.get("trade_plan"), Mapping) else {}
         s1_tactic = str(s1_tp.get("tactical_type") or "")
-        s1_reactions = stock_intel_by_sid.get(only_sid, (None, []))[1]
-        has_dist_news = any("利多出貨" in str(r.get("reaction_tag") or "") for r in (s1_reactions or []))
-        if (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic) or has_dist_news:
+        if (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic):
             reason_fp = (
                 "單股前置門檻攔截："
                 + (f"單股基本面體質分 {int(s1_score)} < 70" if (s1_score is not None and s1_score < 70) else "")
-                + ("｜疑似利多出貨" if has_dist_news else "")
                 + ("｜單股診斷評定觀望避開" if "觀望避開" in s1_tactic else "")
             ).strip("｜")
             q_parsed = {
                 "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔）：{reason_fp}",
                 "selection_summary": reason_fp,
                 "quality_picks": [],
-                "watchlist": [] if has_dist_news else [{"stock_id": only_sid, "stock_name": only_sname, "reason": reason_fp}],
-                "avoid": [{"stock_id": only_sid, "stock_name": only_sname, "reason": reason_fp}] if has_dist_news else [],
+                "watchlist": [{"stock_id": only_sid, "stock_name": only_sname, "reason": reason_fp}],
+                "avoid": [],
             }
             q_model_ver = "single-fastpath-gate"
         elif s1_score is not None and s1_score >= 70:
@@ -2031,13 +2163,7 @@ async def execute_v61_quality_and_strategic_pipeline(
     # Step 2: 為入選之 Top 3~5 績優股組裝「20日逐日價量均線指標籌碼大表 ＋ 三大大量支撐定位器」（方案 2：夜間徹底移除美股與國際新聞，留交 07:30 終審）
     macro_block = ""
 
-    benchmark_id = str(_cfg(config, "market_benchmark_id", "0050"))
-    market_daily_block = build_market_daily_trend_block(
-        prices,
-        benchmark_id=benchmark_id,
-        margin_history_path=daily_dir.parent / ".state" / "market_margin_history.json",
-        days=10,
-    )
+    market_daily_block = pre_market_daily_block
     bench_prices_df: pd.DataFrame | None = None
     if prices is not None and not prices.empty and "stock_id" in prices.columns:
         for b_cand in ("TAIEX", benchmark_id, "0050"):
@@ -2061,6 +2187,12 @@ async def execute_v61_quality_and_strategic_pipeline(
     tech_packages: dict[str, dict[str, object]] = {}
     exposures_by_sid: dict[str, object] = {}
     enable_ex_div = bool(_cfg(config, "enable_ex_dividend_compensation", True))
+    try:
+        from taxonomy_service import TaxonomyService
+
+        _tax_records = TaxonomyService().load()
+    except Exception:  # noqa: BLE001
+        _tax_records = {}
 
     for q_item in quality_picks:
         sid = str(q_item["stock_id"])
@@ -2176,6 +2308,16 @@ async def execute_v61_quality_and_strategic_pipeline(
             f"- **產業研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
             f"- **法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
         ]
+        _tax_rec = _tax_records.get(sid) or {}
+        _canon_key = str(_tax_rec.get("canonical_sector_key") or "").strip()
+        _rev_mix = str(_tax_rec.get("revenue_mix") or "").strip()
+        if _canon_key or _rev_mix:
+            _tax_meta_parts: list[str] = []
+            if _canon_key:
+                _tax_meta_parts.append(f"標準產業：`{_canon_key}`")
+            if _rev_mix:
+                _tax_meta_parts.append(f"產品營收比重：{_rev_mix[:120]}")
+            block_lines.append("- **標準產業與營收結構**：" + "｜".join(_tax_meta_parts))
         bear_txt = str(q_item.get("bear_case_and_rebuttal") or "").strip()
         if bear_txt:
             block_lines.append(f"- **產業研究總監自評風險與反方重點**：{bear_txt}")
@@ -2188,21 +2330,10 @@ async def execute_v61_quality_and_strategic_pipeline(
             block_lines.append("- **基本面估值區間（保守支撐/合理中樞/樂觀，元）**：" + str(q_item["stage1_valuation_band_twd"]))
         if str(q_item.get("stage1_catalyst_timeline") or "").strip():
             block_lines.append("- **基本面催化劑時間軸**：" + str(q_item["stage1_catalyst_timeline"]))
-        if sid in stock_intel_by_sid:
-            s_card, s_reactions = stock_intel_by_sid[sid]
-            news_txt = render_cross_stock_block(s_card, aligned_reactions=s_reactions)
-            if news_txt.strip():
-                # 按完整行截斷，杜絕在字元邊界硬切造成「- [2026-」殘字
-                safe_news_lines: list[str] = []
-                for n_line in news_txt.splitlines():
-                    if not n_line.strip():
-                        continue
-                    if len(safe_news_lines) >= 6:
-                        break
-                    trimmed = n_line if len(n_line) <= 160 else (n_line[:157].rstrip() + "…")
-                    safe_news_lines.append(trimmed)
-                if safe_news_lines:
-                    block_lines.append("- **近期重大事件日曆與量價反應（精煉版）**：\n" + "\n".join(safe_news_lines))
+        if sid in earnings_call_by_sid:
+            ec_txt = render_earnings_call_red_team_block(earnings_call_by_sid[sid])
+            if ec_txt.strip():
+                block_lines.append("- **法說會保守變數與管理層指引（14天快取）**：\n" + ec_txt)
         from ai_committee_schemas import anonymize_exposure_for_prompt
 
         block_lines.extend(
@@ -2587,10 +2718,19 @@ async def execute_v61_quality_and_strategic_pipeline(
         return (is_wait_k, -w_k, ai3_rank_k, -score_k, orig_i)
 
     top_picks_final = [p for _, p in sorted(enumerate(top_picks_final), key=_final_pick_sort_key)]
+    rec_exp_pct = s_parsed.get("recommended_total_exposure_pct") if isinstance(s_parsed, dict) else None
+    top_picks_final = enforce_cio_portfolio_constraints(
+        top_picks_final,
+        audit_records,
+        recommended_total_exposure_pct=rec_exp_pct,
+        market_light=resolved_light,
+        taxonomy_records=_tax_records,
+    )
+    # 若組合層風控將部分標的降載歸零為 WAIT_OBSERVE，須再次重排確保有積極權重者優先於 0% 標的
+    top_picks_final = [p for _, p in sorted(enumerate(top_picks_final), key=_final_pick_sort_key)]
     for final_idx, pick_obj in enumerate(top_picks_final, start=1):
         pick_obj["rank"] = final_idx
 
-    rec_exp_pct = s_parsed.get("recommended_total_exposure_pct") if isinstance(s_parsed, dict) else None
     m_comment = (
         str(s_parsed.get("market_comment") or "")
         if isinstance(s_parsed, dict)
@@ -3959,6 +4099,9 @@ async def run_rebound_pipeline(
             as_of=target_date,
             loader=loader,
             benchmark_id=benchmark_id,
+            enable_dual_index_router=bool(_cfg(config, "enable_dual_index_regime_router", False)),
+            futures_surge_lots=float(_cfg(config, "futures_net_short_surge_lots", 3500.0)),
+            futures_total_limit=float(_cfg(config, "futures_total_net_short_limit", 42000.0)),
         )
 
     market_light = str(market_regime.get("light", "🟡黃燈"))
@@ -4369,12 +4512,14 @@ def dump_strategic_layout_prompt_only(
         daily_directory=daily_dir,
         as_of=as_of,
         benchmark_id=benchmark_id,
+        enable_dual_index_router=bool(_cfg(config, "enable_dual_index_regime_router", True)),
     )
     market_daily_block = build_market_daily_trend_block(
         prices,
         benchmark_id=benchmark_id,
         margin_history_path=state_dir / "market_margin_history.json",
         days=10,
+        futures_info=market_regime.get("futures_oi_info") if isinstance(market_regime, Mapping) else None,
     )
 
     bench_prices_df: pd.DataFrame | None = None

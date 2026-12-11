@@ -1102,14 +1102,16 @@ def load_local_technical_context(
                                 cur_sum,
                                 count=1,
                             )
-                    trend_5d = build_market_daily_trend_block(
+                    trend_10d = build_market_daily_trend_block(
                         df,
                         benchmark_id=bench_id,
                         margin_history_path=root / ".state" / "market_margin_history.json",
-                        days=5,
+                        days=10,
+                        futures_info=market_regime.get("futures_oi_info"),
                     )
-                    if trend_5d and "無本地大盤" not in trend_5d and "未包含大盤" not in trend_5d:
-                        market_regime["daily_trend_block_5d"] = trend_5d
+                    if trend_10d and "無本地大盤" not in trend_10d and "未包含大盤" not in trend_10d:
+                        market_regime["daily_trend_block_10d"] = trend_10d
+                        market_regime["daily_trend_block_5d"] = trend_10d
 
                     tax_svc = TaxonomyService()
                     tax_records = tax_svc.load()
@@ -1553,26 +1555,8 @@ def load_public_deep_fundamental_context(
                             pass
             result[sid]["chip"] = chip_entry
 
-            # 6. Unified Stock News Intel (Calendar, FactSet, Catalysts, Guidance & Price-Action Reaction)
-            try:
-                from services.news_intel_service import (
-                    get_stock_intel,
-                    render_morning_brief_stock_block,
-                    stock_card_to_alignable_items,
-                )
-
-                intel_card = get_stock_intel(sid, sname)
-                aligned_news: list[dict[str, object]] = []
-                if prices_df is not None and not prices_df.empty:
-                    sub_p = prices_df.loc[prices_df["stock_id"] == sid]
-                    align_items = stock_card_to_alignable_items(intel_card, max_items=3)
-                    if not sub_p.empty and align_items:
-                        aligned_news = align_news_with_price_action(align_items, sub_p, excerpt_fetcher=None)
-                result[sid]["recent_news"] = render_morning_brief_stock_block(
-                    intel_card, aligned_reactions=aligned_news
-                )
-            except Exception:  # noqa: BLE001
-                pass
+            # 6. 已移除日常個股新聞雜訊，盤前聚焦美股總經、財報與量價籌碼結構
+            result[sid]["recent_news"] = []
 
             # 7. SASD v6.2.3: 5-Day Daily Price/MA/Chip Table + Lower Support POC #1/#2 + Volume Red-K + Institutional VWAP + RS/Beta
             if prices_df is not None and not prices_df.empty:
@@ -2330,7 +2314,10 @@ def _fetch_overnight_stock_news_delta(
     *,
     eval_date: date,
 ) -> tuple[list[str], list[str]]:
-    """Fetch stock intel and split news into 🆕 overnight-after-night-pick vs ☑️ already-known."""
+    """Split official MOPS filings (重訊) into 🆕 overnight-after-night-pick vs ☑️ already-known.
+
+    僅採官方重大訊息（不納入媒體稿）：輕量呼叫 ``fetch_overnight_mops_filings``，不抓內文、不呼叫 AI、不寫快取。
+    """
     sid = str(pick_obj.get("stock_no") or "").strip()
     sname = str(pick_obj.get("stock_name") or "").strip()
     if not sid:
@@ -2344,55 +2331,21 @@ def _fetch_overnight_stock_news_delta(
             gen_epoch = None
 
     try:
-        from services.news_intel_service import get_stock_intel
+        from services.news_intel_service import fetch_overnight_mops_filings
 
-        # 盤前增量比對僅需最新原始新聞清單（pub_ts 與標題），明確設 enable_ai=False 避免白跑 AI 提煉與覆寫昨夜快取
-        card = get_stock_intel(sid, sname, recent_ttl_seconds=3 * 3600, enable_ai=False)
+        filings = fetch_overnight_mops_filings(sid, sname, since_epoch=gen_epoch)
     except Exception:  # noqa: BLE001
         return [], []
 
-    pre_titles: set[str] = set()
     overnight_items: list[str] = []
     known_items: list[str] = []
-
-    raw_arts = list(getattr(card, "raw_recent_articles", None) or [])
-    if raw_arts and gen_epoch is not None:
-        # First collect normalized titles published before night pick generation to catch syndicated duplicates
-        for art in raw_arts:
-            if not isinstance(art, Mapping):
-                continue
-            ts = float(art.get("pub_ts") or 0.0)
-            t_key = _norm_news_title_key(str(art.get("title") or ""))
-            if t_key and 0 < ts <= gen_epoch:
-                pre_titles.add(t_key)
-
-        seen_overnight: set[str] = set()
-        for art in raw_arts:
-            if not isinstance(art, Mapping):
-                continue
-            title = str(art.get("title") or "").strip()
-            src = str(art.get("source") or "").strip()
-            mm_dd = str(art.get("mm_dd") or "").strip()
-            ts = float(art.get("pub_ts") or 0.0)
-            t_key = _norm_news_title_key(title)
-            if not title:
-                continue
-            kind = str(art.get("_kind") or "")
-            prefix = "⚠️[排雷]" if kind == "risk_event" else ""
-            label = f"{prefix}{title} [{mm_dd}｜{src}]"
-            if ts > gen_epoch and t_key not in pre_titles and t_key not in seen_overnight:
-                seen_overnight.add(t_key)
-                overnight_items.append(label)
-            elif len(known_items) < 2:
-                known_items.append(label)
-
-    # Include distilled risk_flags / catalysts only if no raw articles breakdown existed
-    if not raw_arts:
-        for rf in list(getattr(card, "risk_flags", None) or [])[:2]:
-            known_items.append(f"⚠️[風險] {rf}")
-        for cat in list(getattr(card, "recent_catalysts", None) or [])[:2]:
-            known_items.append(f"{cat}")
-
+    for f in filings:
+        prefix = "⚠️[排雷]" if f.get("is_risk") else ""
+        label = f"{prefix}{f.get('title')} [{f.get('mm_dd')}｜{f.get('source')}]"
+        if f.get("after_since"):
+            overnight_items.append(label)
+        elif len(known_items) < 2:
+            known_items.append(label)
     return overnight_items[:3], known_items[:2]
 
 
@@ -2406,7 +2359,7 @@ def build_fresh_top_picks_dossier(
     tw_regime: Mapping[str, Any] | None = None,
     same_sub_industry_pairs: Sequence[str] = (),
     stale_picks: Sequence[Mapping[str, Any]] = (),
-    fetch_overnight_news: bool = True,
+    fetch_overnight_news: bool = False,
 ) -> str:
     """Build lossless night-to-07:30 handoff dossier for valid overnight picks with swing pool math."""
     from ai_committee_schemas import evaluate_preopen_direct_entry_gate
@@ -2523,9 +2476,9 @@ def build_fresh_top_picks_dossier(
         if fetch_overnight_news:
             ov_new, pre_known = _fetch_overnight_stock_news_delta(p, eval_date=eval_date)
             if ov_new:
-                lines.append("- **🆕【選股後隔夜新增個股新聞／重訊】**：" + "；".join(ov_new))
+                lines.append("- **🆕【選股後隔夜新增官方重大訊息】**：" + "；".join(ov_new))
             else:
-                lines.append("- **🆕【選股後隔夜新增個股新聞／重訊】**：無新增重大新聞或公告")
+                lines.append("- **🆕【選股後隔夜新增官方重大訊息】**：無新增重訊")
             if pre_known:
                 lines.append("- **☑️【昨夜投委會已消化（勿重複扣分）】**：" + "；".join(pre_known))
 
@@ -6313,9 +6266,13 @@ async def run_morning_battle_ai_review(
     )
 
     regime_summary_block = str(market_regime.get("summary") or market_regime.get("light") or "🟡黃燈")
-    trend_5d_txt = str(market_regime.get("daily_trend_block_5d") or "").strip()
-    if trend_5d_txt and trend_5d_txt not in regime_summary_block:
-        regime_summary_block = f"{regime_summary_block}\n\n{trend_5d_txt}"
+    trend_txt = str(
+        market_regime.get("daily_trend_block_10d")
+        or market_regime.get("daily_trend_block_5d")
+        or ""
+    ).strip()
+    if trend_txt and trend_txt not in regime_summary_block:
+        regime_summary_block = f"{regime_summary_block}\n\n{trend_txt}"
 
     # Build explicit account capital structure summary (prevents AI from mistaking untracked holdings for idle cash!)
     tracked_snos_set = {clean_leading_zero_code(m.get("stock_no", "")) for m in active_memories} - {""}
@@ -7282,7 +7239,7 @@ def run_morning_brief(
         tw_regime=core["market_regime"],
         same_sub_industry_pairs=same_sub_pairs,
         stale_picks=stale_picks,
-        fetch_overnight_news=bool(run_ai or dump_prompt_only) and not dry_run,
+        fetch_overnight_news=True,
     )
 
     if active_memories and valid_fresh_picks:
@@ -7705,16 +7662,21 @@ def evaluate_candidate_exposure(
     - 同產業 >= sector_limit 檔（或同產業權重 > 35%）或 max_corr >= 0.80 → SECTOR_OR_CORR_FULL_SWAP_ONLY
     - 0.70 <= max_corr < 0.80 → HIGH_CORR_WARNING；其餘 OPEN
     """
+    from taxonomy_service import normalize_canonical_sector
+
     sid = str(stock_id).strip()
     sector = str(candidate_sector or "").strip()
+    cand_canon = normalize_canonical_sector(sector, stock_id=sid) if sector else ""
     normalized: list[dict[str, Any]] = []
     for row in holdings:
         hid = str(row.get("stock_id") or row.get("stock_no") or "").strip()
         if not hid or hid == sid:
             continue
-        normalized.append({**row, "stock_id": hid, "sector": str(row.get("sector") or "").strip()})
+        h_sec = str(row.get("sector") or "").strip()
+        h_canon = normalize_canonical_sector(h_sec, stock_id=hid) if h_sec else ""
+        normalized.append({**row, "stock_id": hid, "sector": h_sec, "_canon_sector": h_canon})
 
-    same_sector = [h for h in normalized if sector and h["sector"] == sector]
+    same_sector = [h for h in normalized if cand_canon and h["_canon_sector"] == cand_canon]
     same_sector_ids = list(dict.fromkeys(h["stock_id"] for h in same_sector))
     sector_weight = sum(_to_float(h.get("weight_pct")) for h in same_sector)
 

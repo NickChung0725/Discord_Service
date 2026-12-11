@@ -731,20 +731,204 @@ def infer_valuation_regime(
     return "穩健價值與高息股"
 
 
+def fetch_tpex_industry_chain(stock_id: str, timeout: int = 8) -> list[str]:
+    """從證交所／櫃買中心官方《產業價值鏈資訊平台》抓取個股申報之細分產業鏈節點（純靜態 HTML，0 反爬）。"""
+    sid = str(stock_id or "").strip()
+    if not sid:
+        return []
+    url = f"https://ic.tpex.org.tw/company_chain.php?stk_code={sid}"
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    try:
+        resp = requests.get(url, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            return []
+        resp.encoding = "utf-8"
+        text = html.unescape(resp.text)
+        clean = re.sub(r"<[^>]+>", " ", text)
+        clean = re.sub(r"\s+", " ", clean).strip()
+        anchor = "所屬產業鏈如下:"
+        start_idx = clean.find(anchor)
+        if start_idx == -1:
+            anchor = "所屬產業鏈如下："
+            start_idx = clean.find(anchor)
+        if start_idx == -1:
+            return []
+        tail = clean[start_idx + len(anchor) :]
+        for stop_kw in ("使用條款", "本網站之個體公司面資料", "版權所有"):
+            stop_idx = tail.find(stop_kw)
+            if stop_idx != -1:
+                tail = tail[:stop_idx]
+        chains: list[str] = []
+        seen: set[str] = set()
+        for seg in tail.split("►"):
+            s = seg.strip(" |\t\r\n")
+            if ">" not in s:
+                continue
+            parts = [p.strip() for p in s.split(">") if p.strip()]
+            if len(parts) >= 2:
+                node = " > ".join(parts[:2])
+                if node not in seen and len(node) <= 50:
+                    seen.add(node)
+                    chains.append(node)
+        return chains[:8]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def fetch_moneydj_revenue_mix(stock_id: str, timeout: int = 8) -> dict[str, Any]:
+    """從公開券商基本資料表 (zca) 解析產品營收比重、同業平均本益比與近一年真實本益比區間。"""
+    sid = str(stock_id or "").strip()
+    if not sid:
+        return {}
+    url = f"https://justdata.moneydj.com/z/zc/zca/zca_{sid}.djhtm"
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+    try:
+        resp = requests.get(url, headers=headers, timeout=timeout)
+        if resp.status_code != 200:
+            return {}
+        raw_bytes = resp.content
+        text = raw_bytes.decode("big5", errors="replace")
+        clean = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text))).strip()
+
+        out: dict[str, Any] = {}
+        rev_idx = clean.find("營收比重")
+        if rev_idx != -1:
+            rev_tail = clean[rev_idx + len("營收比重") :].strip()
+            for stop_kw in ("公司電話", "網址", "公司地址", "年度"):
+                si = rev_tail.find(stop_kw)
+                if si != -1:
+                    rev_tail = rev_tail[:si]
+            rev_mix = rev_tail.strip(" ：:|")
+            if rev_mix and rev_mix not in ("N/A", "-", "--"):
+                out["revenue_mix"] = rev_mix[:160]
+
+        def _extract_num(label: str) -> float | None:
+            m = re.search(rf"{re.escape(label)}\s+([0-9]+(?:\.[0-9]+)?)", clean)
+            if not m:
+                return None
+            try:
+                v = float(m.group(1))
+                return v if 0.0 < v < 120.0 else None
+            except ValueError:
+                return None
+
+        peer_pe = _extract_num("同業平均本益比")
+        pe_hi = _extract_num("一年來最高本益比")
+        pe_lo = _extract_num("一年來最低本益比")
+        if peer_pe is not None:
+            out["peer_avg_pe"] = round(peer_pe, 2)
+        if pe_lo is not None and pe_hi is not None and pe_lo <= pe_hi:
+            out["hist_pe_low"] = round(pe_lo, 2)
+            out["hist_pe_high"] = round(pe_hi, 2)
+            out["hist_pe_range"] = f"{pe_lo:.1f}x~{pe_hi:.1f}x"
+        return out
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+_NON_FINANCIAL_TERMS_RE = re.compile(
+    r"保險絲|金融科技|金融軟體|金融資訊|金融IT|銀行核心系統|銀行系統|金融系統|證券系統|保險經紀系統"
+)
+_IP_SEMI_CONTEXT_RE = re.compile(r"IC|半導體|矽|晶片|SoC|ASIC|設計服務", re.IGNORECASE)
+
+
+def strip_non_financial_terms(text: str) -> str:
+    """去除含金融字樣之非金融產業詞，供金融股判定與標準產業碼共用。"""
+    return _NON_FINANCIAL_TERMS_RE.sub(" ", str(text or ""))
+
+
+def normalize_canonical_sector(
+    sub_industry: str,
+    official_industry: str = "",
+    *,
+    stock_id: str = "",
+    ic_chain_tags: list[str] | tuple[str, ...] | None = None,
+) -> str:
+    """將自由文字細分產業收斂為標準產業碼（Canonical Sector Key），供同產業上限與集中度風控統一比對。"""
+    sub = str(sub_industry or "").strip()
+    off = str(official_industry or "").strip()
+    chain_txt = " ".join(str(x) for x in (ic_chain_tags or ()))
+    combined = f"{sub} {off} {chain_txt}".strip()
+    sid = str(stock_id or "").strip()
+    sub_f = strip_non_financial_terms(sub)
+    combined_f = strip_non_financial_terms(combined)
+
+    # 1) 金融保險族群收斂（避免公股金控／商業銀行／金控銀行各寫不同字串而繞過上限）
+    if (
+        "壽險" in sub_f or "產險" in sub_f or "人壽" in sub_f or "產物保險" in sub_f
+    ) and "金控" not in sub_f:
+        return "保險金融"
+    if (
+        (any(k in sub_f for k in ("證券", "期貨", "票券")) and "金控" not in sub_f and "銀行" not in sub_f)
+        or (len(sid) == 4 and sid.startswith("60"))
+    ):
+        return "證券金融"
+    if (
+        "金控" in combined_f
+        or "銀行" in combined_f
+        or off in ("金融保險", "金融業")
+        or (len(sid) == 4 and sid.startswith("28") and (not off or any(w in off for w in ("金融", "保險", "其他"))))
+        or sid.startswith(("5880", "5876"))
+    ):
+        return "金控銀行"
+
+    # 2) 高頻電子／傳產標準群組收斂（先比對 sub_industry，未命中再參考官方產業鏈 ic_chain_tags）
+    canonical_rules: tuple[tuple[tuple[str, ...], str], ...] = (
+        (("晶圓代工",), "晶圓代工"),
+        (("IC設計", "矽智財", "IP設計", "電源管理IC", "驅動IC", "類比IC"), "IC設計與IP"),
+        (("封測", "封裝測試"), "半導體封測"),
+        (("伺服器", "AI伺服器", "雲端運算 > 伺服器"), "AI伺服器與系統組裝"),
+        (("散熱",), "散熱模組"),
+        (("PCB", "載板", "印刷電路板", "銅箔基板", "CCL"), "PCB與載板"),
+        (("被動元件", "MLCC", "電感", "電阻"), "被動元件"),
+        (("連接器", "連接線"), "連接器與線材"),
+        (("電源供應", "電源模組"), "電源供應器"),
+        (("重電", "變壓器", "配電"), "重電設備"),
+        (("貨櫃", "海運"), "貨櫃航運"),
+        (("航空運輸", "航空公司", "航空客", "航空貨", "航空業", "空運"), "航空客貨運"),
+        (("電信服務", "電信業", "電信營運", "行動通訊服務"), "電信服務"),
+        (("營建", "建設"), "營建不動產"),
+        (("鋼鐵",), "鋼鐵金屬"),
+        (("塑化", "石化"), "石化塑膠"),
+    )
+    # 獨立「IP」僅於半導體語境歸 IC設計（排除遊戲IP授權、IP Cam 網路攝影機等）
+    if re.search(r"(?<![A-Za-z])IP(?![A-Za-z])", sub) and _IP_SEMI_CONTEXT_RE.search(f"{sub} {off}") and not re.search(
+        r"IP\s*Cam|遊戲|授權|文創|動漫", sub, flags=re.IGNORECASE
+    ):
+        return "IC設計與IP"
+    if sub in ("電信", "航空"):
+        return "電信服務" if sub == "電信" else "航空客貨運"
+    for keywords, canonical in canonical_rules:
+        if any(k in sub for k in keywords):
+            return canonical
+    if chain_txt:
+        for keywords, canonical in canonical_rules:
+            if any(k in chain_txt for k in keywords):
+                return canonical
+    return sub or off or "未分類"
+
+
 def build_taxonomy_prompt(
     stock_id: str,
     stock_name: str,
     official_industry: str,
     business_summary: str = "",
+    *,
+    ic_chain_tags: list[str] | None = None,
+    revenue_mix: str = "",
 ) -> str:
     clean_biz = "" if _is_yahoo_boilerplate(business_summary) else business_summary.strip()
     biz_display = clean_biz if clean_biz else "（無公開摘要或為入口網站預設字串，請直接調用內建知識庫）"
+    chain_display = "、".join(ic_chain_tags) if ic_chain_tags else "（無官方產業鏈申報資料）"
+    rev_mix_display = revenue_mix.strip() if revenue_mix else "（無公開營收比重資料）"
     return f"""你是一位精通台灣上市櫃供應鏈與產業鏈結的資深產業研究員。請針對台股「{stock_id} {stock_name}」進行細分產業與直接競爭對手定義。
 
 【系統提供之參考背景】
 - 證交所/櫃買中心官方分類：{official_industry}
+- 官方產業價值鏈節點：{chain_display}
+- 公開產品營收比重：{rev_mix_display}
 - 業務與產品描述摘要：{biz_display}
-（注意：若上方描述摘要為入口網站預設字串如「Yahoo奇摩股市提供公司基本資料...」或內容空泛，請忽略該摘要，直接調用你內建的台灣上市櫃公司知識庫進行精確定義。）
+（注意：請優先參考上方「官方產業價值鏈節點」與「公開產品營收比重」定義細分產業與主力產品；若業務摘要為入口網站預設字串或空泛，請忽略該摘要並調用內建台灣上市櫃知識庫。）
 
 【分類與判準鐵則】
 1. sector_group（六大板塊，供後續投資組合分散風控使用，請嚴格擇一）：
@@ -874,12 +1058,21 @@ def sanitize_taxonomy_record(
         if len(verified_peers) >= 4:
             break
 
-    return {
+    ic_tags_list = _parse_str_list(raw_data.get("ic_chain_tags"))[:8]
+    canonical_sector_key = normalize_canonical_sector(
+        sub_industry,
+        official_industry,
+        stock_id=stock_id,
+        ic_chain_tags=ic_tags_list or None,
+    )
+
+    out_rec: dict[str, Any] = {
         "stock_id": stock_id,
         "stock_name": stock_name,
         "official_industry": official_industry,
         "sector_group": sector_group,
         "sub_industry": sub_industry,
+        "canonical_sector_key": canonical_sector_key,
         "valuation_regime": valuation_regime,
         "component_nature": component_nature,
         "supply_chain_role": supply_chain_role,
@@ -887,7 +1080,29 @@ def sanitize_taxonomy_record(
         "theme_tags": json.dumps(theme_tags, ensure_ascii=False),
         "peers": json.dumps(verified_peers, ensure_ascii=False),
         "updated_at": today_iso,
+        "revenue_mix": str(raw_data.get("revenue_mix") or "").strip()[:160],
+        "ic_chain_tags": json.dumps(ic_tags_list, ensure_ascii=False) if ic_tags_list else "",
+        "hist_pe_range": str(raw_data.get("hist_pe_range") or "").strip(),
+        "peer_avg_pe": (
+            round(float(raw_data["peer_avg_pe"]), 2)
+            if raw_data.get("peer_avg_pe") not in (None, "", 0, 0.0)
+            else ""
+        ),
     }
+    return out_rec
+
+
+def _parse_str_list(raw: object) -> list[str]:
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                return [str(x).strip() for x in parsed if str(x).strip()]
+        except Exception:  # noqa: BLE001
+            return [x.strip() for x in raw.split(",") if x.strip()]
+    elif isinstance(raw, (list, tuple)):
+        return [str(x).strip() for x in raw if str(x).strip()]
+    return []
 
 
 def format_taxonomy_badge(rec: Mapping[str, Any] | None) -> str:
@@ -897,29 +1112,29 @@ def format_taxonomy_badge(rec: Mapping[str, Any] | None) -> str:
     nature = str(rec.get("component_nature", "")).strip()
     sub_ind = str(rec.get("sub_industry", "")).strip()
     products = str(rec.get("core_products", "")).strip()
-    peers_raw = rec.get("peers", "[]")
-    if isinstance(peers_raw, str):
-        try:
-            peers_list = json.loads(peers_raw)
-        except Exception:  # noqa: BLE001
-            peers_list = []
-    elif isinstance(peers_raw, list):
-        peers_list = peers_raw
-    else:
-        peers_list = []
+    rev_mix = str(rec.get("revenue_mix", "")).strip()
+    peers_list = _parse_str_list(rec.get("peers", "[]"))
 
     nature_tag = f"【{nature}】" if nature and nature != "非電子/不適用" else ""
     prod_part = f"（{products}）" if products else ""
-    peers_str = "、".join(str(p) for p in peers_list[:4]) if peers_list else "無直接對標"
-    return f"🏷️ 細分產業：{nature_tag}{sub_ind}{prod_part} ｜ 🔗 相似同業：{peers_str}"
+    mix_part = f"｜營收比重：{rev_mix[:80]}" if rev_mix else ""
+    peers_str = "、".join(peers_list[:4]) if peers_list else "無直接對標"
+    return f"🏷️ 細分產業：{nature_tag}{sub_ind}{prod_part}{mix_part} ｜ 🔗 相似同業：{peers_str}"
 
 
 def format_stage1_taxonomy_header(rec: Mapping[str, Any] | None) -> str:
-    """產生注入 Stage 1 表頭的產業定錨、估值屬性與同業對標字串（Stage 0 ➔ Stage 1 交接棒）。"""
+    """產生注入基本面審計表頭的產業定錨、業務營收來源、估值屬性與同業對標字串。"""
     if not rec:
         return ""
+    sid = str(rec.get("stock_id", "")).strip()
     sector_group = str(rec.get("sector_group", "")).strip() or "未分類"
     sub_ind = str(rec.get("sub_industry", "")).strip() or str(rec.get("official_industry", "")).strip() or "未分類"
+    canonical_key = str(rec.get("canonical_sector_key", "")).strip() or normalize_canonical_sector(
+        sub_ind,
+        str(rec.get("official_industry", "")).strip(),
+        stock_id=sid,
+        ic_chain_tags=_parse_str_list(rec.get("ic_chain_tags")) or None,
+    )
     val_regime = str(rec.get("valuation_regime", "")).strip()
     if val_regime not in VALID_VALUATION_REGIMES:
         val_regime = infer_valuation_regime(
@@ -927,18 +1142,35 @@ def format_stage1_taxonomy_header(rec: Mapping[str, Any] | None) -> str:
             sub_ind,
             str(rec.get("official_industry", "")).strip(),
         )
-    peers_raw = rec.get("peers", "[]")
-    if isinstance(peers_raw, str):
-        try:
-            peers_list = json.loads(peers_raw)
-        except Exception:  # noqa: BLE001
-            peers_list = []
-    elif isinstance(peers_raw, list):
-        peers_list = peers_raw
-    else:
-        peers_list = []
-    peers_str = "、".join(str(p) for p in peers_list[:4]) if peers_list else "無直接對標"
-    return f"產業定錨：{sector_group} 〉{sub_ind}｜估值屬性：{val_regime}｜同業：{peers_str}"
+    supply_role = str(rec.get("supply_chain_role", "")).strip()
+    core_products = str(rec.get("core_products", "")).strip()
+    rev_mix = str(rec.get("revenue_mix", "")).strip()
+    theme_tags = _parse_str_list(rec.get("theme_tags", "[]"))
+    ic_chains = _parse_str_list(rec.get("ic_chain_tags", []))
+    hist_pe = str(rec.get("hist_pe_range", "")).strip()
+    peers_list = _parse_str_list(rec.get("peers", "[]"))
+    peers_str = "、".join(peers_list[:4]) if peers_list else "無直接對標"
+
+    line1_parts = [f"產業定錨：{sector_group} 〉{sub_ind}（標準產業：{canonical_key}）"]
+    if supply_role:
+        line1_parts.append(f"價值鏈：{supply_role}")
+    line1_parts.append(f"估值屬性：{val_regime}")
+    line1_parts.append(f"同業：{peers_str}")
+    lines = ["｜".join(line1_parts)]
+
+    detail_parts: list[str] = []
+    if core_products:
+        detail_parts.append(f"主力業務：{core_products}")
+    if rev_mix:
+        detail_parts.append(f"產品營收比重：{rev_mix}")
+    merged_tags = list(dict.fromkeys([*theme_tags, *ic_chains]))[:5]
+    if merged_tags:
+        detail_parts.append(f"概念與產業鏈：{'、'.join(merged_tags)}")
+    if hist_pe:
+        detail_parts.append(f"近一年真實PE區間：{hist_pe}")
+    if detail_parts:
+        lines.append("【業務營收與產業鏈事實】" + "｜".join(detail_parts))
+    return "\n".join(lines)
 
 
 DEFAULT_SECTOR_BENCHMARK_PE: float = 20.0
@@ -1233,6 +1465,14 @@ class TaxonomyService:
             try:
                 data = json.loads(self.cache_path.read_text(encoding="utf-8"))
                 if isinstance(data, dict):
+                    for sid_k, rec_v in data.items():
+                        if isinstance(rec_v, dict) and not str(rec_v.get("canonical_sector_key") or "").strip():
+                            rec_v["canonical_sector_key"] = normalize_canonical_sector(
+                                str(rec_v.get("sub_industry") or ""),
+                                str(rec_v.get("official_industry") or ""),
+                                stock_id=str(rec_v.get("stock_id") or sid_k),
+                                ic_chain_tags=_parse_str_list(rec_v.get("ic_chain_tags")) or None,
+                            )
                     self._records = data
                     self._loaded = True
                     return self._records
@@ -1259,12 +1499,20 @@ class TaxonomyService:
     def get_cached(self, stock_id: str) -> dict[str, Any] | None:
         self.load()
         rec = self._records.get(str(stock_id).strip())
-        if rec and not str(rec.get("valuation_regime", "")).strip():
-            rec["valuation_regime"] = infer_valuation_regime(
-                str(rec.get("sector_group", "")),
-                str(rec.get("sub_industry", "")),
-                str(rec.get("official_industry", "")),
-            )
+        if rec:
+            if not str(rec.get("valuation_regime", "")).strip():
+                rec["valuation_regime"] = infer_valuation_regime(
+                    str(rec.get("sector_group", "")),
+                    str(rec.get("sub_industry", "")),
+                    str(rec.get("official_industry", "")),
+                )
+            if not str(rec.get("canonical_sector_key", "")).strip():
+                rec["canonical_sector_key"] = normalize_canonical_sector(
+                    str(rec.get("sub_industry", "")),
+                    str(rec.get("official_industry", "")),
+                    stock_id=str(stock_id).strip(),
+                    ic_chain_tags=_parse_str_list(rec.get("ic_chain_tags")) or None,
+                )
         return rec
 
     def compute_sector_median_pe(
@@ -1323,14 +1571,52 @@ class TaxonomyService:
                     str(existing.get("sub_industry", "")),
                     str(existing.get("official_industry", "")),
                 )
+            if (
+                not os.getenv("PYTEST_CURRENT_TEST")
+                and not existing.get("tax_v2_probed")
+                and not str(existing.get("revenue_mix") or "").strip()
+                and not _parse_str_list(existing.get("ic_chain_tags"))
+            ):
+                ic_chains = fetch_tpex_industry_chain(sid)
+                moneydj_info = fetch_moneydj_revenue_mix(sid)
+                if ic_chains:
+                    existing["ic_chain_tags"] = json.dumps(ic_chains, ensure_ascii=False)
+                if moneydj_info.get("revenue_mix"):
+                    existing["revenue_mix"] = str(moneydj_info["revenue_mix"]).strip()[:160]
+                if moneydj_info.get("hist_pe_range"):
+                    existing["hist_pe_range"] = str(moneydj_info["hist_pe_range"]).strip()
+                if moneydj_info.get("peer_avg_pe"):
+                    existing["peer_avg_pe"] = round(float(moneydj_info["peer_avg_pe"]), 2)
+                existing["canonical_sector_key"] = normalize_canonical_sector(
+                    str(existing.get("sub_industry") or ""),
+                    str(existing.get("official_industry") or ""),
+                    stock_id=sid,
+                    ic_chain_tags=ic_chains or _parse_str_list(existing.get("ic_chain_tags")) or None,
+                )
+                existing["tax_v2_probed"] = today.isoformat()
+                self.save_local()
+                if sync_sheet:
+                    self.sync_to_gsheet()
             return existing
 
         s_name = stock_name or (existing or {}).get("stock_name", "") or (valid_stock_map or {}).get(sid, sid)
         off_ind = official_industry or (existing or {}).get("official_industry", "其他")
+        ic_chains: list[str] = []
+        moneydj_info: dict[str, Any] = {}
+        if not os.getenv("PYTEST_CURRENT_TEST"):
+            ic_chains = fetch_tpex_industry_chain(sid)
+            moneydj_info = fetch_moneydj_revenue_mix(sid)
         raw_dict: dict[str, Any] = {}
         if os.getenv("GEMINI_API_KEY", "").strip():
             biz_desc = fetch_yahoo_company_profile(sid)
-            prompt = build_taxonomy_prompt(sid, s_name, off_ind, biz_desc)
+            prompt = build_taxonomy_prompt(
+                sid,
+                s_name,
+                off_ind,
+                biz_desc,
+                ic_chain_tags=ic_chains,
+                revenue_mix=str(moneydj_info.get("revenue_mix") or ""),
+            )
 
             model_name = get_gemini_model()
             try:
@@ -1357,6 +1643,14 @@ class TaxonomyService:
             stock_map = load_registry_stock_map()
             for k, v in self._records.items():
                 stock_map.setdefault(k, str(v.get("stock_name", k)))
+        if ic_chains and "ic_chain_tags" not in raw_dict:
+            raw_dict["ic_chain_tags"] = ic_chains
+        if moneydj_info.get("revenue_mix") and "revenue_mix" not in raw_dict:
+            raw_dict["revenue_mix"] = moneydj_info["revenue_mix"]
+        if moneydj_info.get("hist_pe_range") and "hist_pe_range" not in raw_dict:
+            raw_dict["hist_pe_range"] = moneydj_info["hist_pe_range"]
+        if moneydj_info.get("peer_avg_pe") and "peer_avg_pe" not in raw_dict:
+            raw_dict["peer_avg_pe"] = moneydj_info["peer_avg_pe"]
         record = sanitize_taxonomy_record(
             raw_dict,
             stock_id=sid,
@@ -1365,7 +1659,7 @@ class TaxonomyService:
             valid_stock_map=stock_map,
             as_of=today,
         )
-        if not raw_dict:
+        if not raw_dict or not str(raw_dict.get("sub_industry") or "").strip():
             # AI 失敗：回傳官方分類退回值但不寫入快取，避免毒化 90 天 TTL。
             return record
         self._records[sid] = record
@@ -1396,12 +1690,20 @@ class TaxonomyService:
                 if not sid or sid == "-":
                     continue
                 existing = self._records.get(sid)
-                if existing and self._is_fresh(existing, today):
+                need_v2_static = bool(
+                    existing
+                    and self._is_fresh(existing, today)
+                    and not os.getenv("PYTEST_CURRENT_TEST")
+                    and not existing.get("tax_v2_probed")
+                    and not str(existing.get("revenue_mix") or "").strip()
+                    and not _parse_str_list(existing.get("ic_chain_tags"))
+                )
+                if existing and self._is_fresh(existing, today) and not need_v2_static:
                     continue
                 s_name = str(getattr(row, "stock_name", "") or valid_stock_map.get(sid, sid)).strip()
                 off_ind = str(getattr(row, "industry_category", "") or "其他").strip()
-                before = self._records.get(sid)
-                self.get_or_create_sync(
+                before_snapshot = dict(existing) if isinstance(existing, dict) else None
+                rec_after = self.get_or_create_sync(
                     sid,
                     stock_name=s_name,
                     official_industry=off_ind,
@@ -1410,9 +1712,9 @@ class TaxonomyService:
                     sync_sheet=False,
                     task_type=task_type,
                 )
-                if self._records.get(sid) is not before:
+                if before_snapshot is None or rec_after != before_snapshot:
                     updated_any = True
-                time.sleep(call_interval_sec)
+                time.sleep(0.35 if need_v2_static else call_interval_sec)
 
         if updated_any and sync_sheet:
             self.sync_to_gsheet()
@@ -1472,7 +1774,15 @@ class TaxonomyService:
             ]
             matrix: list[list[Any]] = [TAXONOMY_HEADERS]
             for rec in sorted_recs:
-                matrix.append([rec.get(col, "") for col in TAXONOMY_HEADERS])
+                row_vals: list[Any] = []
+                for col in TAXONOMY_HEADERS:
+                    val = rec.get(col, "")
+                    if val is None:
+                        val = ""
+                    elif isinstance(val, (list, dict)):
+                        val = json.dumps(val, ensure_ascii=False)
+                    row_vals.append(val)
+                matrix.append(row_vals)
 
             ws.clear()
             end_cell = gspread.utils.rowcol_to_a1(len(matrix), len(TAXONOMY_HEADERS))

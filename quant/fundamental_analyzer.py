@@ -473,7 +473,9 @@ _TRADE_PLAN_KEYS = (
 )
 _PRICE_RE = re.compile(r"\d[\d,]*\.?\d*")
 _NON_PRICE_TOKEN_RE = re.compile(
-    r"(?:\b\d+\s*MA\b|[+-]?\d+(?:\.\d+)?\s*%|\b\d+(?:\.\d+)?\s*[日天季月年倍檔xX])",
+    # 不用 \b：中文字屬 \w，「跌破189MA」「觀察20天」中文緊貼數字時 \b 不成立
+    r"(?:(?<![A-Za-z0-9.])\d+\s*MA(?![A-Za-z])|[+-]?\d+(?:\.\d+)?\s*[%％]"
+    r"|(?<![A-Za-z0-9.])\d+(?:\.\d+)?\s*[日天週周季月年倍檔批根次張xX])",
     flags=re.IGNORECASE,
 )
 _EXEMPT_TARGET_KEYWORDS = ("超漲", "不設", "重估", "觀望", "N/A", "NA", "無")
@@ -533,12 +535,70 @@ def check_revenue_staleness(
     return False, ""
 
 
-def sanitize_stage1_json(summary_json: dict, latest_close: float | None = None) -> dict:
+_INDICATOR_PREFIX_NUM_RE = re.compile(
+    r"(?:PE|PB|EPS|ROE|ROA|RSI|KD|K值|D值|MACD|DIF|MA|本益比|股價淨值比|殖利率|乖離)\s*[:：=]?\s*\d+(?:\.\d+)?",
+    flags=re.IGNORECASE,
+)
+_RANGE_MARK = r"~|～|至|-|–"
+
+
+def _extract_twd_prices_from_text(text: str, *, latest_close: float | None = None) -> list[float]:
+    """從文字（如 entry_trigger / stop_loss_price / valuation_band_twd）安全抽出股價數字。
+
+    - 支援千分位（1,020~1,050）；排除 17MA／-4%／1.2倍／20天／3批／月日日期／2026-Q3 等非價格數字。
+    - 排除 PE 15／RSI 30／EPS 12 等指標前綴數字。
+    - 文本內若已存在「緊鄰元」或「價格區間（~／至／數字-數字）」之錨定數字，僅取該批錨定價格。
+    - 無最新收盤價可做範圍檢核時，僅採錨定數字。
+    """
+    cleaned = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", str(text or ""))
+    cleaned = re.sub(r"\d{4}\s*[-/]\s*(?:Q\d|\d{1,2})(?:\s*[-/]\s*\d{1,2})?", " ", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(?<![\d.])\d{1,2}/\d{1,2}(?:/\d{1,2})?(?![\d.])", " ", cleaned)
+    cleaned = re.sub(r"\d+(?:\.\d+)?\s*[-~～至–]\s*\d+(?:\.\d+)?\s*[%％]", " ", cleaned)  # 10-20% 整段剔除
+    cleaned = _INDICATOR_PREFIX_NUM_RE.sub(" ", cleaned)
+    cleaned = re.sub(
+        r"\d+(?:\.\d+)?\s*(?:MA|ma|倍|%|％|日|天|週|周|批|檔|根|次|口|張|股|億|萬|年|月|季|點|x|X)", " ", cleaned
+    )
+    has_ref = bool(latest_close and latest_close > 0)
+    all_nums: list[float] = []
+    anchored: list[float] = []
+    for m in re.finditer(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)(?![A-Za-z])", cleaned):
+        try:
+            v = float(m.group(1))
+        except ValueError:
+            continue
+        if v <= 0:
+            continue
+        if has_ref and not (latest_close * 0.25 <= v <= latest_close * 3.0):  # type: ignore[operator]
+            continue
+        tail = cleaned[m.end() : m.end() + 6]
+        head = cleaned[max(0, m.start() - 6) : m.start()]
+        is_anchor = bool(
+            re.match(r"\s*元", tail)
+            or re.match(rf"\s*(?:~|～|至)", tail)
+            or re.match(r"\s*[-–]\s*\d", tail)
+            or re.search(r"(?:~|～|至)\s*$", head)
+            or re.search(r"\d\s*[-–]\s*$", head)
+        )
+        all_nums.append(v)
+        if is_anchor:
+            anchored.append(v)
+    if anchored:
+        return anchored
+    return all_nums if has_ref else []
+
+
+def sanitize_stage1_json(
+    summary_json: dict,
+    latest_close: float | None = None,
+    *,
+    ma_levels: Mapping[str, float] | None = None,
+) -> dict:
     """解析 SUMMARY_JSON 後的硬校正，避免小模型違規輸出污染快取。
 
     - 法說無實質內容 → claims="無"、verdict="無資料"。
     - highlights/risks 至少 1 筆、至多 4 筆。
-    - 補齊 trend_tags / trade_plan 結構；目標價不高於最新收盤價時加註警示（惟「🚫 觀望避開」或明確標註「超漲不設目標價/待拉回重估/N/A」者豁免，解除超漲股防呆死鎖）。
+    - 補齊 trend_tags / trade_plan 結構；目標價不高於最新收盤價時加註警示（惟「🚫 觀望避開」或明確標註「超漲不設目標價/待拉回重估/N/A」者豁免）。
+    - 估值帶防抄技術均線（MA17/45/117/189）與停損價須低於建議進場區間下緣檢核。
     - 期別防呆：2026Q9 → 2026-09。
     """
     summary_json = _fix_bad_quarters(summary_json)  # type: ignore[assignment]
@@ -580,7 +640,38 @@ def sanitize_stage1_json(summary_json: dict, latest_close: float | None = None) 
             price = _first_price(text)
             if price is not None and price <= latest_close and not text.startswith("⚠️"):
                 plan[key] = f"⚠️目標價未高於最新收盤 {latest_close:,.2f}，視為無效｜{text}"
+
+        # 停損價嚴禁高於或等於建議進場區間下緣
+        entry_txt = str(plan.get("entry_trigger", "")).strip()
+        sl_txt = str(plan.get("stop_loss_price", "")).strip()
+        if entry_txt and sl_txt and not sl_txt.startswith("⚠️"):
+            entry_prices = _extract_twd_prices_from_text(entry_txt, latest_close=latest_close)
+            sl_price = _first_price(sl_txt)
+            if entry_prices and sl_price is not None and sl_price >= min(entry_prices):
+                plan["stop_loss_price"] = (
+                    f"⚠️[停損價 {sl_price:.2f} 未嚴格低於進場區間下緣 {min(entry_prices):.2f}]｜{sl_txt}"
+                )
     summary_json["trade_plan"] = plan
+
+    # 估值帶防抄技術均線 (MA17 / MA45 / MA117 / MA189) 檢核
+    handoff = summary_json.get("handoff_for_committee")
+    if isinstance(handoff, dict) and ma_levels:
+        vband = str(handoff.get("valuation_band_twd") or "").strip()
+        if vband and not vband.startswith("⚠️"):
+            ma_vals = [
+                float(ma_levels[k])
+                for k in ("MA17", "MA45", "MA117", "MA189")
+                if ma_levels.get(k) is not None and float(ma_levels[k]) > 0
+            ]
+            band_prices = _extract_twd_prices_from_text(vband, latest_close=latest_close)
+            matched_mas = [
+                bp for bp in band_prices if any(abs(bp - mv) <= 0.02 for mv in ma_vals)
+            ]
+            has_fundamental_basis = any(k in vband for k in ("PE", "PB", "EPS", "殖利率", "淨值"))
+            if len(matched_mas) >= 2 or (len(matched_mas) == 1 and not has_fundamental_basis):
+                handoff = dict(handoff)
+                handoff["valuation_band_twd"] = f"⚠️[估值帶疑涉技術均線，請以基本面算式為準]｜{vband}"
+                summary_json["handoff_for_committee"] = handoff
     return summary_json
 
 
@@ -1170,6 +1261,32 @@ def _extract_quarter_net_margin_ratio(q_data: Mapping[str, Any]) -> float | None
     return None
 
 
+def is_financial_entity(
+    stock_id: str,
+    stock_name: str = "",
+    sub_industry: str = "",
+    official_industry: str = "",
+) -> bool:
+    """判定標的是否為金融保險／金控銀行／證券期貨業（排除航運／電信／一般服務業誤判）。"""
+    try:
+        from taxonomy_service import strip_non_financial_terms
+    except ImportError:  # pragma: no cover
+        from quant.taxonomy_service import strip_non_financial_terms
+
+    sid = str(stock_id or "").strip()
+    off = str(official_industry or "").strip()
+    # 與 normalize_canonical_sector 共用同一套去誤判詞規則（保險絲／金融科技／銀行核心系統等）
+    text = strip_non_financial_terms(f"{sub_industry} {off} {stock_name}")
+    if re.search(r"金控|銀行|保險|產險|壽險|證券|票券|期貨|金融(?!、航運)", text):
+        return True
+    if len(sid) == 4 and sid.startswith(("5880", "5876", "60")):
+        return True
+    if len(sid) == 4 and sid.startswith("28"):
+        # 28xx 並非全為金融股（例：2841 台開為營建）：須官方產業缺漏或屬金融／保險／其他
+        return (not off) or any(w in off for w in ("金融", "保險", "其他"))
+    return False
+
+
 def _compute_forward_valuation(
     implied_annual_revenue: float,
     quarterly_statements: list[dict[str, Any]] | pd.DataFrame | None = None,
@@ -1177,8 +1294,10 @@ def _compute_forward_valuation(
     latest_close_price: float | None = None,
     *,
     opm_avg_2q: float | None = None,
-    sector_benchmark_pe: float = 20.0,
+    sector_benchmark_pe: float | None = 20.0,
     trailing_pe: float | None = None,
+    is_financial: bool = False,
+    hist_pe_range: str = "",
     config: FundamentalEngineConfig = DEFAULT_FUNDAMENTAL_ENGINE_CONFIG,
 ) -> _AutoDictResult:
     """本業前瞻 EPS (Implied Core Forward EPS) 與橫斷面同產業相對估值計算。"""
@@ -1226,40 +1345,45 @@ def _compute_forward_valuation(
 
     implied_forward_pe: float | None = None
     sector_pe_ratio: float | None = None
+    eff_bench_pe = float(sector_benchmark_pe) if (sector_benchmark_pe is not None and float(sector_benchmark_pe) > 0) else None
     if implied_core_forward_eps > 0 and latest_close_price is not None and latest_close_price > 0:
         implied_forward_pe = float(latest_close_price) / implied_core_forward_eps
-        if sector_benchmark_pe > 0:
-            sector_pe_ratio = implied_forward_pe / float(sector_benchmark_pe)
+        if eff_bench_pe is not None and eff_bench_pe > 0:
+            sector_pe_ratio = implied_forward_pe / eff_bench_pe
 
-    valuation_tag = ""
-    if implied_forward_pe is not None and sector_benchmark_pe > 0:
+    valuation_tag = "" if not is_financial else "【🏦 金融業改以 ROE／PB／殖利率與歷史 PE 區間定錨】"
+    if not is_financial and implied_forward_pe is not None and eff_bench_pe is not None and eff_bench_pe > 0:
         if (
             trailing_pe is not None
             and trailing_pe > 30.0
-            and implied_forward_pe < sector_benchmark_pe * config.SECTOR_PE_UNDERVALUED_RATIO
+            and implied_forward_pe < eff_bench_pe * config.SECTOR_PE_UNDERVALUED_RATIO
         ):
             valuation_tag = "【💎 轉機成長收斂股：歷史 PE 雖高，但營收爆發帶動前瞻 PE 低於同業中位數】"
-        elif implied_forward_pe < sector_benchmark_pe * config.SECTOR_PE_UNDERVALUED_RATIO:
+        elif implied_forward_pe < eff_bench_pe * config.SECTOR_PE_UNDERVALUED_RATIO:
             valuation_tag = "【💎 轉機成長收斂股：前瞻估值顯著低於同業】"
-        elif implied_forward_pe > sector_benchmark_pe * config.SECTOR_PE_OVERHEATED_RATIO:
+        elif implied_forward_pe > eff_bench_pe * config.SECTOR_PE_OVERHEATED_RATIO:
             valuation_tag = "【⚠️ 估值溢價偏高：前瞻 PE 高於同產業中位數 35% 以上，需極強籌碼支撐】"
         else:
             valuation_tag = "【➖ 前瞻估值位階合理】"
 
     t_pe_str = f"{trailing_pe:.1f}x" if trailing_pe is not None else "N/A"
     f_pe_str = f"{implied_forward_pe:.1f}x" if implied_forward_pe is not None else "N/A"
-    s_pe_str = f"{sector_benchmark_pe:.1f}x"
+    s_pe_str = f"{eff_bench_pe:.1f}x" if eff_bench_pe is not None else "未提供"
     r_str = f"{sector_pe_ratio:.2f}x" if sector_pe_ratio is not None else "N/A"
-    summary_line = (
-        f"歷史 Trailing PE {t_pe_str} ➡️ 本業年化前瞻 Implied Forward PE 僅 {f_pe_str} "
-        f"(同業中位數 PE 為 {s_pe_str}，相對比值 {r_str}){valuation_tag}"
-    )
+    hist_pe_part = f"｜近一年真實 PE 區間 {hist_pe_range}" if hist_pe_range else ""
+    if is_financial:
+        summary_line = f"歷史 Trailing PE {t_pe_str} (同業參考 PE {s_pe_str}){hist_pe_part}{valuation_tag}"
+    else:
+        summary_line = (
+            f"歷史 Trailing PE {t_pe_str} ➡️ 本業年化前瞻 Implied Forward PE 僅 {f_pe_str} "
+            f"(同業中位數 PE 為 {s_pe_str}，相對比值 {r_str}){hist_pe_part}{valuation_tag}"
+        )
 
     return _AutoDictResult(
         opm_avg_2q_pct=round(opm_ratio * 100.0, 2),
         implied_core_forward_eps=round(implied_core_forward_eps, 4),
         implied_forward_pe=round(implied_forward_pe, 2) if implied_forward_pe is not None else None,
-        sector_benchmark_pe=round(sector_benchmark_pe, 2),
+        sector_benchmark_pe=round(eff_bench_pe, 2) if eff_bench_pe is not None else None,
         sector_pe_ratio=round(sector_pe_ratio, 2) if sector_pe_ratio is not None else None,
         trailing_pe=round(trailing_pe, 2) if trailing_pe is not None else None,
         tag=valuation_tag,
@@ -1303,6 +1427,10 @@ def _evaluate_margin_trends(
     gpm_yoy_diff: float | None = None,
     opm_qoq_diff: float | None = None,
     opm_yoy_diff: float | None = None,
+    is_financial: bool = False,
+    parent_roe_pct: float | None = None,
+    op_expense_pct: float | None = None,
+    parent_net_margin_pct: float | None = None,
     config: FundamentalEngineConfig = DEFAULT_FUNDAMENTAL_ENGINE_CONFIG,
 ) -> _AutoDictResult:
     """三率擴張與收縮語意工程 (_evaluate_margin_trends)。
@@ -1376,6 +1504,36 @@ def _evaluate_margin_trends(
     o_yoy = opm_yoy_diff
     rev_yoy = revenue_yoy_pct if revenue_yoy_pct is not None else 0.0
 
+    # 金融業分流：當缺乏傳統製造業毛利率/營益率時，改以 ROE、營業費用率與淨利率呈現，停用 MARGIN_NEUTRAL
+    if is_financial and gpm_latest is None and opm_latest is None:
+        if isinstance(quarterly_statements, list) and quarterly_statements:
+            lq = quarterly_statements[0]
+            if parent_roe_pct is None:
+                parent_roe_pct = _to_float(lq.get("parent_roe_pct"))
+            if op_expense_pct is None:
+                op_expense_pct = _to_float(lq.get("op_expense_pct"))
+            if parent_net_margin_pct is None:
+                parent_net_margin_pct = _to_float(lq.get("parent_net_margin_pct"))
+        roe_s = f"{parent_roe_pct:.2f}%" if parent_roe_pct is not None else "N/A"
+        opex_s = f"{op_expense_pct:.2f}%" if op_expense_pct is not None else "N/A"
+        nm_s = f"{parent_net_margin_pct:.2f}%" if parent_net_margin_pct is not None else "N/A"
+        tag = "FINANCIAL_PROFITABILITY"
+        label = "【🏦 金融業口徑：改以 ROE、營業費用率與稅後淨利率評估本業獲利效率（不適用製造業毛利/營益率）】"
+        summary_line = f"[{tag}] ROE {roe_s}、營業費用率 {opex_s}、淨利率 {nm_s} {label}"
+        return _AutoDictResult(
+            tag=tag,
+            status=tag,
+            semantic_tag=tag,
+            label=label,
+            gpm_latest=None,
+            opm_latest=None,
+            gpm_qoq_diff=None,
+            gpm_yoy_diff=None,
+            opm_qoq_diff=None,
+            opm_yoy_diff=None,
+            summary_line=summary_line,
+        )
+
     # 判定規則 (SASD v5.4.0 Section 3.3)
     if (
         rev_yoy > 15.0
@@ -1426,8 +1584,29 @@ def _evaluate_margin_trends(
 def _evaluate_fcf_capex_semantics(
     statements: list[dict[str, Any]],
     revenue_yoy_pct: float | None = None,
+    *,
+    is_financial: bool = False,
+    pb_ratio: float | None = None,
+    dividend_yield_pct: float | None = None,
 ) -> _AutoDictResult:
-    """評估自由現金流品質與戰略性資本支出豁免 (SASD v6.0 Bug B 修復)。"""
+    """評估自由現金流品質與戰略性資本支出豁免 (含金融業 PB / 殖利率分流)。"""
+    if is_financial:
+        pb_s = f"{pb_ratio:.2f}x" if pb_ratio is not None else "N/A"
+        dy_s = f"{dividend_yield_pct:.2f}%" if dividend_yield_pct is not None else "N/A"
+        tag = "FINANCIAL_DIVIDEND_CASHFLOW"
+        return _AutoDictResult(
+            tag=tag,
+            status=tag,
+            fcf_yi=None,
+            ocf_yi=None,
+            capex_yi=None,
+            ocf_to_ni_pct=None,
+            is_strategic_capex=False,
+            summary_line=(
+                f"[{tag}] 金融業存放款與債券部位調整不適用製造業 FCF／淨負債比，"
+                f"改以 PB {pb_s}、現金殖利率 {dy_s} 與配息穩定度評核"
+            ),
+        )
     if not statements:
         return _AutoDictResult(
             tag="FCF_UNAVAILABLE",
@@ -1549,11 +1728,15 @@ def compute_fundamental_features(
     monthly_revenues: list[dict[str, Any]] | pd.DataFrame | None = None,
     latest_close_price: float | None = None,
     fallback_market_cap: float | None = None,
-    sector_benchmark_pe: float = 20.0,
+    sector_benchmark_pe: float | None = 20.0,
     trailing_pe: float | None = None,
     last_q4_yoy_pct: float | None = None,
     prev_quarter_revenue: float | None = None,
     paid_in_capital_twd: float = 0.0,
+    is_financial: bool | None = None,
+    pb_ratio: float | None = None,
+    dividend_yield_pct: float | None = None,
+    hist_pe_range: str = "",
     config: FundamentalEngineConfig = DEFAULT_FUNDAMENTAL_ENGINE_CONFIG,
 ) -> FundamentalFeatureSummary:
     """組裝結構化 `FundamentalFeatureSummary` 與高密度語意特徵區塊 (SASD v5.4.0 Phase 2)。"""
@@ -1596,14 +1779,23 @@ def compute_fundamental_features(
         if rev_res.get("weighted_3m_yoy_pct") is not None
         else rev_res.get("jan_feb_combined_yoy_pct")
     )
+    is_fin = (
+        bool(is_financial)
+        if is_financial is not None
+        else is_financial_entity(stock_id, stock_name=stock_name, sub_industry=sub_industry)
+    )
     margin_res = _evaluate_margin_trends(
         statements,
         revenue_yoy_pct=rev_yoy_for_margin,
+        is_financial=is_fin,
         config=config,
     )
     fcf_res = _evaluate_fcf_capex_semantics(
         statements,
         revenue_yoy_pct=rev_yoy_for_margin,
+        is_financial=is_fin,
+        pb_ratio=pb_ratio,
+        dividend_yield_pct=dividend_yield_pct,
     )
 
     if trailing_pe is None and latest_close_price and latest_close_price > 0 and statements:
@@ -1621,17 +1813,21 @@ def compute_fundamental_features(
         latest_close_price=latest_close_price,
         sector_benchmark_pe=sector_benchmark_pe,
         trailing_pe=trailing_pe,
+        is_financial=is_fin,
+        hist_pe_range=hist_pe_range,
         config=config,
     )
 
     header_name = f"{stock_id} {stock_name}".strip()
+    profit_lbl = "金融獲利品質" if is_fin else "三率獲利品質"
+    cash_lbl = "資本淨值與配息" if is_fin else "現金流與擴產定性"
     lines = [
         f"【基本面與前瞻估值審計摘要 - {header_name} (細分產業：{sub_industry or '未分類'})】",
         f"- 股數還原基準：{share_line}",
         f"- 營收動能診斷：{rev_res['summary_line']}",
         f"- 本季達成進度：{rev_res['qtd_line']}",
-        f"- 三率獲利品質：{margin_res['summary_line']}",
-        f"- 現金流與擴產定性：{fcf_res['summary_line']}",
+        f"- {profit_lbl}：{margin_res['summary_line']}",
+        f"- {cash_lbl}：{fcf_res['summary_line']}",
         f"- 前瞻估值對齊：{val_res['summary_line']}",
     ]
     prompt_block = "\n".join(lines)
@@ -1659,10 +1855,14 @@ def build_ai_fundamental_prompt_block(
     monthly_revenues: list[dict[str, Any]] | pd.DataFrame | None = None,
     latest_close_price: float | None = None,
     fallback_market_cap: float | None = None,
-    sector_benchmark_pe: float = 20.0,
+    sector_benchmark_pe: float | None = 20.0,
     trailing_pe: float | None = None,
     last_q4_yoy_pct: float | None = None,
     prev_quarter_revenue: float | None = None,
+    is_financial: bool | None = None,
+    pb_ratio: float | None = None,
+    dividend_yield_pct: float | None = None,
+    hist_pe_range: str = "",
     config: FundamentalEngineConfig = DEFAULT_FUNDAMENTAL_ENGINE_CONFIG,
 ) -> str:
     """組裝供 alignment_ai_picker.py 直接注入 Prompt 之高密度語意特徵區塊 (Section 3.5)。"""
@@ -1678,6 +1878,10 @@ def build_ai_fundamental_prompt_block(
         trailing_pe=trailing_pe,
         last_q4_yoy_pct=last_q4_yoy_pct,
         prev_quarter_revenue=prev_quarter_revenue,
+        is_financial=is_financial,
+        pb_ratio=pb_ratio,
+        dividend_yield_pct=dividend_yield_pct,
+        hist_pe_range=hist_pe_range,
         config=config,
     ).prompt_block
 
@@ -1724,14 +1928,17 @@ class FundamentalAnalyzer:
         return df_full.tail(window_size).reset_index(drop=True)
 
     def fetch_free_stock_news_and_search(self, stock_id: str, stock_name: str) -> str:
-        """Delegate Stage 1 stock news, FactSet consensus & 180d outlook card to `services.news_intel_service`."""
+        """Delegate Stage 1 earnings-call digest (14d cache) to `services.news_intel_service`."""
         try:
-            from services.news_intel_service import get_stock_intel, render_stage1_stock_block
+            from services.news_intel_service import (
+                get_earnings_call_intel,
+                render_earnings_call_stage1_block,
+            )
 
-            card = get_stock_intel(stock_id, stock_name)
-            return render_stage1_stock_block(card)
+            card = get_earnings_call_intel(stock_id, stock_name)
+            return render_earnings_call_stage1_block(card)
         except Exception as err:  # noqa: BLE001
-            return f"\n■ 近期法說展望、機構預估與實質新聞事實卡\n（本次新聞情報取得失敗：{err}）"
+            return f"\n■ 近期法說會展望摘要\n（本次法說資料取得失敗：{err}）"
 
     @staticmethod
     def _scale_cols_to_yi(
@@ -1871,15 +2078,17 @@ class FundamentalAnalyzer:
         sub_ind_only = ""
         if "〉" in tax_header_line:
             sub_ind_only = tax_header_line.split("〉", 1)[1].split("｜", 1)[0].strip()
-        is_financial_entity = bool(
-            re.search(r"金控|銀行|保險|產險|壽險|證券|票券|期貨|金融(?!、航運)", f"{sub_ind_only} {stock_name}")
-            or (len(str(stock_id)) == 4 and str(stock_id).startswith(("28", "5880", "5876", "60")))
+        is_fin_entity = is_financial_entity(
+            stock_id,
+            stock_name=stock_name,
+            sub_industry=sub_ind_only,
+            official_industry=official_industry,
         )
         parts: list[str] = []
         parts.append(f"【標的：{title_name} — 法人級深度財報與籌碼數據包】")
         if tax_header_line:
             parts.append(f"【產業分類與同業定錨】{tax_header_line}")
-        if is_financial_entity:
+        if is_fin_entity:
             parts.append(
                 "【金融／金控產業財報判讀聲明】本標的屬金融保險／金控業，存款屬營運負債、無傳統製造業存貨與 CCC，"
                 "且存放款與債券部位調整會導致單季 OCF/FCF 劇烈波動（表 3 負數 interest_income 屬間接法現金流量表調節項）。"
@@ -1950,6 +2159,20 @@ class FundamentalAnalyzer:
             parts.append("\n■ 表 2：營運週轉效率 (CCC)、合約負債與金融資產配置 (近 8 季｜金額單位：億元，週轉：天)\n")
             if not show.empty:
                 parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
+                if len(show) >= 2 and "contract_liab_current" in show.columns:
+                    prev_cl = _to_float(show.iloc[-2].get("contract_liab_current"))
+                    cur_cl = _to_float(show.iloc[-1].get("contract_liab_current"))
+                    cur_qtr_cl = str(show.iloc[-1].get("year_qtr") or "")
+                    if cur_cl is not None and prev_cl is not None:
+                        if prev_cl == 0 and abs(cur_cl) >= 100.0:
+                            parts.append(
+                                f"- ⚠️【資產負債表單季劇變警示】{cur_qtr_cl} contract_liab_current 由 0.00 跳增至 {cur_cl:,.2f} 億元，請核對是否涉及併購合併報表或會計準則調整。"
+                            )
+                        elif abs(prev_cl) >= 1.0 and abs((cur_cl - prev_cl) / prev_cl) > 0.30:
+                            cl_pct = (cur_cl - prev_cl) / prev_cl * 100.0
+                            parts.append(
+                                f"- ⚠️【資產負債表單季劇變警示】{cur_qtr_cl} contract_liab_current 較前季變動 {cl_pct:+.1f}%（{prev_cl:,.2f} ➔ {cur_cl:,.2f} 億元），請核對是否涉及併購或會計準則調整。"
+                            )
 
         # Table 3: cash flow breakdown (統一將原始元轉為億元)
         if not df_cf.empty:
@@ -2010,6 +2233,19 @@ class FundamentalAnalyzer:
             parts.append("\n■ 表 4：財務槓桿、有息負債結構與償債能力 (近 8 季｜金額單位：億元，比率：%)\n")
             if not show.empty:
                 parts.append(_df_to_compact_markdown(show, floatfmt=".2f"))
+                if len(show) >= 2:
+                    cur_qtr_bs = str(show.iloc[-1].get("year_qtr") or "")
+                    for bs_col in ("total_liabilities", "total_equity"):
+                        if bs_col not in show.columns:
+                            continue
+                        prev_v = _to_float(show.iloc[-2].get(bs_col))
+                        cur_v = _to_float(show.iloc[-1].get(bs_col))
+                        if prev_v is not None and cur_v is not None and abs(prev_v) >= 1.0:
+                            qoq_bs = (cur_v - prev_v) / prev_v * 100.0
+                            if abs(qoq_bs) > 30.0:
+                                parts.append(
+                                    f"- ⚠️【資產負債表單季劇變警示】{cur_qtr_bs} {bs_col} 較前季變動 {qoq_bs:+.1f}%（{prev_v:,.2f} ➔ {cur_v:,.2f} 億元），請核對是否涉及併購合併報表、增資或會計準則調整。"
+                                )
 
         # Table 5: monthly revenue momentum (統一將原始元轉為億元 + Stale Data Guard + Bug A 100x 修正)
         if not df_rev.empty:
@@ -2192,8 +2428,9 @@ class FundamentalAnalyzer:
                 ma17_f = float(ma17_val)
                 bias_pct = (close_val - ma17_f) / ma17_f * 100.0
                 bias_17ma_str = f"{bias_pct:+.2f}%（17MA+12%極值 {ma17_f * 1.12:,.2f}）"
-                if ma45_val is not None and not pd.isna(ma45_val):
-                    gap_pct = (ma17_f - float(ma45_val)) / ma17_f * 100.0
+                if ma45_val is not None and not pd.isna(ma45_val) and float(ma45_val) > 0:
+                    ma45_f = float(ma45_val)
+                    gap_pct = (ma17_f - ma45_f) / ma45_f * 100.0
                     gap_str = f"{gap_pct:.2f}%"
 
             ma17_trend = describe_ma17_trend(stock_prices["MA17"])
@@ -2439,7 +2676,11 @@ class FundamentalAnalyzer:
                         except ValueError:
                             ref_d = None
                     has_new, ev_reason = has_newer_stock_intel_event(
-                        stock_id, ai_cache_day, today_date=ref_d
+                        stock_id,
+                        ai_cache_day,
+                        today_date=ref_d,
+                        probe_network=True,
+                        stock_name=str(row.get("stock_name", "")).strip() if row else "",
                     )
                     if has_new:
                         cache_invalid_reason = ev_reason or "新法說/重大新聞"
@@ -2518,7 +2759,20 @@ class FundamentalAnalyzer:
         tax_badge = str(prep_data.get("tax_badge") or "")
 
         raw_ai_text = ai_meta.text
-        human_text, _parsed = self._split_ai_output(raw_ai_text, latest_close=latest_close)
+        ma_levels: dict[str, float] | None = None
+        try:
+            p_df = self._find_latest_prices_csv_for_stock(stock_id)
+            if not p_df.empty:
+                last_p = p_df.sort_values("date").iloc[-1]
+                ma_levels = {
+                    k: float(last_p[k])
+                    for k in ("MA17", "MA45", "MA117", "MA189")
+                    if k in last_p and pd.notna(last_p[k]) and float(last_p[k]) > 0
+                }
+        except Exception:  # noqa: BLE001
+            ma_levels = None
+
+        human_text, _parsed = self._split_ai_output(raw_ai_text, latest_close=latest_close, ma_levels=ma_levels)
         human_text = f"分析模型：{ai_meta.model_version}\n" + human_text
 
         war_room_url = prep_data.get("war_room_url")
@@ -2533,6 +2787,7 @@ class FundamentalAnalyzer:
             model_version=ai_meta.model_version,
             latest_close=latest_close,
             chip_quadrant_tag=chip_quadrant_tag,
+            ma_levels=ma_levels,
         )
         self.cache._update_watchlist_master(  # noqa: SLF001
             watchlist,
@@ -2993,7 +3248,11 @@ class FundamentalAnalyzer:
     _SUMMARY_TEXT_FALLBACK_LIMIT = 2500
 
     def _split_ai_output(
-        self, ai_text: str, *, latest_close: float | None = None
+        self,
+        ai_text: str,
+        *,
+        latest_close: float | None = None,
+        ma_levels: Mapping[str, float] | None = None,
     ) -> tuple[str, dict | None]:
         """拆出 (人類可讀分析文字, 結構化摘要 dict)；解析失敗時 dict 為 None。
 
@@ -3003,7 +3262,8 @@ class FundamentalAnalyzer:
         if self._SUMMARY_MARKER not in cleaned:
             return cleaned, None
         human, _, tail = cleaned.partition(self._SUMMARY_MARKER)
-        match = re.search(r"\{.*\}", tail, flags=re.DOTALL)
+        tail_stripped = re.sub(r"```(?:json)?\s*", "", tail, flags=re.IGNORECASE).replace("```", "").strip()
+        match = re.search(r"\{.*\}", tail_stripped, flags=re.DOTALL)
         if match is None:
             return human.strip(), None
         try:
@@ -3012,7 +3272,7 @@ class FundamentalAnalyzer:
             return human.strip(), None
         if not isinstance(parsed, dict):
             return human.strip(), None
-        return human.strip(), sanitize_stage1_json(parsed, latest_close)
+        return human.strip(), sanitize_stage1_json(parsed, latest_close, ma_levels=ma_levels)
 
     def _summarize_ai(
         self,
@@ -3021,13 +3281,14 @@ class FundamentalAnalyzer:
         model_version: str = "",
         latest_close: float | None = None,
         chip_quadrant_tag: str = "",
+        ma_levels: Mapping[str, float] | None = None,
     ) -> str:
         """產生寫入 00_Watchlist_Master.ai_summary_json 的內容：優先為結構化 JSON，否則退回較長的純文字。
 
         SASD v3.5.1: 必須能在快取命中時仍顯示「分析模型」。
         SASD v6.4.1: 同時寫入 diag_close 與 diag_chip_quadrant 供同週快取護欄比對股價異動與籌碼翻轉。
         """
-        human, parsed = self._split_ai_output(ai_text, latest_close=latest_close)
+        human, parsed = self._split_ai_output(ai_text, latest_close=latest_close, ma_levels=ma_levels)
         if parsed is not None:
             if model_version:
                 parsed["model_version"] = model_version
@@ -3176,7 +3437,14 @@ class FundamentalAnalyzer:
                     )
         return lines
 
-    def build_quant_snapshot(self, stock_id: str, *, close: float | None = None) -> str:
+    def build_quant_snapshot(
+        self,
+        stock_id: str,
+        *,
+        close: float | None = None,
+        sector_pe_lookup: Mapping[str, float] | None = None,
+        sector_benchmark_pe: float | None = None,
+    ) -> str:
         """由 Google Sheets 快取精確取出最新一期財務/領先指標/籌碼，供跨股決策資料卡 [B] 區使用（不經 AI）。
 
         close：最新收盤價（供計算 PE/PB）；未提供時估值欄位標註 N/A。
@@ -3211,8 +3479,10 @@ class FundamentalAnalyzer:
             return f"{number:,.{dec}f}{suf}"
 
         wide_df = _history("05_AI_Metrics_Wide")
+        is_df = _history("02_Income_Statement")
         rev_df = _normalize_monthly_revenue_pcts(_history("01_Monthly_Revenue"))
         wide = wide_df.iloc[-1].to_dict() if not wide_df.empty else {}
+        is_latest = is_df.iloc[-1].to_dict() if not is_df.empty else {}
         revenue = rev_df.iloc[-1].to_dict() if not rev_df.empty else {}
         chip = _latest("07_Chip_Summary")
         bs_latest = _latest("03_Balance_Sheet")
@@ -3220,22 +3490,79 @@ class FundamentalAnalyzer:
         is_rev_stale, rev_stale_msg = check_revenue_staleness(revenue.get("rev_ym"))
         rev_stale_suffix = f"｜{rev_stale_msg}" if is_rev_stale else ""
 
-        lines = [
-            (
-                f"  - 最新財報期別：{wide.get('year_qtr', 'N/A')}｜毛利率：{_fmt(wide.get('gross_margin_pct'), '%')}"
-                f"｜營益率：{_fmt(wide.get('op_margin_pct'), '%')}｜TTM EPS：{_fmt(wide.get('ttm_eps'))}"
-                f"｜ROE：{_fmt(wide.get('parent_roe_pct'), '%')}"
-            ),
-            (
-                f"  - 領先與現金流：合約負債：{_fmt(wide.get('contract_liab_亿元'), ' 億')}"
-                f"｜CapEx：{_fmt(wide.get('capex_亿元'), ' 億')}｜CCC：{_fmt(wide.get('ccc_days'), ' 天')}"
-                f"（DIO {_fmt(wide.get('dio_days'), ' 天')}）｜單季 FCF：{_fmt(wide.get('fcf_亿元'), ' 億')}"
-                f"｜OCF/NI：{_fmt(wide.get('ocf_to_ni_pct'), '%')}"
-            ),
-            (
-                f"  - 償債：淨負債比 {_fmt(wide.get('net_debt_ratio_pct'), '%')}｜速動比 {_fmt(wide.get('quick_ratio_pct'), '%')}"
-                f"｜利息保障倍數 {_fmt(wide.get('interest_coverage'))}"
-            ),
+        tax_rec: dict[str, Any] = {}
+        try:
+            from taxonomy_service import TaxonomyService
+
+            tax_rec = TaxonomyService().get_cached(stock_id) or {}
+        except Exception:  # noqa: BLE001
+            tax_rec = {}
+        sname = str(tax_rec.get("stock_name") or "").strip()
+        sub_ind = str(tax_rec.get("sub_industry") or "").strip()
+        off_ind = str(tax_rec.get("official_industry") or "").strip()
+        hist_pe_range = str(tax_rec.get("hist_pe_range") or "").strip()
+        is_fin = is_financial_entity(stock_id, stock_name=sname, sub_industry=sub_ind, official_industry=off_ind)
+
+        # 計算 PB 與現金殖利率供金融業分流使用
+        pb_val: float | None = None
+        if close is not None and bs_latest:
+            p_eq = _to_float(bs_latest.get("parent_equity"))
+            cap_stk = _to_float(bs_latest.get("capital_stock"))
+            if p_eq and cap_stk and p_eq > 0 and cap_stk > 0:
+                bps = p_eq / (cap_stk / 10.0)
+                if bps > 0:
+                    pb_val = float(close) / bps
+        dy_val: float | None = None
+        if close is not None and close > 0 and div_latest:
+            c_div = _to_float(div_latest.get("cash_dividend"))
+            if c_div is not None and c_div >= 0:
+                dy_val = c_div / float(close) * 100.0
+
+        # 偵測外資與投信巨量反向對作（被動指數換股／對沖警示）
+        f20 = _to_float(chip.get("foreign_net_buy_20d_lots")) or 0.0
+        t20 = _to_float(chip.get("trust_net_buy_20d_lots")) or 0.0
+        f5 = _to_float(chip.get("foreign_net_buy_5d_lots")) or 0.0
+        t5 = _to_float(chip.get("trust_net_buy_5d_lots")) or 0.0
+        etf_tug_tag = ""
+        if (f20 * t20 < 0 and min(abs(f20), abs(t20)) >= 20000 and min(abs(f20), abs(t20)) / max(abs(f20), abs(t20)) >= 0.45) or (
+            f5 * t5 < 0 and min(abs(f5), abs(t5)) >= 10000 and min(abs(f5), abs(t5)) / max(abs(f5), abs(t5)) >= 0.45
+        ):
+            etf_tug_tag = "｜⚠️ 土洋巨量反向對作（留意被動指數換股或套利對沖，勿誤判為純主動鎖碼）"
+
+        if is_fin:
+            opex_pct = wide.get("op_expense_pct") if wide.get("op_expense_pct") is not None else is_latest.get("op_expense_pct")
+            nm_pct = wide.get("parent_net_margin_pct") if wide.get("parent_net_margin_pct") is not None else is_latest.get("parent_net_margin_pct")
+            payout_pct = div_latest.get("payout_ratio_pct") if div_latest else None
+            lines = [
+                (
+                    f"  - 最新財報期別（金融業口徑）：{wide.get('year_qtr', 'N/A')}｜ROE：{_fmt(wide.get('parent_roe_pct'), '%')}"
+                    f"｜營業費用率：{_fmt(opex_pct, '%')}｜淨利率：{_fmt(nm_pct, '%')}｜TTM EPS：{_fmt(wide.get('ttm_eps'))}"
+                ),
+                (
+                    f"  - 金融淨值與配息：PB {_fmt(pb_val, 'x')}｜近一年現金殖利率 {_fmt(dy_val, '%')}"
+                    f"｜股利配發率 {_fmt(payout_pct, '%')}（存放款造成之 OCF 波動與負淨負債比不適用製造業標準）"
+                ),
+            ]
+        else:
+            lines = [
+                (
+                    f"  - 最新財報期別：{wide.get('year_qtr', 'N/A')}｜毛利率：{_fmt(wide.get('gross_margin_pct'), '%')}"
+                    f"｜營益率：{_fmt(wide.get('op_margin_pct'), '%')}｜TTM EPS：{_fmt(wide.get('ttm_eps'))}"
+                    f"｜ROE：{_fmt(wide.get('parent_roe_pct'), '%')}"
+                ),
+                (
+                    f"  - 領先與現金流：合約負債：{_fmt(wide.get('contract_liab_亿元'), ' 億')}"
+                    f"｜CapEx：{_fmt(wide.get('capex_亿元'), ' 億')}｜CCC：{_fmt(wide.get('ccc_days'), ' 天')}"
+                    f"（DIO {_fmt(wide.get('dio_days'), ' 天')}）｜單季 FCF：{_fmt(wide.get('fcf_亿元'), ' 億')}"
+                    f"｜OCF/NI：{_fmt(wide.get('ocf_to_ni_pct'), '%')}"
+                ),
+                (
+                    f"  - 償債：淨負債比 {_fmt(wide.get('net_debt_ratio_pct'), '%')}｜速動比 {_fmt(wide.get('quick_ratio_pct'), '%')}"
+                    f"｜利息保障倍數 {_fmt(wide.get('interest_coverage'))}"
+                ),
+            ]
+
+        lines.extend([
             (
                 f"  - 最新月營收（{revenue.get('rev_ym', 'N/A')}）：MoM {_fmt(revenue.get('mom_pct'), '%')}"
                 f"｜YoY {_fmt(revenue.get('yoy_pct'), '%')}{rev_stale_suffix}"
@@ -3244,7 +3571,7 @@ class FundamentalAnalyzer:
                 f"  - 法人籌碼（{chip.get('trade_week', 'N/A')}）：外資持股 {_fmt(chip.get('foreign_holding_pct'), '%')}"
                 f"（20日 {_fmt(chip.get('foreign_holding_chg_20d'), '%')}）｜外資 5日/20日 {_fmt(chip.get('foreign_net_buy_5d_lots'))}"
                 f"/{_fmt(chip.get('foreign_net_buy_20d_lots'))} 張｜投信 5日/20日 {_fmt(chip.get('trust_net_buy_5d_lots'))}"
-                f"/{_fmt(chip.get('trust_net_buy_20d_lots'))} 張｜三大法人 5日 {_fmt(chip.get('three_inst_net_5d_lots'))} 張"
+                f"/{_fmt(chip.get('trust_net_buy_20d_lots'))} 張｜三大法人 5日 {_fmt(chip.get('three_inst_net_5d_lots'))} 張{etf_tug_tag}"
             ),
             (
                 f"  - 信用籌碼與維持率：{chip.get('chip_quadrant_tag', 'N/A')}｜"
@@ -3252,16 +3579,24 @@ class FundamentalAnalyzer:
                 f"融資 5日/20日增減 {_fmt(chip.get('margin_chg_5d_lots'), 0)}/{_fmt(chip.get('margin_chg_20d_lots'), 0)} 張｜"
                 f"估算融資維持率 {_fmt(chip.get('est_margin_maint_pct'), '%')}｜券資比 {_fmt(chip.get('short_margin_ratio_pct'), '%')}"
             ),
-        ]
+        ])
         lines.extend(self.build_snapshot_trend_lines(wide_df, rev_df, bs_latest, close, div_latest=div_latest))
         try:
-            is_df = _history("02_Income_Statement")
             sem_block = self.build_ai_fundamental_prompt_block(
                 stock_id,
                 close=close,
+                stock_name=sname,
+                sub_industry=sub_ind,
+                sector_benchmark_pe=sector_benchmark_pe,
+                sector_pe_lookup=sector_pe_lookup,
                 wide_df=wide_df,
                 is_df=is_df,
                 rev_df=rev_df,
+                bs_df=_history("03_Balance_Sheet"),
+                is_financial=is_fin,
+                pb_ratio=pb_val,
+                dividend_yield_pct=dy_val,
+                hist_pe_range=hist_pe_range,
             )
             if sem_block:
                 lines.append("  - " + "\n    ".join(sem_block.splitlines()))
@@ -3316,6 +3651,10 @@ class FundamentalAnalyzer:
         is_df: pd.DataFrame | None = None,
         rev_df: pd.DataFrame | None = None,
         bs_df: pd.DataFrame | None = None,
+        is_financial: bool | None = None,
+        pb_ratio: float | None = None,
+        dividend_yield_pct: float | None = None,
+        hist_pe_range: str = "",
     ) -> FundamentalFeatureSummary:
         """從快取表讀取財報、月營收與資產負債表，產出結構化 `FundamentalFeatureSummary`。"""
         if wide_df is None:
@@ -3366,29 +3705,52 @@ class FundamentalAnalyzer:
             fallback_market_cap = (paid_in_capital_twd / 10.0) * float(close)
 
         tax_svc = None
-        if not sub_industry or sector_benchmark_pe is None:
+        cached_tax: dict[str, Any] = {}
+        if not sub_industry or sector_benchmark_pe is None or not hist_pe_range:
             try:
                 from taxonomy_service import TaxonomyService
 
                 tax_svc = TaxonomyService()
-                if not sub_industry:
-                    rec = tax_svc.get_cached(stock_id)
-                    if rec:
-                        sub_industry = str(rec.get("sub_industry") or "").strip()
-                        if not stock_name:
-                            stock_name = str(rec.get("stock_name") or "").strip()
+                cached_tax = tax_svc.get_cached(stock_id) or {}
+                if cached_tax:
+                    if not sub_industry:
+                        sub_industry = str(cached_tax.get("sub_industry") or "").strip()
+                    if not stock_name:
+                        stock_name = str(cached_tax.get("stock_name") or "").strip()
+                    if not hist_pe_range:
+                        hist_pe_range = str(cached_tax.get("hist_pe_range") or "").strip()
             except Exception:  # noqa: BLE001
                 tax_svc = None
 
         resolved_sub = sub_industry or "未分類"
+        is_fin_resolved = (
+            bool(is_financial)
+            if is_financial is not None
+            else is_financial_entity(
+                stock_id,
+                stock_name=stock_name,
+                sub_industry=resolved_sub,
+                official_industry=str(cached_tax.get("official_industry") or ""),
+            )
+        )
+        moneydj_peer_pe = _to_float(cached_tax.get("peer_avg_pe"))
         if sector_benchmark_pe is None:
+            fallback_default = (
+                moneydj_peer_pe
+                if (moneydj_peer_pe is not None and moneydj_peer_pe > 0)
+                else (0.0 if is_fin_resolved else 20.0)
+            )
             if tax_svc is not None and sector_pe_lookup:
                 try:
-                    sector_benchmark_pe = tax_svc.compute_sector_median_pe(resolved_sub, sector_pe_lookup)
+                    sector_benchmark_pe = tax_svc.compute_sector_median_pe(
+                        resolved_sub,
+                        sector_pe_lookup,
+                        default_pe=fallback_default,
+                    )
                 except Exception:  # noqa: BLE001
-                    sector_benchmark_pe = 20.0
+                    sector_benchmark_pe = fallback_default
             else:
-                sector_benchmark_pe = 20.0
+                sector_benchmark_pe = fallback_default
 
         result_feat = compute_fundamental_features(
             stock_id=stock_id,
@@ -3400,6 +3762,10 @@ class FundamentalAnalyzer:
             fallback_market_cap=fallback_market_cap,
             sector_benchmark_pe=float(sector_benchmark_pe),
             paid_in_capital_twd=paid_in_capital_twd,
+            is_financial=is_fin_resolved,
+            pb_ratio=pb_ratio,
+            dividend_yield_pct=dividend_yield_pct,
+            hist_pe_range=hist_pe_range,
         )
         if bvps_val is not None and isinstance(getattr(result_feat, "forward_valuation", None), dict):
             result_feat.forward_valuation["bvps"] = bvps_val
@@ -3418,6 +3784,10 @@ class FundamentalAnalyzer:
         is_df: pd.DataFrame | None = None,
         rev_df: pd.DataFrame | None = None,
         bs_df: pd.DataFrame | None = None,
+        is_financial: bool | None = None,
+        pb_ratio: float | None = None,
+        dividend_yield_pct: float | None = None,
+        hist_pe_range: str = "",
     ) -> str:
         """從快取表讀取財報與月營收，產出 SASD v5.4.0 Phase 2 高密度語意特徵區塊。"""
         return self.compute_fundamental_features(
@@ -3431,6 +3801,10 @@ class FundamentalAnalyzer:
             is_df=is_df,
             rev_df=rev_df,
             bs_df=bs_df,
+            is_financial=is_financial,
+            pb_ratio=pb_ratio,
+            dividend_yield_pct=dividend_yield_pct,
+            hist_pe_range=hist_pe_range,
         ).prompt_block
 
     def _escape_html(self, text: str) -> str:

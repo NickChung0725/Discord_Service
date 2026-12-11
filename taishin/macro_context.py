@@ -517,16 +517,17 @@ def fetch_yahoo_daily_closes(
         return []
 
 
-def fetch_foreign_tx_futures_net_short(
+def fetch_foreign_tx_futures_net_oi(
     *,
     as_of_date: str | None = None,
     finmind_token: str | None = None,
     session: Any | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
-) -> tuple[float, float]:
-    """查詢 FinMind `TaiwanFuturesInstitutionalInvestors` 外資台指期 (TX) 未平倉淨空單與單日增減。
+) -> tuple[float, float, str] | None:
+    """查詢 FinMind `TaiwanFuturesInstitutionalInvestors` 外資台指期 (TX) 有號淨未平倉口數與單日增減。
 
-    回傳 ``(net_short_change_1d_lots, total_net_short_lots)``；失敗或無資料時優雅降級回 ``(0.0, 0.0)``。
+    回傳 ``(net_oi_change_1d_lots, signed_net_oi_lots, latest_date)``（正值=淨多單、負值=淨空單）；
+    失敗或無資料時回傳 ``None``。
     """
     token = (finmind_token if finmind_token is not None else os.getenv("FINMIND_API_TOKEN", "")).strip()
     end_dt = datetime.strptime(as_of_date[:10], "%Y-%m-%d") if as_of_date else datetime.now(timezone.utc)
@@ -548,7 +549,7 @@ def fetch_foreign_tx_futures_net_short(
         rows = (resp.json() or {}).get("data") or []
     except Exception as err:  # noqa: BLE001
         logger.debug("FinMind TX futures institutional fetch skipped/failed: %s", err)
-        return 0.0, 0.0
+        return None
 
     by_date: dict[str, float] = {}
     for row in rows:
@@ -560,23 +561,43 @@ def fetch_foreign_tx_futures_net_short(
         dt = str(row.get("date") or "").strip()[:10]
         if not dt:
             continue
-        # FinMind 欄位：open_interest_net / long_open_interest_balance_volume - short_open_interest_balance_volume
         net_oi = _safe_float(row.get("open_interest_net"))
         if net_oi is None:
             long_oi = _safe_float(row.get("long_open_interest_balance_volume")) or 0.0
             short_oi = _safe_float(row.get("short_open_interest_balance_volume")) or 0.0
             net_oi = long_oi - short_oi
-        # 淨空單以正值表達（若外資為淨多單則淨空單為 0，但增減仍反映空方壓力變化）
-        net_short = -float(net_oi)
-        by_date[dt] = net_short
+        by_date[dt] = float(net_oi)
 
     if not by_date:
-        return 0.0, 0.0
+        return None
     sorted_dates = sorted(by_date.keys())
-    latest_short = by_date[sorted_dates[-1]]
-    prev_short = by_date[sorted_dates[-2]] if len(sorted_dates) >= 2 else latest_short
-    chg = round(latest_short - prev_short, 1)
-    return chg, round(max(0.0, latest_short), 1)
+    latest_oi = by_date[sorted_dates[-1]]
+    prev_oi = by_date[sorted_dates[-2]] if len(sorted_dates) >= 2 else latest_oi
+    chg = round(latest_oi - prev_oi, 1)
+    return chg, round(latest_oi, 1), sorted_dates[-1]
+
+
+def fetch_foreign_tx_futures_net_short(
+    *,
+    as_of_date: str | None = None,
+    finmind_token: str | None = None,
+    session: Any | None = None,
+    timeout: int = DEFAULT_TIMEOUT_SECONDS,
+) -> tuple[float, float]:
+    """查詢 FinMind `TaiwanFuturesInstitutionalInvestors` 外資台指期 (TX) 未平倉淨空單與單日增減。
+
+    回傳 ``(net_short_change_1d_lots, total_net_short_lots)``；失敗或無資料時優雅降級回 ``(0.0, 0.0)``。
+    """
+    res = fetch_foreign_tx_futures_net_oi(
+        as_of_date=as_of_date,
+        finmind_token=finmind_token,
+        session=session,
+        timeout=timeout,
+    )
+    if res is None:
+        return 0.0, 0.0
+    oi_chg, latest_oi, _ = res
+    return round(-oi_chg, 1), round(max(0.0, -latest_oi), 1)
 
 
 def quota_from_market_regime(market_regime: Mapping[str, Any] | None) -> RegimeQuotaConfig:
@@ -676,14 +697,20 @@ class RegimeRouter:
         session: Any | None = None,
         futures_net_short_surge_lots: float = FUTURES_NET_SHORT_SURGE_LOTS,
         futures_total_net_short_limit: float = FUTURES_TOTAL_NET_SHORT_LIMIT,
+        futures_oi_tuple: tuple[float, float, str] | None = None,
     ) -> dict[str, Any] | None:
         t_series = list(taiex_closes) if taiex_closes else fetch_yahoo_daily_closes("^TWII", session=session)
         o_series = list(otc_closes) if otc_closes else fetch_yahoo_daily_closes("^TWOII", session=session)
         if len(t_series) < 20 or len(o_series) < 20:
             return None
-        fut_chg, fut_tot = fetch_foreign_tx_futures_net_short(
-            as_of_date=as_of_date, finmind_token=finmind_token, session=session
-        )
+        if futures_oi_tuple is not None:
+            oi_chg, latest_oi, _ = futures_oi_tuple
+            fut_chg = round(-oi_chg, 1)
+            fut_tot = round(max(0.0, -latest_oi), 1)
+        else:
+            fut_chg, fut_tot = fetch_foreign_tx_futures_net_short(
+                as_of_date=as_of_date, finmind_token=finmind_token, session=session
+            )
         return cls.evaluate_from_series(
             t_series,
             o_series,

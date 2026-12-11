@@ -4,6 +4,49 @@
 
 ---
 
+## [v7.2.0] - 2026-12-11
+### ✨ 新增功能 & 🔧 優化與修正 — 結構數據校準 × 夜間／晨間 10 日大盤結構卡統一 × Taxonomy 2.0 × 停用日常個股新聞改接法說摘要 × 組合確定性風控護欄
+
+#### 1. 第一階段：技術微結構公式與大盤／市場寬度／營收即時性修復
+- **公式與標籤校準（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)）**：
+  - 修正 R2 反彈候選 `potential_return_pct` 分母為 `room_from_close_pct`（基準改用最近收盤價而非預掛買點）。
+  - 修正 `compute_rebound_trade_setup` 支撐#1 為嚴格過濾低於現價均線（`<= close_t * 1.005`），未命中時誠實標示為「現價／短線整數關卡」。
+  - `w60_for_bull` 補註「⚠️曾收盤跌破後站回（支撐效力減弱）」；`_classify_candle_shadow` 優先偵測漲停／跌停 (`pct_chg`)，避免誤標為避雷針或破線。
+  - `fundamental_analyzer.py` 修正 `17MA與45MA差距` 分母為 `ma45_f`（對齊負乖離口徑）。
+- **晨間／夜間統一 10 日大盤結構卡、上市／上櫃融資拆分與市場寬度（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`quant/market_lake.py`](/quant/market_lake.py)、[`taishin/macro_context.py`](/taishin/macro_context.py)、[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：
+  - 新增 `build_market_structure_summary_lines()` 與 `build_market_daily_trend_block()` 4 行中長期結構卡，於夜間選股與 `07:30 morning-brief` 統一提供**近 10 交易日**台股雙指數、市場寬度（`get_market_breadth_snapshot()` 排除 `00%` ETF 計算上市／上櫃漲跌與漲跌停家數）、上市／上櫃拆分融資（90 日歷史保留、單日增減／`上櫃單日(億)` 與高點回落 %）及有符號外資台指期淨未平倉（`fetch_foreign_tx_futures_net_oi()`，並於 `run_rebound_pipeline()` 與 `RegimeRouter.fetch_live_dual_regime()` 消弭重複查詢），並保留 `daily_trend_block_5d` 別名向後相容。
+- **MOPS OpenAPI 月營收 2 小時記憶體疊加（[`quant/fundamental_cache.py`](/quant/fundamental_cache.py)）**：
+  - 新增 `_fetch_mops_monthly_revenue_rows()` 與 `_get_mops_monthly_revenue_for_stock()`（失敗空結果冷卻 10 分鐘），於 `_stitch_monthly_revenue()` 優先以官方實績覆蓋 `yoy_pct`／`mom_pct`（解決公告空窗與更正延遲）。
+
+#### 1.5 二次複審修正（價格抽取、法說偵測、金融股／產業碼誤判、盤前官方重訊）
+- **🔴 法說抓取函式名稱錯誤（[`services/news_intel_service.py`](/services/news_intel_service.py)）**：`fetch_earnings_call_articles()` 原呼叫不存在之 `_fetch_cnyes_stock_list`／`_fetch_yahoo_stock_rss`（NameError 被例外吞掉，法說摘要實際從未抓到），改為 `_fetch_cnyes_stock_raw`／`_fetch_yahoo_stock_rss_raw`；鉅亨列表每頁上限 30 筆，新增 `max_pages` 分頁回溯（法說抓取最多 4 頁）；純開會通知過濾補上「本公司受邀參加」寫法。
+- **新法說偵測（護欄 D）**：`has_newer_stock_intel_event(probe_network=True, stock_name=...)` 於法說快取逾 1 天時，以與法說抓取共用之 `_filter_earnings_call_items()` 僅比對標題（不抓內文、不呼叫 AI，含股名比對與開會通知過濾）；命中時作廢 `earnings_call_{sid}.json`，重審時重新濃縮新法說。AI 失敗之 `fallback_excerpt` 快取改為 6 小時。
+- **盤前官方重訊（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：新增輕量 `fetch_overnight_mops_filings()`（單次 Yahoo RSS、僅 `substantive_mops`、不抓內文／不寫快取）取代完整 `get_stock_intel()`；`_hydrate()` 保留 `_kind`／`_is_risk`。
+- **🔴 `enrich_with_taxonomy()` 中斷（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：修正無效之 `result.at[idx].get(...)`（TypeError 會使後續所有股票產業欄位留空），補寫 `canonical_sector_key`；`enforce_cio_portfolio_constraints()` 重算產業碼時補傳 `ic_chain_tags`。
+- **停損／進場價格抽取（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)）**：`_NON_PRICE_TOKEN_RE` 改用非英數 lookbehind（中文緊貼「189MA」「20天」不再漏清）；`_extract_twd_prices_from_text()` 支援千分位、排除天／批／根等單位、日期與年度季別（2026-Q3）、`10-20%` 區間與 PE／RSI／EPS 指標數字，並優先只取緊鄰「元」或價格區間之錨定數字。
+- **金融股／標準產業碼（[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)）**：新增共用 `strip_non_financial_terms()`（保險絲／金融科技／銀行核心系統等），`is_financial_entity()` 與 `normalize_canonical_sector()` 共用；28 開頭須核對官方產業別；獨立 `IP` 僅於半導體語境歸 IC設計（排除遊戲 IP、IP Cam）；電源管理IC／航空零組件／電信設備改用精確關鍵字；`ic_chain_tags` JSON 字串改經 `_parse_str_list` 解析。
+- **追價上限（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)）**：新增 `floor_tw_tick()`，R/R 鎖低改無條件捨去 tick。
+- **回歸測試（[`tests/test_review1211_fixes.py`](/tests/test_review1211_fixes.py)）**：以 `patch.object` 依真實函式名替換最底層抓取，函式名錯誤會直接失敗而非被吞掉。
+
+#### 2. 第二階段：Taxonomy 2.0 產業定錨 × 移除日常個股新聞改接 14 天法說摘要 × 金融股規則對齊
+- **Taxonomy 2.0 升級（[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：
+  - 串接 TPEx 官方產業鏈（`fetch_tpex_industry_chain()`）與 MoneyDJ 產品營收比重／歷史與同業本益比（`fetch_moneydj_revenue_mix()`），`SHEET_SCHEMAS["08_Stock_Taxonomy"]` 同步擴充 `canonical_sector_key`、`revenue_mix`、`ic_chain_tags`、`hist_pe_range`、`peer_avg_pe` 五欄（支援既有快取低頻靜態回補與紅軍／CIO 資料卡顯示）；`normalize_canonical_sector()` 支援比對 `ic_chain_tags` 與 `60xx` 券商；`compute_fundamental_features()` 當本地同業 `< 3` 檔時優先退回 MoneyDJ 真實 `peer_avg_pe`。
+- **全面移除日常個股新聞搜尋，僅保留晨間美股總經新聞與 14 天法說摘要快取（[`services/news_intel_service.py`](/services/news_intel_service.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)）**：
+  - 切斷夜間選股與晨間庫存／新星之日常個股新聞搜尋與新聞／量價對齊雜訊（晨報對無新聞標的略過新聞標題列），僅保留晨間美股總經新聞；新增 `get_earnings_call_intel()`（14 天法說會摘要快取＋7 天無紀錄負向快取，鉅亨回溯擴至 60 篇）與 `render_earnings_call_stage1_block()`／`render_earnings_call_red_team_block()` 支援 Stage 1 與獨立紅軍風控，並讓 Stage 1 護欄 D `has_newer_stock_intel_event()` 同步監看 `earnings_call_{sid}.json`；同步修復行事曆主旨／公司名精準匹配、保留 `HH:MM` 時間與 `[盤後發布，尚未反映於今日 K 線]` 標記。
+- **金融股全鏈路規則對齊、資產負債跳升告警與被動 ETF 籌碼提示（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)）**：
+  - 抽出共用 `is_financial_entity()`，在 Stage 1 與 Stage 2 統一免除金融金控製造業 FCF 與 `20x PE` 硬性門檻（改標 `FINANCIAL_PROFITABILITY`／`FINANCIAL_DIVIDEND_CASHFLOW` 並改用歷史本益比區間與 `BVPS/PB`），新增季增 `>30%` 負債／合約負債跳升警示及被動 ETF 對作籌碼標註。
+
+#### 3. 第三階段：Prompt 契約精煉 × 確定性後置風控護欄 × 單元測試驗證
+- **Prompt 與 Schema 契約對齊（[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)）**：
+  - 對齊 Stage 1 資產負債異動檢核／`close > 3MA` 條件／免除金融股 PE 天花板、Stage 2 金融股與防守型分級、以及 CIO 單層主動波段資金池唯一口徑與禁止於 `LIMIT_PULLBACK` 混入收盤／尾盤觸發條件。
+- **Python 確定性後置驗證護欄（[`quant/fundamental_analyzer.py`](/quant/fundamental_analyzer.py)、[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：
+  - Stage 1 `sanitize_stage1_json()` 新增估值帶直接抄寫均線偵測、停損與進場區間重疊修正及 Markdown 程式碼區塊剝離。
+  - CIO 層 `validate_and_normalize_cio_plan()` 新增 `chase_limit_price` 自動依 R/R 底線夾緊與第 1 批獨立 R/R 警告；`enforce_cio_portfolio_constraints()` 實施紅／黃／綠燈單一標準產業曝險上限（15%／30%／50%）與總權重 `<= recommended_total_exposure_pct` 強制總控（並於降載歸零後同步 `audit_records` 且重新排序 `rank`）。
+- **回歸測試覆蓋（[`tests/test_review1210_upgrades.py`](/tests/test_review1210_upgrades.py)、[`tests/test_stage_guards.py`](/tests/test_stage_guards.py)、[`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py)）**：
+  - 新增升級單元測試涵蓋技術公式修正、10 日大盤結構與市場寬度、`上櫃單日(億)` 表格、Taxonomy 2.0 Schema／解析／回補／標準產業正規化、`peer_avg_pe` 備援、法說會 14 天／負向快取與護欄 D、MOPS 負向冷卻、金融股規則與三大確定性後置護欄／再排序。
+
+---
+
 ## [v7.1.2] - 2026-12-10
 ### ✨ 新增功能 & 🔧 優化與修正 — 19:00 雙軌清單一次落盤 × 21:15 夜間 AI 循序接棒（保留獨立執行）
 * **19:00 `scan-all` 接續產出型態 A 反彈量化清單（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`finmind_scanner.json`](/finmind_scanner.json)）**：

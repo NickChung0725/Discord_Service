@@ -526,7 +526,9 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertEqual(model_ver, "gemini-4-argon")
             self.assertEqual(len(decision["top_picks"]), 1)
             self.assertEqual(decision["top_picks"][0]["stock_id"], "2379")
-            self.assertEqual(audit_records["2379"]["Allocation_Weight_Pct"], 100)
+            # 紅燈環境由組合風控將單一標準產業權重 100% 降載至 15% 上限
+            self.assertEqual(audit_records["2379"]["Allocation_Weight_Pct"], 15)
+            self.assertTrue(any("15%" in str(n) for n in (audit_records["2379"].get("Guard_Notes") or [])))
             self.assertIn("718~722", audit_records["2379"]["Tier1_Entry_Plan"])
 
     def test_broken_ma_trend_stock_tiers_never_invert_and_include_forward_eps(self) -> None:
@@ -1133,10 +1135,11 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertEqual(len(captured_s3_prompts), 1)
             self.assertIn("產業研究總監自評風險與反方重點", captured_s3_prompts[0])
             self.assertIn("OCF/NI 降至 23%", captured_s3_prompts[0])
-            # 最終榜單重排：可買 60% 的 2207 排 #1，0% 觀望的 3293 排 #2
+            # 最終榜單重排：可買的 2207 排 #1（紅燈單一標準產業曝險上限 15% 將 60% 自動降載至 15%），0% 觀望的 3293 排 #2
             self.assertEqual([p["stock_id"] for p in dec["top_picks"]], ["2207", "3293"])
             self.assertEqual([p["rank"] for p in dec["top_picks"]], [1, 2])
-            self.assertEqual(audit_records["2207"]["Allocation_Weight_Pct"], 60.0)
+            self.assertEqual(audit_records["2207"]["Allocation_Weight_Pct"], 15)
+            self.assertTrue(any("15%" in str(n) for n in (audit_records["2207"].get("Guard_Notes") or [])))
             self.assertIn("低 Beta 抗跌", str(audit_records["2207"]["Sizing_Note"]))
             self.assertEqual(audit_records["3293"]["Execution_Tactic"], "WAIT_OBSERVE")
             self.assertEqual(audit_records["3293"]["Allocation_Weight_Pct"], 0)

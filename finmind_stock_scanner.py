@@ -628,9 +628,12 @@ def compute_rebound_trade_setup(
         if resolved_ma_name:
             p_ma = ma_lookup[resolved_ma_name]
         else:
-            # 自動挑選最貼近 close_t 且 <= close_t * 1.02 的長均線
-            candidates = [(name, val) for name, val in ma_lookup.items() if val > 0]
-            resolved_ma_name, p_ma = min(candidates, key=lambda item: abs(close_t - item[1]))
+            # 自動挑選最貼近 close_t 且 <= close_t * 1.005 的長均線（嚴禁把上方壓力當成下檔支撐）
+            below_candidates = [(name, val) for name, val in ma_lookup.items() if 0 < val <= close_t * 1.005]
+            if below_candidates:
+                resolved_ma_name, p_ma = min(below_candidates, key=lambda item: abs(close_t - item[1]))
+            else:
+                resolved_ma_name, p_ma = "", close_t
 
     recent_12 = frame.tail(12)
     l12_idx = recent_12["low"].idxmin()
@@ -707,10 +710,15 @@ def compute_rebound_trade_setup(
         lo_s, hi_s = (lo_v, hi_v) if lo_v <= hi_v else (hi_v, lo_v)
         return f"{hi_s:.2f}" if abs(hi_s - lo_s) < 1e-6 else f"{lo_s:.2f}~{hi_s:.2f}"
 
+    tier1_label = (
+        f"{resolved_ma_name}與整數關卡"
+        if (resolved_ma_name and p_ma <= close_t * 1.005)
+        else "現價／短線整數關卡"
+    )
     return {
         "signal_type": SIGNAL_STYLE_B_PULLBACK,
         "rebound_subtype": rebound_subtype or "REBOUND_TOUCH_HOLD",
-        "support_ma": resolved_ma_name or "189MA",
+        "support_ma": resolved_ma_name or "現價",
         "support_price": round(p_ma, 2),
         "close_t": round(close_t, 2),
         "ma17_t": round(ma17, 2),
@@ -731,15 +739,26 @@ def compute_rebound_trade_setup(
         "tier2_price": tier2_high,
         "tier3_price": tier3_high,
         "anchor_tiers": {
-            "tier1_aggressive_support": f"{_fmt_band(buy_low, buy_high)}（{resolved_ma_name or '長均線'}與整數關卡）",
+            "tier1_aggressive_support": f"{_fmt_band(buy_low, buy_high)}（{tier1_label}）",
             "tier2_steady_washout": f"{_fmt_band(tier2_low, tier2_high)}（短波回測/破線洗盤區）",
             "tier3_extreme_left_foot": f"{_fmt_band(tier3_low, tier3_high)}（前波左腳低點防守區）",
         },
     }
 
 
-def _classify_candle_shadow(open_p: float, high_p: float, low_p: float, close_p: float) -> str:
+def _classify_candle_shadow(
+    open_p: float,
+    high_p: float,
+    low_p: float,
+    close_p: float,
+    pct_chg: float | None = None,
+) -> str:
     rng = high_p - low_p
+    if pct_chg is not None:
+        if pct_chg >= 9.5:
+            return "🔴漲停鎖死" if rng <= 0 else "🔴漲停長紅"
+        if pct_chg <= -9.5:
+            return "🟢跌停鎖死" if rng <= 0 else "🟢跌停長黑"
     if rng <= 0:
         return "一字/平盤"
     body = abs(close_p - open_p)
@@ -1117,26 +1136,35 @@ def build_strategic_tech_and_chip_package(
     if not lower_support_nodes:
         lower_support_nodes.append(f"⚠️ 現價處於近60日底部量能空洞區（60日最低 {round_tw_tick(p_min_60):.2f} 元）")
 
-    # 1B. 近60日前3大「爆量紅K／長下影線承接日」依現價自動分流（下檔支撐 vs 已跌破轉上方套牢反壓牆）
-    bull_mask = (w60["vol_lots"] >= w60["vol_ma20_lots"] * 1.2) & (
-        (w60["close"] >= w60["open"])
-        | ((w60[["open", "close"]].min(axis=1) - w60["low"]) >= (w60["high"] - w60["low"]) * 0.38)
+    # 1B. 近60日前3大「爆量紅K／長下影線承接日」依現價與後續收盤是否曾跌破自動分流
+    w60_for_bull = w60.reset_index(drop=True)
+    bull_mask = (w60_for_bull["vol_lots"] >= w60_for_bull["vol_ma20_lots"] * 1.2) & (
+        (w60_for_bull["close"] >= w60_for_bull["open"])
+        | (
+            (w60_for_bull[["open", "close"]].min(axis=1) - w60_for_bull["low"])
+            >= (w60_for_bull["high"] - w60_for_bull["low"]) * 0.38
+        )
     )
-    bull_bars = w60.loc[bull_mask].nlargest(3, "vol_lots")
+    bull_bars = w60_for_bull.loc[bull_mask].nlargest(3, "vol_lots")
     if bull_bars.empty:
-        bull_bars = w60.nlargest(3, "vol_lots")
+        bull_bars = w60_for_bull.nlargest(3, "vol_lots")
     key_bullish_bars: list[str] = []
     support_bull_bars: list[str] = []
     broken_bull_bars: list[str] = []
-    for _, brow in bull_bars.iterrows():
+    for b_pos, brow in bull_bars.iterrows():
         f_txt = f"，外資{brow['foreign_net_lots']:+.0f}張" if pd.notna(brow.get("foreign_net_lots")) else ""
         t_txt = f"，投信{brow['trust_net_lots']:+.0f}張" if pd.notna(brow.get("trust_net_lots")) else ""
         b_low = float(brow["low"])
         b_close = float(brow["close"])
+        subsequent_bars = w60_for_bull.iloc[int(b_pos) + 1 :]
+        ever_closed_below = (
+            not subsequent_bars.empty and float(subsequent_bars["close"].min()) < b_low * 0.999
+        )
         if b_low <= close_t * 1.005:
+            breach_tag = "｜⚠️曾收盤跌破後站回（支撐效力減弱）" if ever_closed_below else ""
             item_txt = (
                 f"[{brow['date_str']}] 爆量 {int(brow['vol_lots']):,} 張（20MA量 {int(brow['vol_ma20_lots']):,} 張）"
-                f"｜下檔防守低點 {b_low:.2f} 元 ～ 收盤 {b_close:.2f} 元{t_txt}{f_txt}"
+                f"｜下檔防守低點 {b_low:.2f} 元 ～ 收盤 {b_close:.2f} 元{breach_tag}{t_txt}{f_txt}"
             )
             support_bull_bars.append(item_txt)
         else:
@@ -1303,7 +1331,13 @@ def build_strategic_tech_and_chip_package(
         "|:---|---:|---:|---:|---:|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for _, r in w_table.iterrows():
-        c_tag = _classify_candle_shadow(float(r["open"]), float(r["high"]), float(r["low"]), float(r["close"]))
+        c_tag = _classify_candle_shadow(
+            float(r["open"]),
+            float(r["high"]),
+            float(r["low"]),
+            float(r["close"]),
+            pct_chg=float(r["pct_chg"]) if pd.notna(r.get("pct_chg")) else None,
+        )
         f_str = f"{r['foreign_net_lots']:+.0f}" if pd.notna(r.get("foreign_net_lots")) else "-"
         t_str = f"{r['trust_net_lots']:+.0f}" if pd.notna(r.get("trust_net_lots")) else "-"
         if pd.notna(r.get("margin_chg_lots")) and pd.notna(r.get("margin_balance_lots")):
@@ -1498,14 +1532,143 @@ def build_strategic_tech_and_chip_package(
     }
 
 
+def build_market_structure_summary_lines(
+    norm: pd.DataFrame,
+    *,
+    margin_map: Mapping[str, Mapping[str, Any]] | None = None,
+    breadth_snapshot: Mapping[str, Any] | None = None,
+    futures_info: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """組裝 4 行『大盤中長期結構卡』（60/120 日波段座標、均線破線天數與量能比、上市櫃融資／外資期貨、全市場寬度）。"""
+    if norm is None or norm.empty:
+        return []
+    latest = norm.iloc[-1]
+    latest_close = float(latest["close"])
+    latest_date = str(latest.get("date_str") or "")[:10]
+
+    # 1) 60/120 日波段結構座標
+    w120 = norm.tail(120)
+    w60 = norm.tail(60)
+    high_120 = float(w120["high"].max()) if "high" in w120.columns else float(w120["close"].max())
+    high_60 = float(w60["high"].max()) if "high" in w60.columns else float(w60["close"].max())
+    peak_val = max(high_120, high_60)
+    peak_lbl = "120日" if high_120 > high_60 else "60日"
+    dd_pct = ((latest_close - peak_val) / peak_val * 100.0) if peak_val > 0 else 0.0
+
+    low_60 = float(w60["low"].min()) if "low" in w60.columns else float(w60["close"].min())
+    buf_pct = ((latest_close - low_60) / low_60 * 100.0) if low_60 > 0 else 0.0
+    line1 = (
+        f"- **📐 波段結構座標**：近{peak_lbl}高點 {peak_val:,.2f}（累計回檔 {dd_pct:+.2f}%）"
+        f"｜近60日左腳低點 {low_60:,.2f}（距破底緩衝 {buf_pct:+.2f}%）"
+    )
+
+    # 2) 均線多空延續天數與量能比
+    def _streak_below_or_above(col: str) -> str:
+        if col not in norm.columns:
+            return "資料不足"
+        s_close = pd.to_numeric(norm["close"], errors="coerce")
+        s_ma = pd.to_numeric(norm[col], errors="coerce")
+        valid = norm.loc[s_close.notna() & s_ma.notna()]
+        if valid.empty:
+            return "資料不足"
+        is_below = bool(float(valid.iloc[-1]["close"]) < float(valid.iloc[-1][col]))
+        cnt = 0
+        for idx_i in range(len(valid) - 1, -1, -1):
+            c_v = float(valid.iloc[idx_i]["close"])
+            m_v = float(valid.iloc[idx_i][col])
+            if (c_v < m_v) == is_below:
+                cnt += 1
+            else:
+                break
+        return f"連{'破' if is_below else '站上'} {cnt} 日"
+
+    streak_45 = _streak_below_or_above("MA45")
+    streak_189 = _streak_below_or_above("MA189")
+    vol_ratio_str = "無量能資料"
+    if "vol_lots" in norm.columns:
+        v_s = pd.to_numeric(norm["vol_lots"], errors="coerce").dropna()
+        if len(v_s) >= 20 and float(v_s.tail(20).mean()) > 0:
+            v_cur = float(v_s.iloc[-1])
+            v_ma20 = float(v_s.tail(20).mean())
+            vol_ratio_str = f"成交量/20日均量 {v_cur / v_ma20:.2f}x"
+            if "Trading_money" in norm.columns:
+                m_s = pd.to_numeric(norm["Trading_money"], errors="coerce").dropna()
+                if len(m_s) >= 20 and float(m_s.tail(20).mean()) > 0:
+                    m_cur = float(m_s.iloc[-1]) / 1e8
+                    m_ma20 = float(m_s.tail(20).mean()) / 1e8
+                    vol_ratio_str += f"（金額 {m_cur:,.0f}億 / 20日均 {m_ma20:,.0f}億 = {m_cur / m_ma20:.2f}x）"
+    line2 = f"- **📊 均線天數與量能比**：45MA {streak_45}｜189MA {streak_189}｜{vol_ratio_str}"
+
+    # 3) 純上市／上櫃融資與外資台指期水位
+    m_map = margin_map or {}
+    sorted_m_dates = sorted(m_map.keys())
+    m_latest = m_map.get(latest_date) or (m_map.get(sorted_m_dates[-1]) if sorted_m_dates else None)
+    m_parts: list[str] = []
+    if isinstance(m_latest, Mapping):
+        twse_v = _parse_optional_float(m_latest.get("twse_margin_yi"))
+        tpex_v = _parse_optional_float(m_latest.get("tpex_margin_yi"))
+        twse_1d = _parse_optional_float(m_latest.get("twse_chg_1d_yi"))
+        tpex_1d = _parse_optional_float(m_latest.get("tpex_chg_1d_yi"))
+        if twse_v is not None and twse_v > 0:
+            twse_vals = [
+                float(m_map[d]["twse_margin_yi"])
+                for d in sorted_m_dates[-60:]
+                if _parse_optional_float((m_map.get(d) or {}).get("twse_margin_yi"))
+            ]
+            dd_str = ""
+            if len(twse_vals) >= 10 and max(twse_vals) > 0:
+                hi_twse = max(twse_vals)
+                dd_twse = (twse_v - hi_twse) / hi_twse * 100.0
+                dd_str = f"／距{len(twse_vals)}日高 {dd_twse:+.2f}%"
+            t1_str = f"單日 {twse_1d:+.1f}億" if twse_1d is not None else ""
+            m_parts.append(f"純上市融資 {twse_v:,.1f} 億（{t1_str}{dd_str}）".replace("（）", ""))
+        if tpex_v is not None and tpex_v > 0:
+            p1_str = f"（單日 {tpex_1d:+.1f}億）" if tpex_1d is not None else ""
+            m_parts.append(f"上櫃融資 {tpex_v:,.1f} 億{p1_str}")
+        if not m_parts and _parse_optional_float(m_latest.get("total_margin_yi")) is not None:
+            tot_v = float(m_latest["total_margin_yi"])
+            tot_1d = _parse_optional_float(m_latest.get("margin_chg_1d_yi"))
+            m_parts.append(f"大盤融資 {tot_v:,.1f} 億" + (f"（單日 {tot_1d:+.1f}億）" if tot_1d is not None else ""))
+
+    if isinstance(futures_info, Mapping) and futures_info.get("signed_net_oi") is not None:
+        s_oi = float(futures_info["signed_net_oi"])
+        c_oi = float(futures_info.get("net_oi_chg_1d") or 0.0)
+        side = "淨多單" if s_oi >= 0 else "淨空單"
+        m_parts.append(f"外資台指期{side} {abs(s_oi):,.0f} 口（單日 {c_oi:+,.0f} 口）")
+    line3 = "- **💳 純上市／上櫃融資與期貨**：" + ("｜".join(m_parts) if m_parts else "尚無融資／期貨歷史紀錄")
+
+    # 4) 全市場寬度
+    line4 = ""
+    if isinstance(breadth_snapshot, Mapping) and isinstance(breadth_snapshot.get("markets"), Mapping):
+        mkts = breadth_snapshot["markets"]
+        b_parts: list[str] = []
+        for m_name in ("上市", "上櫃"):
+            info = mkts.get(m_name)
+            if isinstance(info, Mapping) and int(info.get("total") or 0) > 0:
+                b_parts.append(
+                    f"{m_name} {int(info.get('advancers', 0))}漲/{int(info.get('decliners', 0))}跌"
+                    f"（漲停 {int(info.get('limit_up', 0))} / 跌停 {int(info.get('limit_down', 0))}）"
+                )
+        if b_parts:
+            b_dt = str(breadth_snapshot.get("date") or latest_date)
+            line4 = f"- **🌊 全市場寬度 ({b_dt})**：" + "｜".join(b_parts)
+
+    out = [line1, line2, line3]
+    if line4:
+        out.append(line4)
+    return out
+
+
 def build_market_daily_trend_block(
     prices: pd.DataFrame | None,
     *,
     benchmark_id: str = "0050",
     margin_history_path: Path = Path("finmind_reports/.state/market_margin_history.json"),
     days: int = 10,
+    breadth_snapshot: Mapping[str, Any] | None = None,
+    futures_info: Mapping[str, Any] | None = None,
 ) -> str:
-    """SASD v6.1：組裝台股大盤基準近 10 日「收盤、漲跌%、成交量、五線均線、大盤整體融資餘額与增減」逐日趨勢表。"""
+    """SASD v6.1：組裝台股大盤基準近 10 日「4行中長期結構卡 ＋ 收盤/均線/KD/RSI/MACD/上市櫃拆分融資」逐日趨勢表。"""
     margin_map: dict[str, dict[str, object]] = {}
     if margin_history_path.is_file():
         try:
@@ -1517,16 +1680,36 @@ def build_market_daily_trend_block(
 
     sorted_m_dates = sorted(margin_map.keys())
     margin_chg_by_date: dict[str, float] = {}
+    twse_chg_by_date: dict[str, float] = {}
+    tpex_chg_by_date: dict[str, float] = {}
     for idx, d_key in enumerate(sorted_m_dates):
         rec = margin_map.get(d_key) or {}
         explicit_chg = _parse_optional_float(rec.get("margin_chg_1d_yi"))
         if explicit_chg is not None:
             margin_chg_by_date[d_key] = round(explicit_chg, 2)
-            continue
-        cur_tot = _parse_optional_float(rec.get("total_margin_yi"))
-        prev_tot = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("total_margin_yi")) if idx > 0 else None
-        if cur_tot is not None and prev_tot is not None:
-            margin_chg_by_date[d_key] = round(cur_tot - prev_tot, 2)
+        elif idx > 0:
+            cur_tot = _parse_optional_float(rec.get("total_margin_yi"))
+            prev_tot = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("total_margin_yi"))
+            if cur_tot is not None and prev_tot is not None:
+                margin_chg_by_date[d_key] = round(cur_tot - prev_tot, 2)
+
+        exp_twse = _parse_optional_float(rec.get("twse_chg_1d_yi"))
+        if exp_twse is not None:
+            twse_chg_by_date[d_key] = round(exp_twse, 2)
+        elif idx > 0:
+            c_tw = _parse_optional_float(rec.get("twse_margin_yi"))
+            p_tw = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("twse_margin_yi"))
+            if c_tw is not None and p_tw is not None:
+                twse_chg_by_date[d_key] = round(c_tw - p_tw, 2)
+
+        exp_tpex = _parse_optional_float(rec.get("tpex_chg_1d_yi"))
+        if exp_tpex is not None:
+            tpex_chg_by_date[d_key] = round(exp_tpex, 2)
+        elif idx > 0:
+            c_tp = _parse_optional_float(rec.get("tpex_margin_yi"))
+            p_tp = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("tpex_margin_yi"))
+            if c_tp is not None and p_tp is not None:
+                tpex_chg_by_date[d_key] = round(c_tp - p_tp, 2)
 
     if prices is None or prices.empty:
         return "（無本地大盤逐日歷史日線）"
@@ -1546,24 +1729,77 @@ def build_market_daily_trend_block(
     norm["pct_chg"] = (norm["close"].pct_change() * 100.0).fillna(0.0).round(2)
     recent = norm.tail(days)
 
-    lines = [
-        f"【台股大盤基準 ({benchmark_id}) 近 {len(recent)} 交易日價量、五線均線、KD/RSI/MACD 與大盤整體融資趨勢】",
-        "",
-        "| 日期 | 收盤 | 漲跌% | MA3 | MA17 | MA45 | MA117 | MA189 | K9/D9 | RSI14 | MACD柱 | 大盤總融資(億) | 融資單日增減(億) |",
-        "|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
-    ]
-    for _, r in recent.iterrows():
-        ds = str(r["date_str"])
-        m_rec = margin_map.get(ds) or {}
-        m_tot = _parse_optional_float(m_rec.get("total_margin_yi"))
-        m_chg = margin_chg_by_date.get(ds)
-        lines.append(
-            f"| {ds} | {float(r['close']):.2f} | {float(r['pct_chg']):+.2f}% | "
-            f"{float(r['MA3']):.2f} | {float(r['MA17']):.2f} | {float(r['MA45']):.2f} | "
-            f"{float(r['MA117']):.2f} | {float(r['MA189']):.2f} | "
-            f"{float(r['K9']):.1f}/{float(r['D9']):.1f} | {float(r['RSI14']):.1f} | {float(r['MACD_OSC']):+.2f} | "
-            f"{f'{m_tot:.1f}' if m_tot is not None else '-'} | {f'{m_chg:+.1f}' if m_chg is not None else '-'} |"
-        )
+    resolved_breadth = breadth_snapshot
+    if resolved_breadth is None and not recent.empty:
+        try:
+            from market_lake import get_market_breadth_snapshot
+
+            latest_dt = str(recent.iloc[-1]["date_str"])
+            resolved_breadth = get_market_breadth_snapshot(trade_date=latest_dt)
+        except Exception:  # noqa: BLE001
+            resolved_breadth = None
+
+    has_split_margin = any(
+        _parse_optional_float((margin_map.get(str(r["date_str"])) or {}).get("twse_margin_yi")) is not None
+        for _, r in recent.iterrows()
+    )
+
+    structure_lines = build_market_structure_summary_lines(
+        norm,
+        margin_map=margin_map,
+        breadth_snapshot=resolved_breadth,
+        futures_info=futures_info,
+    )
+
+    lines: list[str] = []
+    if structure_lines:
+        lines.append("【台股大盤中長期結構卡】")
+        lines.extend(structure_lines)
+        lines.append("")
+
+    if has_split_margin:
+        lines.extend([
+            f"【台股大盤基準 ({benchmark_id}) 近 {len(recent)} 交易日價量、五線均線、KD/RSI/MACD 與上市／上櫃融資趨勢】",
+            "",
+            "| 日期 | 收盤 | 漲跌% | MA3 | MA17 | MA45 | MA117 | MA189 | K9/D9 | RSI14 | MACD柱 | 上市融資(億) | 上市單日(億) | 上櫃融資(億) | 上櫃單日(億) |",
+            "|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+        for _, r in recent.iterrows():
+            ds = str(r["date_str"])
+            m_rec = margin_map.get(ds) or {}
+            m_twse = _parse_optional_float(m_rec.get("twse_margin_yi"))
+            m_twse_chg = twse_chg_by_date.get(ds)
+            m_tpex = _parse_optional_float(m_rec.get("tpex_margin_yi"))
+            m_tpex_chg = tpex_chg_by_date.get(ds)
+            lines.append(
+                f"| {ds} | {float(r['close']):.2f} | {float(r['pct_chg']):+.2f}% | "
+                f"{float(r['MA3']):.2f} | {float(r['MA17']):.2f} | {float(r['MA45']):.2f} | "
+                f"{float(r['MA117']):.2f} | {float(r['MA189']):.2f} | "
+                f"{float(r['K9']):.1f}/{float(r['D9']):.1f} | {float(r['RSI14']):.1f} | {float(r['MACD_OSC']):+.2f} | "
+                f"{f'{m_twse:.1f}' if m_twse is not None else '-'} | "
+                f"{f'{m_twse_chg:+.1f}' if m_twse_chg is not None else '-'} | "
+                f"{f'{m_tpex:.1f}' if m_tpex is not None else '-'} | "
+                f"{f'{m_tpex_chg:+.1f}' if m_tpex_chg is not None else '-'} |"
+            )
+    else:
+        lines.extend([
+            f"【台股大盤基準 ({benchmark_id}) 近 {len(recent)} 交易日價量、五線均線、KD/RSI/MACD 與大盤整體融資趨勢】",
+            "",
+            "| 日期 | 收盤 | 漲跌% | MA3 | MA17 | MA45 | MA117 | MA189 | K9/D9 | RSI14 | MACD柱 | 大盤總融資(億) | 融資單日增減(億) |",
+            "|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ])
+        for _, r in recent.iterrows():
+            ds = str(r["date_str"])
+            m_rec = margin_map.get(ds) or {}
+            m_tot = _parse_optional_float(m_rec.get("total_margin_yi"))
+            m_chg = margin_chg_by_date.get(ds)
+            lines.append(
+                f"| {ds} | {float(r['close']):.2f} | {float(r['pct_chg']):+.2f}% | "
+                f"{float(r['MA3']):.2f} | {float(r['MA17']):.2f} | {float(r['MA45']):.2f} | "
+                f"{float(r['MA117']):.2f} | {float(r['MA189']):.2f} | "
+                f"{float(r['K9']):.1f}/{float(r['D9']):.1f} | {float(r['RSI14']):.1f} | {float(r['MACD_OSC']):+.2f} | "
+                f"{f'{m_tot:.1f}' if m_tot is not None else '-'} | {f'{m_chg:+.1f}' if m_chg is not None else '-'} |"
+            )
 
     # 補充 OTC 櫃買指數近 5 日摘要（若有本地日線則提供，若無則明確聲明以避免 AI 腦補）
     otc_sub = prices.loc[prices["stock_id"].astype(str).isin(["TPEx", "OTC"])].copy()
@@ -2961,7 +3197,7 @@ def classify_rebound_signal(
             if round(room_from_support, 4) >= REBOUND_MIN_RETURN_TO_MA17_PCT:
                 support_ma, support_price, support_gap_pct = cand_ma, cand_val, cand_gap
                 room_from_support_pct = room_from_support
-                potential_return_pct = room_from_support
+                potential_return_pct = room_from_close_pct
                 rebound_subtype = "W_BOTTOM_PULLBACK_SETUP"
 
     if rebound_subtype is None:
@@ -3198,16 +3434,22 @@ def fetch_market_margin_snapshot(
 
     # 若雙市皆未跨日回退且各有前日餘額，直接以官方前日餘額計算最精確單日增減
     official_chg_1d: float | None = None
+    official_twse_chg_1d: float | None = None
+    official_tpex_chg_1d: float | None = None
     if not aligned_fallback:
+        if twse_today_yi is not None and twse_prev_yi is not None:
+            official_twse_chg_1d = round(twse_margin_yi - twse_prev_yi, 2)
+        if tpex_today_yi is not None and tpex_prev_yi is not None:
+            official_tpex_chg_1d = round(tpex_margin_yi - tpex_prev_yi, 2)
         if twse_today_yi is not None and tpex_today_yi is not None:
             if twse_prev_yi is not None and tpex_prev_yi is not None:
                 official_chg_1d = round(total_margin_yi - (twse_prev_yi + tpex_prev_yi), 2)
-        elif twse_today_yi is not None and twse_prev_yi is not None:
-            official_chg_1d = round(twse_margin_yi - twse_prev_yi, 2)
-        elif tpex_today_yi is not None and tpex_prev_yi is not None:
-            official_chg_1d = round(tpex_margin_yi - tpex_prev_yi, 2)
+        elif official_twse_chg_1d is not None:
+            official_chg_1d = official_twse_chg_1d
+        elif official_tpex_chg_1d is not None:
+            official_chg_1d = official_tpex_chg_1d
 
-    # 3. 本地滾動歷史紀錄 (保留近 30 個交易日，嚴格以實際交易日 data_date 為 key)
+    # 3. 本地滾動歷史紀錄 (保留近 90 個交易日，嚴格以實際交易日 data_date 為 key)
     hist_file = history_path or Path("finmind_reports/.state/market_margin_history.json")
     history: dict[str, dict[str, Any]] = {}
     if hist_file.is_file():
@@ -3228,11 +3470,15 @@ def fetch_market_margin_snapshot(
     }
     if official_chg_1d is not None:
         entry["margin_chg_1d_yi"] = official_chg_1d
+    if official_twse_chg_1d is not None:
+        entry["twse_chg_1d_yi"] = official_twse_chg_1d
+    if official_tpex_chg_1d is not None:
+        entry["tpex_chg_1d_yi"] = official_tpex_chg_1d
     history[data_date] = entry
 
     sorted_dates = sorted(history.keys())
-    if len(sorted_dates) > 30:
-        sorted_dates = sorted_dates[-30:]
+    if len(sorted_dates) > 90:
+        sorted_dates = sorted_dates[-90:]
         history = {d: history[d] for d in sorted_dates}
 
     try:
@@ -3251,16 +3497,49 @@ def fetch_market_margin_snapshot(
     else:
         margin_chg_1d_yi = 0.0
 
+    if official_twse_chg_1d is not None:
+        twse_chg_1d_yi = official_twse_chg_1d
+    elif cur_idx >= 1 and history[sorted_dates[cur_idx - 1]].get("twse_margin_yi") is not None:
+        twse_chg_1d_yi = round(twse_margin_yi - float(history[sorted_dates[cur_idx - 1]].get("twse_margin_yi") or 0.0), 2)
+    else:
+        twse_chg_1d_yi = 0.0
+
+    if official_tpex_chg_1d is not None:
+        tpex_chg_1d_yi = official_tpex_chg_1d
+    elif cur_idx >= 1 and history[sorted_dates[cur_idx - 1]].get("tpex_margin_yi") is not None:
+        tpex_chg_1d_yi = round(tpex_margin_yi - float(history[sorted_dates[cur_idx - 1]].get("tpex_margin_yi") or 0.0), 2)
+    else:
+        tpex_chg_1d_yi = 0.0
+
     if cur_idx >= 5:
         d5 = sorted_dates[cur_idx - 5]
         tot5 = float(history[d5].get("total_margin_yi") or 0.0)
         margin_chg_5d_yi = round(total_margin_yi - tot5, 2)
+        twse_5 = _parse_optional_float(history[d5].get("twse_margin_yi"))
+        tpex_5 = _parse_optional_float(history[d5].get("tpex_margin_yi"))
+        twse_chg_5d_yi = round(twse_margin_yi - twse_5, 2) if twse_5 is not None else twse_chg_1d_yi
+        tpex_chg_5d_yi = round(tpex_margin_yi - tpex_5, 2) if tpex_5 is not None else tpex_chg_1d_yi
     elif cur_idx > 0:
         d0 = sorted_dates[0]
         tot0 = float(history[d0].get("total_margin_yi") or 0.0)
         margin_chg_5d_yi = round(total_margin_yi - tot0, 2)
+        twse_0 = _parse_optional_float(history[d0].get("twse_margin_yi"))
+        tpex_0 = _parse_optional_float(history[d0].get("tpex_margin_yi"))
+        twse_chg_5d_yi = round(twse_margin_yi - twse_0, 2) if twse_0 is not None else twse_chg_1d_yi
+        tpex_chg_5d_yi = round(tpex_margin_yi - tpex_0, 2) if tpex_0 is not None else tpex_chg_1d_yi
     else:
         margin_chg_5d_yi = margin_chg_1d_yi
+        twse_chg_5d_yi = twse_chg_1d_yi
+        tpex_chg_5d_yi = tpex_chg_1d_yi
+
+    twse_60_vals = [
+        float(history[d]["twse_margin_yi"])
+        for d in sorted_dates[-60:]
+        if _parse_optional_float((history.get(d) or {}).get("twse_margin_yi"))
+    ]
+    twse_dd_pct: float | None = None
+    if len(twse_60_vals) >= 10 and max(twse_60_vals) > 0:
+        twse_dd_pct = round((twse_margin_yi - max(twse_60_vals)) / max(twse_60_vals) * 100.0, 2)
 
     return {
         "date": data_date,
@@ -3271,6 +3550,12 @@ def fetch_market_margin_snapshot(
         "total_margin_yi": total_margin_yi,
         "margin_chg_1d_yi": margin_chg_1d_yi,
         "margin_chg_5d_yi": margin_chg_5d_yi,
+        "twse_chg_1d_yi": twse_chg_1d_yi,
+        "tpex_chg_1d_yi": tpex_chg_1d_yi,
+        "twse_chg_5d_yi": twse_chg_5d_yi,
+        "tpex_chg_5d_yi": tpex_chg_5d_yi,
+        "twse_drawdown_from_high_pct": twse_dd_pct,
+        "twse_high_days_count": len(twse_60_vals),
     }
 
 
@@ -3393,11 +3678,24 @@ def evaluate_market_regime(
             mm_dd = m_date_str[5:].replace("-", "/") if len(m_date_str) >= 10 else m_date_str
             stale_prefix = f"截至 {mm_dd}，"
 
-        summary += (
-            f"｜💳 大盤融資 {total_yi:,.1f} 億"
-            f"（{stale_prefix}單日 {chg_1d:+.1f} 億 / 5日 {chg_5d:+.1f} 億｜{margin_regime}）"
-            f"｜🛡️ 建議總持倉上限：{recommended_max_exposure_pct}"
-        )
+        twse_yi = _parse_optional_float(margin_info.get("twse_margin_yi"))
+        tpex_yi = _parse_optional_float(margin_info.get("tpex_margin_yi"))
+        twse_1d = _parse_optional_float(margin_info.get("twse_chg_1d_yi"))
+        tpex_1d = _parse_optional_float(margin_info.get("tpex_chg_1d_yi"))
+        if twse_yi is not None and tpex_yi is not None and (twse_yi > 0 or tpex_yi > 0):
+            twse_1d_txt = f" 單日 {twse_1d:+.1f} 億" if twse_1d is not None else ""
+            tpex_1d_txt = f" 單日 {tpex_1d:+.1f} 億" if tpex_1d is not None else ""
+            summary += (
+                f"｜💳 上市融資 {twse_yi:,.1f} 億{twse_1d_txt} / 上櫃融資 {tpex_yi:,.1f} 億{tpex_1d_txt}"
+                f"（{stale_prefix}兩市合計 {total_yi:,.1f} 億｜單日 {chg_1d:+.1f} 億 / 5日 {chg_5d:+.1f} 億｜{margin_regime}）"
+                f"｜🛡️ 建議總持倉上限：{recommended_max_exposure_pct}"
+            )
+        else:
+            summary += (
+                f"｜💳 大盤融資 {total_yi:,.1f} 億"
+                f"（{stale_prefix}單日 {chg_1d:+.1f} 億 / 5日 {chg_5d:+.1f} 億｜{margin_regime}）"
+                f"｜🛡️ 建議總持倉上限：{recommended_max_exposure_pct}"
+            )
 
     return {
         "light": light,
@@ -3486,6 +3784,18 @@ def _attach_dual_index_regime_quota(
 
     if enable_live_router:
         try:
+            from macro_context import fetch_foreign_tx_futures_net_oi
+
+            oi_res = fetch_foreign_tx_futures_net_oi(as_of_date=as_of.isoformat())
+            if oi_res is not None:
+                regime["futures_oi_info"] = {
+                    "net_oi_chg_1d": oi_res[0],
+                    "signed_net_oi": oi_res[1],
+                    "date": oi_res[2],
+                }
+        except Exception:  # noqa: BLE001
+            oi_res = None
+        try:
             t_closes: list[float] | None = None
             o_closes: list[float] | None = None
             if prices_df is not None and not prices_df.empty and "stock_id" in prices_df.columns:
@@ -3501,6 +3811,7 @@ def _attach_dual_index_regime_quota(
                 as_of_date=as_of.isoformat(),
                 futures_net_short_surge_lots=futures_surge_lots,
                 futures_total_net_short_limit=futures_total_limit,
+                futures_oi_tuple=oi_res,
             )
             if dual and isinstance(dual.get("quota"), dict):
                 q_dict = dual["quota"]
@@ -3568,6 +3879,22 @@ def fetch_or_load_market_regime(
                 ):
                     if "regime_quota" not in cached:
                         _attach_dual_index_regime_quota(cached, as_of=today, enable_live_router=False)
+                    if enable_dual_index_router and "futures_oi_info" not in cached:
+                        try:
+                            from macro_context import fetch_foreign_tx_futures_net_oi
+
+                            oi_res = fetch_foreign_tx_futures_net_oi(as_of_date=today.isoformat())
+                            if oi_res is not None:
+                                cached["futures_oi_info"] = {
+                                    "net_oi_chg_1d": oi_res[0],
+                                    "signed_net_oi": oi_res[1],
+                                    "date": oi_res[2],
+                                }
+                                cache_path.write_text(
+                                    json.dumps(cached, ensure_ascii=False, indent=2), encoding="utf-8"
+                                )
+                        except Exception:  # noqa: BLE001
+                            pass
                     return cached
         except Exception:
             pass
