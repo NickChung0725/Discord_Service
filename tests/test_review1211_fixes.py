@@ -297,5 +297,59 @@ class PriceAndRuleEdgeCaseTests(unittest.TestCase):
         self.assertEqual(floor_tw_tick(123.4), 123.0)
 
 
+class SingleTrancheLadderTests(unittest.TestCase):
+    """2892 第一金案例：CIO 單點 100% 於 35.4，價位尺規卻出現量化預設階梯之第2批 36.0／第3批 35.1。"""
+
+    _TR = [{"tranche_no": 1, "order_type": "LIMIT_PULLBACK", "limit_price_twd": 35.4, "weight_pct": 100}]
+
+    def test_tranche_prices_by_slot(self) -> None:
+        from alignment_ai_picker import tranche_prices_by_slot
+
+        self.assertEqual(tranche_prices_by_slot(self._TR), (35.4, None, None))
+        self.assertEqual(tranche_prices_by_slot(json.dumps(self._TR)), (35.4, None, None))
+        self.assertIsNone(tranche_prices_by_slot([]))
+        self.assertIsNone(tranche_prices_by_slot(None))
+
+    def test_portal_db_row_path_uses_tranches(self) -> None:
+        from portal_publisher import _tranche_slots_from_json
+
+        self.assertEqual(_tranche_slots_from_json(json.dumps(self._TR)), (35.4, None, None))
+        self.assertIsNone(_tranche_slots_from_json(""))
+
+    def test_upsert_clears_stale_tiers_when_cio_tranches_present(self) -> None:
+        from signal_audit_service import SignalAuditStore
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            svc = SignalAuditStore(Path(tmpdir) / "audit.db")
+            base = {
+                "signal_date": "2026-12-11",
+                "stock_id": "2892",
+                "stock_name": "第一金",
+                "ai_verdict_grade": "S_TIER_CORE",
+                "execution_strategy_type": "SNIPER",
+                "scanner_signal_type": "STYLE_B_PULLBACK",
+                "regime_state": "NEUTRAL",
+                "close_t": 36.3,
+                "chase_limit_price": 35.8,
+                "hard_stop_loss": 34.5,
+                "tp1_price": 37.3,
+                "deterministic_rr_ratio": 2.1,
+            }
+            svc.record_signal({**base, "tier1_entry_price": 35.4, "tier2_entry_price": 36.0, "tier3_entry_price": 35.1})
+            svc.record_signal(
+                {
+                    **base,
+                    "tier1_entry_price": 35.4,
+                    "tier2_entry_price": None,
+                    "tier3_entry_price": None,
+                    "entry_tranches_json": json.dumps(self._TR),
+                }
+            )
+            row = [r for r in svc.fetch_all_rows() if r["stock_id"] == "2892"][0]
+            self.assertEqual(row["tier1_entry_price"], 35.4)
+            self.assertIsNone(row["tier2_entry_price"])
+            self.assertIsNone(row["tier3_entry_price"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -946,11 +946,21 @@ class SignalAuditStore:
                     , ai_verdict_grade = excluded.ai_verdict_grade
                     , execution_strategy_type = excluded.execution_strategy_type
                     , close_t = excluded.close_t
-                    , tier1_entry_price = COALESCE(excluded.tier1_entry_price, signal_audit_log.tier1_entry_price)
-                    , tier2_entry_price = COALESCE(excluded.tier2_entry_price, signal_audit_log.tier2_entry_price)
-                    , tier3_entry_price = COALESCE(excluded.tier3_entry_price, signal_audit_log.tier3_entry_price)
-                    , ideal_buy_zone_low = COALESCE(excluded.ideal_buy_zone_low, signal_audit_log.ideal_buy_zone_low)
-                    , ideal_buy_zone_high = COALESCE(excluded.ideal_buy_zone_high, signal_audit_log.ideal_buy_zone_high)
+                    , tier1_entry_price = CASE WHEN excluded.entry_tranches_json IS NOT NULL
+                        THEN excluded.tier1_entry_price
+                        ELSE COALESCE(excluded.tier1_entry_price, signal_audit_log.tier1_entry_price) END
+                    , tier2_entry_price = CASE WHEN excluded.entry_tranches_json IS NOT NULL
+                        THEN excluded.tier2_entry_price
+                        ELSE COALESCE(excluded.tier2_entry_price, signal_audit_log.tier2_entry_price) END
+                    , tier3_entry_price = CASE WHEN excluded.entry_tranches_json IS NOT NULL
+                        THEN excluded.tier3_entry_price
+                        ELSE COALESCE(excluded.tier3_entry_price, signal_audit_log.tier3_entry_price) END
+                    , ideal_buy_zone_low = CASE WHEN excluded.entry_tranches_json IS NOT NULL
+                        THEN excluded.ideal_buy_zone_low
+                        ELSE COALESCE(excluded.ideal_buy_zone_low, signal_audit_log.ideal_buy_zone_low) END
+                    , ideal_buy_zone_high = CASE WHEN excluded.entry_tranches_json IS NOT NULL
+                        THEN excluded.ideal_buy_zone_high
+                        ELSE COALESCE(excluded.ideal_buy_zone_high, signal_audit_log.ideal_buy_zone_high) END
                     , chase_limit_price = excluded.chase_limit_price
                     , hard_stop_loss = excluded.hard_stop_loss
                     , tp1_price = excluded.tp1_price

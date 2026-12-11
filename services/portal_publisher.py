@@ -90,6 +90,32 @@ _STRATEGY_META_BY_ID: dict[str, dict[str, str]] = {
 }
 
 
+
+def _tranche_slots_from_json(raw: object) -> tuple[float | None, float | None, float | None] | None:
+    """解析 signal_audit_log.entry_tranches_json 為 (第1批, 第2批, 第3批)；無效回傳 None。"""
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw) if isinstance(raw, str) else raw
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(data, list):
+        return None
+    slots: list[float | None] = [None, None, None]
+    found = False
+    for idx, tr in enumerate(data[:3], start=1):
+        if not isinstance(tr, Mapping):
+            continue
+        try:
+            px = float(tr.get("limit_price_twd") or tr.get("price") or 0.0)
+            no = int(tr.get("tranche_no") or idx)
+        except (TypeError, ValueError):
+            continue
+        if px > 0 and 1 <= no <= 3:
+            slots[no - 1] = px
+            found = True
+    return (slots[0], slots[1], slots[2]) if found else None
+
 def wantgoo_url(stock_id: str) -> str:
     return f"https://www.wantgoo.com/stock/{str(stock_id).strip()}/technical-chart"
 
@@ -621,6 +647,9 @@ def _build_strategy_from_rec_json(
                         }
                     )
         if entry_tranches_out:
+            # 價位尺規之第 1～3 批一律以 CIO 定稿分批為準（單點策略不顯示不存在之第 2／3 批）
+            slot_px: dict[int, float] = {int(tr["tranche_no"]): float(tr["price"]) for tr in entry_tranches_out}
+            t1_price, t2_price, t3_price = slot_px.get(1), slot_px.get(2), slot_px.get(3)
             weighted_avg_entry = round(
                 sum(tr["price"] * tr["weight_pct"] for tr in entry_tranches_out)
                 / sum(tr["weight_pct"] for tr in entry_tranches_out),
@@ -838,6 +867,10 @@ def _build_strategy_from_audit_only(
         t1 = _safe_float(r.get("tier1_entry_price")) or _safe_float(r.get("ideal_buy_zone_high"))
         t2 = _safe_float(r.get("tier2_entry_price"))
         t3 = _safe_float(r.get("tier3_entry_price"))
+        tr_slots = _tranche_slots_from_json(r.get("entry_tranches_json"))
+        if tr_slots is not None:
+            t1 = tr_slots[0] or t1
+            t2, t3 = tr_slots[1], tr_slots[2]
 
         if cat == CATEGORY_AVOID:
             avoid.append(

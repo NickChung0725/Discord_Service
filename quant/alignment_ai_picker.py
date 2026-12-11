@@ -189,6 +189,31 @@ def enrich_with_tracker(frame: pd.DataFrame, daily_dir: Path, target_date: date)
     return result
 
 
+def tranche_prices_by_slot(raw_tranches: object) -> tuple[float | None, float | None, float | None] | None:
+    """將 CIO 定稿之 Entry_Tranches（list 或 JSON 字串）依 tranche_no 轉為 (第1批, 第2批, 第3批) 價格；無有效分批回傳 None。"""
+    if isinstance(raw_tranches, str):
+        try:
+            raw_tranches = json.loads(raw_tranches)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(raw_tranches, list):
+        return None
+    slots: list[float | None] = [None, None, None]
+    found = False
+    for idx, tr in enumerate(raw_tranches[:3], start=1):
+        if not isinstance(tr, Mapping):
+            continue
+        try:
+            px = float(tr.get("limit_price_twd") or tr.get("price") or 0.0)
+            no = int(tr.get("tranche_no") or idx)
+        except (TypeError, ValueError):
+            continue
+        if px > 0 and 1 <= no <= 3:
+            slots[no - 1] = px
+            found = True
+    return (slots[0], slots[1], slots[2]) if found else None
+
+
 def enrich_with_taxonomy(
     frame: pd.DataFrame,
     config: Mapping[str, object],
@@ -2881,6 +2906,11 @@ def _record_v62_decision_signals(
                 fallback=_parse_optional_num(pkg.get("tier3_price"))
                 or parse_plan_price(pkg.get("tier3_default"), close_ref=close_v),
             )
+            # CIO 已定稿分批（Entry_Tranches）時以其為唯一依據：單點／兩批策略不得以量化預設階梯補齊不存在之第 2／3 批
+            cio_tranche_px = tranche_prices_by_slot(aud.get("Entry_Tranches"))
+            if cio_tranche_px is not None:
+                t1_p = cio_tranche_px[0] or t1_p
+                t2_p, t3_p = cio_tranche_px[1], cio_tranche_px[2]
             valid_tiers = [p for p in (t1_p, t2_p, t3_p) if p is not None and p > 0]
             zone_low = min(valid_tiers) if valid_tiers else None
             zone_high = max(valid_tiers) if valid_tiers else None
