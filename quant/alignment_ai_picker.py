@@ -1024,6 +1024,32 @@ def limit_stage2_candidates(
     return frame.iloc[picked_positions].reset_index(drop=True)
 
 
+def resolve_effective_total_exposure_pct(
+    cio_total_exposure_pct: float | int | None,
+    market_regime: Mapping[str, Any] | None,
+    market_light: str = "",
+) -> tuple[int, str]:
+    """Clamp the CIO's self-declared total exposure to the system light×margin cap.
+
+    Returns `(effective_pct, note)`; `note` is non-empty only when the CIO number was lowered
+    (or missing and replaced by the system cap).
+    """
+    from ai_committee_schemas import regime_exposure_caps
+
+    regime_src: Mapping[str, Any] = dict(market_regime or {})
+    if market_light and not regime_src.get("light"):
+        regime_src = {**regime_src, "light": market_light}
+    caps = regime_exposure_caps(regime_src)
+    sys_cap = int(round(caps["total_cap_pct"]))
+    cio_val = _parse_optional_num(cio_total_exposure_pct)
+    if cio_val is None:
+        return sys_cap, f"首席投資長未填總曝險，採系統燈號上限 {sys_cap}%"
+    cio_int = max(0, int(round(float(cio_val))))
+    if cio_int > sys_cap:
+        return sys_cap, f"首席投資長總曝險 {cio_int}% 超過系統燈號上限 {sys_cap}%，已調降為 {sys_cap}%"
+    return cio_int, ""
+
+
 def enforce_cio_portfolio_constraints(
     top_picks: list[dict],
     audit_records: dict[str, dict[str, object]],
@@ -1034,19 +1060,15 @@ def enforce_cio_portfolio_constraints(
 ) -> list[dict]:
     """CIO 終審後組合層風險總控：
     1) 依標準產業碼 (canonical_sector_key) 控管單一產業合併曝險上限（紅燈 15%、黃燈 30%、綠燈 50%）。
-    2) 鎖定單層主動波段資金池口徑：確保所有標的權重加總 <= recommended_total_exposure_pct。
+    2) 鎖定單層主動波段資金池口徑：確保所有標的權重加總 <= recommended_total_exposure_pct
+       （呼叫端須先以 `resolve_effective_total_exposure_pct()` 與系統燈號上限取小）。
     """
     if not top_picks:
         return top_picks
+    from ai_committee_schemas import regime_exposure_caps
     from taxonomy_service import _parse_str_list, normalize_canonical_sector
 
-    light_str = str(market_light or "")
-    if "🔴" in light_str:
-        sector_cap = 15
-    elif "🟢" in light_str:
-        sector_cap = 50
-    else:
-        sector_cap = 30
+    sector_cap = int(round(regime_exposure_caps(str(market_light or ""))["sector_cap_pct"]))
 
     def _get_w(p: Mapping[str, Any]) -> float:
         aud = p.get("audit") if isinstance(p.get("audit"), Mapping) else {}
@@ -2743,7 +2765,12 @@ async def execute_v61_quality_and_strategic_pipeline(
         return (is_wait_k, -w_k, ai3_rank_k, -score_k, orig_i)
 
     top_picks_final = [p for _, p in sorted(enumerate(top_picks_final), key=_final_pick_sort_key)]
-    rec_exp_pct = s_parsed.get("recommended_total_exposure_pct") if isinstance(s_parsed, dict) else None
+    cio_exp_raw = s_parsed.get("recommended_total_exposure_pct") if isinstance(s_parsed, dict) else None
+    rec_exp_pct, exposure_guard_note = resolve_effective_total_exposure_pct(
+        cio_exp_raw, market_regime, market_light=resolved_light
+    )
+    if exposure_guard_note:
+        logger.info("CIO total exposure clamped: %s", exposure_guard_note)
     top_picks_final = enforce_cio_portfolio_constraints(
         top_picks_final,
         audit_records,
@@ -2771,6 +2798,7 @@ async def execute_v61_quality_and_strategic_pipeline(
         )
         or str((market_regime or {}).get("light", "🟡黃燈")),
         "recommended_total_exposure_pct": rec_exp_pct,
+        "exposure_guard_note": exposure_guard_note,
         "market_comment": m_comment,
         "top_picks": top_picks_final,
         "watchlist": watchlist_items,

@@ -432,6 +432,7 @@ TAISHIN_MORNING_STRATEGY_PROMPT = """你是一位掌管實戰部位、風格靈�
      * `### PICK | {{stock_no}} {{stock_name}} | {{source_strategy}}`
      * `- **終審裁決 (morning_verdict)**：`（擇一：`EXECUTE` / `DOWNGRADE_DEEP` / `NO_CHASE_HIGH` / `VETO_WATCH` / `SKIP_FULL_EXPOSURE`）
      * `- **仲裁後波段池權重 (%)**：`（純數字，如 `12`；VETO 或 SKIP 必為 `0`）
+     * `- **跨池優先序**：`（純整數，1 為最優先；超出總曝險或同產業上限時由後往前縮減）
      * `- **降檔單一限價（僅1批降檔必填，否則無）**：`（純數字或 `無`）
      * `- **今日委託／觀望指令**：`（90字內）
      * `- **隔夜衝擊與裁決依據**：`（110字內）
@@ -457,6 +458,7 @@ TAISHIN_MORNING_EXTRACT_PROMPT = """你是一位極度精準的金融數據結�
    - `morning_verdict` 必須精確正規化為：`EXECUTE`、`DOWNGRADE_DEEP`、`NO_CHASE_HIGH`、`VETO_WATCH`、`SKIP_FULL_EXPOSURE` 之一。
    - `adjusted_allocation_pct`：取仲裁後波段池權重數字（`VETO_WATCH` / `SKIP_FULL_EXPOSURE` 必為 `0`）。
    - `recommended_entry_price_twd`：僅當有明確降檔單一限價數字時填入純浮點數，否則 `null`。
+   - `priority_rank`：取「跨池優先序」純整數，原文未寫則 `null`。
 4. 針對 `positions`：
    - `recommended_trailing_stop` 必須精確取自「最終防守底線」純數字，嚴禁誤抓壓力價、TP1 或漲停價。
    - `ai_action_tag` 必須正規化為標準標籤之一：`🟢 順勢續抱`、`💰 分批停利`、`🏆 達標收割`、`🎯 逢低加碼`、`🛡️ 破線轉價值防守`、`🔄 趁彈減碼換股`、`⚠️ 邏輯失效減碼`、`🚨 觸及停損`、`🟡 觀望防守`。

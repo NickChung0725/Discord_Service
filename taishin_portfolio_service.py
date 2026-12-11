@@ -2362,7 +2362,11 @@ def build_fresh_top_picks_dossier(
     fetch_overnight_news: bool = False,
 ) -> str:
     """Build lossless night-to-07:30 handoff dossier for valid overnight picks with swing pool math."""
-    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+    from ai_committee_schemas import (
+        evaluate_preopen_direct_entry_gate,
+        format_overnight_contract_conditions,
+        regime_exposure_caps,
+    )
 
     lines: list[str] = []
     if stale_picks:
@@ -2394,7 +2398,7 @@ def build_fresh_top_picks_dossier(
     # Active Swing Pool vs Cross-Pool Combined Exposure Check (isolating 0050/untracked long-term holdings)
     total_fresh_alloc = sum(_to_float(p.get("allocation_weight_pct"), 0.0) for p in valid_picks if not p.get("already_held"))
     tw_light = str((tw_regime or {}).get("light") or "🟡黃燈")
-    regime_cap_pct = 25.0 if "🔴" in tw_light else (55.0 if "🟡" in tw_light else 100.0)
+    regime_cap_pct = regime_exposure_caps(tw_regime or tw_light)["total_cap_pct"]
     if isinstance(available_cash_twd, (int, float)) and available_cash_twd >= 0:
         swing_pool_twd = float(tracked_stock_mv) + float(available_cash_twd)
         cur_swing_pct = (float(tracked_stock_mv) / swing_pool_twd * 100.0) if swing_pool_twd > 0 else 0.0
@@ -2461,10 +2465,11 @@ def build_fresh_top_picks_dossier(
         ov = p.get("overnight_sensitivity") or {}
         if ov:
             wf = "、".join(str(x) for x in (ov.get("watch_factors") or []) if str(x).strip())
+            veto_cond = format_overnight_contract_conditions(ov)
             lines.append(
                 f"- 隔夜傳導契約 (`overnight_sensitivity`)：類型 **`{ov.get('transmission_type', 'N/A')}`**"
                 + (f"｜盯防指標：{wf}" if wf else "")
-                + (f"｜昨夜設想否決條件：{ov.get('veto_trigger_hint')}" if ov.get("veto_trigger_hint") else "")
+                + (f"｜昨夜設想否決條件：{veto_cond}" if veto_cond else "")
             )
         if p.get("committee_debate_summary"):
             lines.append(f"- 昨夜紅藍辯證：{p['committee_debate_summary']}")
@@ -5251,6 +5256,14 @@ def reconcile_position_memory(
                 [verdict_log_line],
                 opened_date=opened_str,
             )
+            # 盤前推翻隔夜契約而建倉：把推翻前提釘進不會被覆寫的失效紅線，供每日追蹤逐日檢驗
+            if v_obj.get("override"):
+                premise = str(v_obj.get("overnight_impact_rationale") or "").strip()
+                if premise:
+                    base_rule = str(new_card.get("invalidation_rule") or "").strip()
+                    tag = "｜盤前推翻隔夜契約之前提（前提不再成立即視同失效）："
+                    if tag not in base_rule:
+                        new_card["invalidation_rule"] = f"{base_rule}{tag}{premise[:160]}"
         updated_memory.append(new_card)
         known_position_ids.add(pid)
         events.append(
@@ -5414,6 +5427,7 @@ def parse_morning_battle_ai_response(raw_text: str) -> dict[str, Any]:
                 "recommended_entry_price_twd": rec_px,
                 "adjusted_entry_instruction": str(pv.get("adjusted_entry_instruction") or "").strip(),
                 "overnight_impact_rationale": str(pv.get("overnight_impact_rationale") or "").strip(),
+                "priority_rank": _parse_priority_rank(pv.get("priority_rank")),
             }
         )
 
@@ -5532,6 +5546,7 @@ def _get_morning_brief_extract_schema() -> Any | None:
             recommended_entry_price_twd: float | None = Field(default=None, description="僅1批劇本被降檔時填單一限價，否則 null")
             adjusted_entry_instruction: str = Field(description="今日委託掛單或觀望指令（90字內）")
             overnight_impact_rationale: str = Field(description="隔夜美股與新聞衝擊判讀依據（120字內）")
+            priority_rank: int | None = Field(default=None, description="跨池優先序（1 為最優先），取自原文該檔之跨池優先序")
 
         class MorningBriefPositionSchema(BaseModel):
             position_id: str = Field(description="記憶卡唯一碼（須與清單完全一致）")
@@ -5571,8 +5586,12 @@ def normalize_and_guard_pick_verdicts(
        HIGH_TECH_BETA or beta_60d>=0.85 DIRECT_MARKET_ENTRY picks (exempts low-beta defensive picks).
     2. 1-tranche DOWNGRADE_DEEP bounds check: limit_down <= recommended_entry_price_twd < orig_T1.
     3. Fail-safe on missing Stage 2 extraction: defaults to UNVERIFIED_MANUAL_CHECK (never auto-EXECUTE).
+
+    Record-only overnight contract check: when the night CIO's structured `veto_triggers` fire but the AI's
+    raw verdict is still EXECUTE / NO_CHASE_HIGH and the pick stays orderable after guardrail 1,
+    the verdict is flagged `override=True` (the AI verdict itself is never changed here).
     """
-    from ai_committee_schemas import evaluate_preopen_direct_entry_gate
+    from ai_committee_schemas import evaluate_overnight_contract, evaluate_preopen_direct_entry_gate
 
     by_sno: dict[str, Mapping[str, Any]] = {}
     for rv in raw_verdicts:
@@ -5639,6 +5658,8 @@ def normalize_and_guard_pick_verdicts(
         inst = str(rv.get("adjusted_entry_instruction") or "").strip()
         rationale = str(rv.get("overnight_impact_rationale") or "").strip()
         notes: list[str] = []
+        raw_ai_verdict = verdict
+        contract = evaluate_overnight_contract(ov_sens, macro_context)
 
         # Guardrail 1: Split overnight gate for DIRECT_MARKET_ENTRY
         if pb == "DIRECT_MARKET_ENTRY" and verdict in ("EXECUTE", "NO_CHASE_HIGH"):
@@ -5693,6 +5714,15 @@ def normalize_and_guard_pick_verdicts(
         else:
             eligible = not bool(pick.get("already_held"))
 
+        override = bool(
+            contract.get("triggered")
+            and raw_ai_verdict in ("EXECUTE", "NO_CHASE_HIGH")
+            and verdict in ("EXECUTE", "NO_CHASE_HIGH")
+            and eligible
+        )
+        if override:
+            notes.append("overnight_contract_override")
+
         guarded[sno] = {
             "stock_no": sno,
             "stock_name": sname,
@@ -5705,8 +5735,88 @@ def normalize_and_guard_pick_verdicts(
             "overnight_impact_rationale": rationale,
             "order_ticket_eligible": eligible,
             "guard_notes": notes,
+            "priority_rank": _parse_priority_rank(rv.get("priority_rank")),
+            "overnight_contract_triggered": bool(contract.get("triggered")),
+            "overnight_contract_hits": str(contract.get("hit_summary") or ""),
+            "override": override,
         }
 
+    return guarded
+
+
+def _parse_priority_rank(raw: Any) -> int | None:
+    try:
+        val = int(float(raw))
+    except (TypeError, ValueError):
+        return None
+    return val if val >= 1 else None
+
+
+def enforce_cross_pool_exposure_caps(
+    guarded: dict[str, dict[str, Any]],
+    valid_fresh_picks: Sequence[Mapping[str, Any]],
+    *,
+    market_regime: Mapping[str, Any] | None,
+    current_swing_pct: float | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Deterministic cross-pool (trend + rebound) cap after the pre-market AI arbitration.
+
+    Trims orderable picks in the AI's own cross-pool priority (`priority_rank`; missing ranks fall back to
+    the night allocation weight) so that:
+    - the combined weight of one canonical sector stays <= the light's sector cap, and
+    - the combined new weight stays <= system total cap - current swing exposure (when cash is known;
+      otherwise only the new picks' total is checked).
+    Picks trimmed to 0 become `SKIP_FULL_EXPOSURE` and leave the order ticket box.
+    """
+    from ai_committee_schemas import regime_exposure_caps
+    from taxonomy_service import normalize_canonical_sector
+
+    caps = regime_exposure_caps(market_regime)
+    sector_cap = float(caps["sector_cap_pct"])
+    total_left = float(caps["total_cap_pct"]) - max(0.0, float(current_swing_pct or 0.0))
+    total_left = max(0.0, total_left)
+
+    pick_by_sno = {clean_leading_zero_code(p.get("stock_no") or ""): p for p in valid_fresh_picks}
+
+    def _sort_key(sno: str) -> tuple[int, float, str]:
+        g = guarded[sno]
+        rank = g.get("priority_rank")
+        night_w = _to_float((pick_by_sno.get(sno) or {}).get("allocation_weight_pct"), 0.0)
+        return (int(rank) if isinstance(rank, int) else 10_000, -night_w, sno)
+
+    active = [
+        sno
+        for sno, g in guarded.items()
+        if g.get("order_ticket_eligible") and _to_float(g.get("adjusted_allocation_pct"), 0.0) > 0
+    ]
+    sector_used: dict[str, float] = {}
+    for sno in sorted(active, key=_sort_key):
+        g = guarded[sno]
+        pick = pick_by_sno.get(sno) or {}
+        raw_row = pick.get("raw_row") if isinstance(pick.get("raw_row"), Mapping) else {}
+        canon = str(raw_row.get("canonical_sector_key") or "").strip() or normalize_canonical_sector(
+            str(pick.get("sub_industry") or ""), stock_id=sno
+        )
+        want = _to_float(g.get("adjusted_allocation_pct"), 0.0)
+        allowed = min(want, max(0.0, sector_cap - sector_used.get(canon, 0.0)), total_left)
+        allowed = max(0.0, round(allowed, 1))
+        if allowed < want:
+            reasons: list[str] = []
+            if sector_cap - sector_used.get(canon, 0.0) < want:
+                reasons.append(f"同產業（{canon}）合計上限 {sector_cap:.0f}%")
+            if total_left < want:
+                reasons.append(f"波段池總曝險上限 {caps['total_cap_pct']:.0f}%")
+            note = f"組合風控：{'、'.join(reasons) or '曝險上限'}，權重由 {want:.0f}% 降為 {allowed:.0f}%"
+            g["adjusted_allocation_pct"] = allowed
+            g["cross_pool_cap_note"] = note
+            g.setdefault("guard_notes", []).append(f"cross_pool_cap {want:.1f}->{allowed:.1f}")
+            if allowed <= 0:
+                g["morning_verdict"] = "SKIP_FULL_EXPOSURE"
+                g["verdict_label"] = MORNING_VERDICT_LABELS["SKIP_FULL_EXPOSURE"]
+                g["order_ticket_eligible"] = False
+                g["override"] = False
+        sector_used[canon] = sector_used.get(canon, 0.0) + allowed
+        total_left = max(0.0, total_left - allowed)
     return guarded
 
 
@@ -6556,6 +6666,21 @@ async def run_morning_battle_ai_review(
         parsed.get("pick_verdicts") or [],
         macro_context=macro_context,
     )
+    cash_twd = (available_cash_info or {}).get("cash_twd")
+    current_swing_pct: float | None = None
+    if isinstance(cash_twd, (int, float)) and not isinstance(cash_twd, bool) and cash_twd >= 0:
+        tracked_snos = {clean_leading_zero_code(m.get("stock_no") or "") for m in active_memories}
+        tracked_mv = sum(
+            _to_float((agg_holdings.get(sno) or {}).get("market_value"), 0.0) for sno in tracked_snos if sno
+        )
+        pool_twd = tracked_mv + float(cash_twd)
+        current_swing_pct = (tracked_mv / pool_twd * 100.0) if pool_twd > 0 else 0.0
+    guarded_pick_verdicts = enforce_cross_pool_exposure_caps(
+        guarded_pick_verdicts,
+        valid_picks,
+        market_regime=market_regime,
+        current_swing_pct=current_swing_pct,
+    )
     portfolio_exposure_directive = str(parsed.get("portfolio_exposure_directive") or "").strip()
 
     if strategy_out is not None:
@@ -6840,6 +6965,8 @@ def format_morning_brief_discord_report(
                 lines.append(f"    └ 指令：{pv['adjusted_entry_instruction']}")
             if pv.get("overnight_impact_rationale"):
                 lines.append(f"    └ 依據：{pv['overnight_impact_rationale']}")
+            if pv.get("cross_pool_cap_note"):
+                lines.append(f"    └ {pv['cross_pool_cap_note']}")
     else:
         clean_fresh_block = (fresh_top_picks_block or "").strip()
         has_actionable_fresh = bool(

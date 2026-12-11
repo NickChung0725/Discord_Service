@@ -56,8 +56,12 @@ class TestNightScheme2AndSchemas(unittest.TestCase):
                         "invalidation_rule": "連兩日收盤跌破 117MA 或單季獲利下修",
                         "overnight_sensitivity": {
                             "transmission_type": "DEFENSIVE_ROTATION",
-                            "watch_factors": ["VIX 恐慌飆升 > 30", "美元兌台幣急貶"],
-                            "veto_trigger_hint": "除非全局流動性恐慌 VIX >= 30，否則費半震盪勿誤殺",
+                            "watch_factors": ["VIX", "USDTWD"],
+                            "veto_triggers": [
+                                {"factor": "VIX", "op": ">=", "threshold": 30},
+                                {"factor": "USDTWD", "op": ">=", "threshold": 33.5},
+                            ],
+                            "news_condition": "隔夜電信業重大利空",
                         },
                     }
                 ],
@@ -77,6 +81,18 @@ class TestNightScheme2AndSchemas(unittest.TestCase):
 
         ov_model = acs.OvernightSensitivity(**pick["overnight_sensitivity"])
         self.assertEqual(ov_model.transmission_type, "DEFENSIVE_ROTATION")
+        self.assertEqual([t.factor for t in ov_model.veto_triggers], ["VIX", "USDTWD"])
+
+        # 舊格式（自由文字 watch_factors / veto_trigger_hint）在盤前以 dict 讀取時仍能顯示、不報錯
+        legacy = {
+            "transmission_type": "DEFENSIVE_ROTATION",
+            "watch_factors": ["VIX 恐慌飆升 > 30"],
+            "veto_trigger_hint": "除非全局流動性恐慌 VIX >= 30，否則費半震盪勿誤殺",
+        }
+        self.assertIn("VIX >= 30", acs.format_overnight_contract_conditions(legacy))
+        legacy_eval = acs.evaluate_overnight_contract(legacy, {"quotes": {"VIX": {"price": 35.0}}})
+        self.assertFalse(legacy_eval["triggered"])
+        self.assertFalse(legacy_eval["evaluable"])
 
     def test_split_preopen_direct_entry_gate(self) -> None:
         local_semi_shock = {"sox_change_pct": -3.2, "tsm_adr_change_pct": -3.5, "vix_close": 21.0}

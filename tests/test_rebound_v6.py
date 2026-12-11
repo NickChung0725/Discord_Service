@@ -530,6 +530,9 @@ class ReboundV6Tests(unittest.TestCase):
             self.assertEqual(audit_records["2379"]["Allocation_Weight_Pct"], 15)
             self.assertTrue(any("15%" in str(n) for n in (audit_records["2379"].get("Guard_Notes") or [])))
             self.assertIn("718~722", audit_records["2379"]["Tier1_Entry_Plan"])
+            # 首席投資長紅燈自填 40% 超過系統燈號上限（缺融資資料退回紅燈 25%），夜間確定性調降
+            self.assertEqual(decision["recommended_total_exposure_pct"], 25)
+            self.assertIn("25%", decision["exposure_guard_note"])
 
     def test_broken_ma_trend_stock_tiers_never_invert_and_include_forward_eps(self) -> None:
         """驗證急殺跌破 17MA/45MA 之標的：三階低接價嚴格遞減不倒掛、輸出前瞻 EPS 明數且不寫三大法人。"""

@@ -361,6 +361,23 @@ class CIODebateResolution(BaseModel):
     cio_ruling: str = Field(..., description="CIO 正面回應紅軍核心質疑的終審裁決依據，130字內")
 
 
+# 盤前實際監測之 10 項隔夜指標（與 taishin/macro_context.py 之 quotes 鍵一致）。
+OvernightFactor = Literal["SOX", "IXIC", "SP500", "TSM", "NVDA", "EWT", "VIX", "TNX", "DXY", "USDTWD"]
+OVERNIGHT_FACTOR_KEYS: tuple[str, ...] = ("SOX", "IXIC", "SP500", "TSM", "NVDA", "EWT", "VIX", "TNX", "DXY", "USDTWD")
+# 以收盤水位比較之指標（其餘以單日漲跌 % 比較），與 macro_context._LEVEL_GAUGE_KEYS 一致。
+OVERNIGHT_LEVEL_FACTORS: frozenset[str] = frozenset({"VIX", "TNX", "DXY", "USDTWD"})
+
+
+class VetoTrigger(BaseModel):
+    """Single machine-checkable overnight veto condition (conditions in one list are OR-combined)."""
+    factor: OvernightFactor = Field(
+        ...,
+        description="監測指標：VIX/TNX/DXY/USDTWD 以收盤水位比較，其餘（SOX/IXIC/SP500/TSM/NVDA/EWT）以單日漲跌 % 比較",
+    )
+    op: Literal["<=", ">="] = Field(..., description="比較方向：跌幅門檻用 <=（如 SP500 <= -1.5），水位上限用 >=（如 VIX >= 25）")
+    threshold: float = Field(..., description="門檻數值：漲跌類填百分比數字（-1.5 代表 -1.5%），水位類填點位或匯率")
+
+
 class OvernightSensitivity(BaseModel):
     """Structured night-to-07:30 overnight US/macro sensitivity contract (Scheme 2)."""
     transmission_type: Literal[
@@ -375,13 +392,17 @@ class OvernightSensitivity(BaseModel):
             "DOMESTIC_INSULATED(內需/遊戲/生技低連動) | DEFENSIVE_ROTATION(電信/高息避險型)"
         ),
     )
-    watch_factors: list[str] = Field(
+    watch_factors: list[OvernightFactor] = Field(
         default_factory=list,
-        description="次日盤前必盯指標或美股巨頭（如 SOX/NVDA/TSM 或 VIX/個股重訊）",
+        description="次日盤前必盯之隔夜指標（僅限列舉之 10 項）",
     )
-    veto_trigger_hint: str = Field(
+    veto_triggers: list[VetoTrigger] = Field(
+        default_factory=list,
+        description="次日盤前降檔或轉觀望之量化觸發條件（任一成立即視為觸發），1~3 條",
+    )
+    news_condition: str = Field(
         default="",
-        description="交棒給次日盤前終審之精準降檔或轉觀望觸發條件，70字內",
+        description="需判讀隔夜新聞之否決條件（如隔夜金融股重大利空），無則留空，40字內",
     )
 
 
@@ -916,4 +937,176 @@ def evaluate_preopen_direct_entry_gate(
         "global_meltdown": global_meltdown,
         "enforce_downgrade": enforce_downgrade,
         "exempted_low_beta": exempted_low_beta,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# 7. Regime Exposure Caps (single numeric source of truth for night & pre-market)
+# --------------------------------------------------------------------------- #
+# 缺融資資料（`recommended_max_exposure_pct` 為空）時依燈號退回之總曝險上限 %。
+REGIME_FALLBACK_TOTAL_CAP_PCT: dict[str, float] = {"RED": 25.0, "YELLOW": 50.0, "GREEN": 80.0}
+# 單一標準產業（canonical_sector_key）合併曝險上限 %。
+REGIME_SECTOR_CAP_PCT: dict[str, float] = {"RED": 15.0, "YELLOW": 30.0, "GREEN": 50.0}
+
+
+def _light_bucket(light: Any) -> str:
+    s = str(light or "")
+    if "🔴" in s or "紅" in s or "RED" in s.upper():
+        return "RED"
+    if "🟢" in s or "綠" in s or "GREEN" in s.upper():
+        return "GREEN"
+    return "YELLOW"
+
+
+def parse_exposure_cap_pct(raw: Any) -> float | None:
+    """Parse `recommended_max_exposure_pct` ("<= 25%", "35% ~ 50%", "50%", 60) into the range's upper bound."""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw) if math.isfinite(float(raw)) else None
+    if isinstance(raw, str):
+        nums = re.findall(r"\d+(?:\.\d+)?", raw)
+        if nums:
+            return float(nums[-1])
+    return None
+
+
+def regime_exposure_caps(regime: Mapping[str, Any] | str | None) -> dict[str, Any]:
+    """Return numeric `{total_cap_pct, sector_cap_pct, light_bucket, source}` for the active-swing pool.
+
+    - total cap = upper bound of the system's light×margin `recommended_max_exposure_pct`
+      (e.g. red + margin flush "35% ~ 50%" -> 50; red + retail trapped "<= 25%" -> 25);
+      falls back to light-only REGIME_FALLBACK_TOTAL_CAP_PCT when margin data is missing.
+    - sector cap = REGIME_SECTOR_CAP_PCT by light.
+    """
+    if isinstance(regime, Mapping):
+        light = regime.get("light") or regime.get("market_light") or ""
+        raw_cap = regime.get("recommended_max_exposure_pct")
+    else:
+        light = regime or ""
+        raw_cap = None
+    bucket = _light_bucket(light)
+    parsed = parse_exposure_cap_pct(raw_cap)
+    if parsed is not None:
+        total_cap = max(0.0, min(100.0, parsed))
+        source = "regime"
+    else:
+        total_cap = REGIME_FALLBACK_TOTAL_CAP_PCT[bucket]
+        source = "light_fallback"
+    return {
+        "total_cap_pct": total_cap,
+        "sector_cap_pct": REGIME_SECTOR_CAP_PCT[bucket],
+        "light_bucket": bucket,
+        "source": source,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# 8. Overnight Sensitivity Contract Evaluation (record-only; AI keeps final verdict)
+# --------------------------------------------------------------------------- #
+_OVERNIGHT_FACTOR_LABELS: dict[str, str] = {
+    "SOX": "費半",
+    "IXIC": "那斯達克",
+    "SP500": "標普500",
+    "TSM": "台積電ADR",
+    "NVDA": "輝達",
+    "EWT": "台灣ETF",
+    "VIX": "VIX",
+    "TNX": "美債10年殖利率",
+    "DXY": "美元指數",
+    "USDTWD": "美元/台幣",
+}
+
+
+def _iter_veto_triggers(ov_sens: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """Leniently extract well-formed triggers; unknown factors / ops / thresholds are skipped."""
+    if not isinstance(ov_sens, Mapping):
+        return []
+    raw = ov_sens.get("veto_triggers")
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        return []
+    out: list[dict[str, Any]] = []
+    for t in raw:
+        if not isinstance(t, Mapping):
+            continue
+        factor = str(t.get("factor") or "").strip().upper().lstrip("^")
+        op = str(t.get("op") or "").strip()
+        if factor not in OVERNIGHT_FACTOR_KEYS or op not in ("<=", ">="):
+            continue
+        try:
+            thr = float(t.get("threshold"))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(thr):
+            continue
+        out.append({"factor": factor, "op": op, "threshold": thr})
+    return out
+
+
+def _fmt_trigger_value(factor: str, value: float) -> str:
+    return f"{value:.2f}" if factor in OVERNIGHT_LEVEL_FACTORS else f"{value:+.2f}%"
+
+
+def format_overnight_contract_conditions(ov_sens: Mapping[str, Any] | None) -> str:
+    """Human-readable contract conditions (falls back to legacy free-text `veto_trigger_hint`)."""
+    if not isinstance(ov_sens, Mapping):
+        return ""
+    parts = [
+        f"{_OVERNIGHT_FACTOR_LABELS[t['factor']]} {t['op']} {_fmt_trigger_value(t['factor'], t['threshold'])}"
+        for t in _iter_veto_triggers(ov_sens)
+    ]
+    text = "或".join(parts)
+    news = str(ov_sens.get("news_condition") or "").strip()
+    if news:
+        text = f"{text}；或{news}" if text else news
+    if not text:
+        text = str(ov_sens.get("veto_trigger_hint") or "").strip()
+    return text
+
+
+def evaluate_overnight_contract(
+    ov_sens: Mapping[str, Any] | None,
+    macro_ctx: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Deterministically check each structured veto trigger against actual overnight quotes.
+
+    Returns `{checks, triggered, evaluable, hit_summary}`; triggers without data are skipped
+    (`actual=None`, `hit=None`). Legacy free-text-only contracts return `evaluable=False`.
+    """
+    triggers = _iter_veto_triggers(ov_sens)
+    quotes: Mapping[str, Any] = {}
+    if isinstance(macro_ctx, Mapping):
+        q = macro_ctx.get("quotes")
+        quotes = q if isinstance(q, Mapping) else {}
+
+    checks: list[dict[str, Any]] = []
+    for t in triggers:
+        factor = t["factor"]
+        q = quotes.get(factor)
+        actual: float | None = None
+        if isinstance(q, Mapping):
+            if factor in OVERNIGHT_LEVEL_FACTORS:
+                raw_v = q.get("price") if q.get("price") is not None else q.get("close")
+            else:
+                raw_v = q.get("change_pct")
+            try:
+                actual = float(raw_v) if raw_v not in (None, "") else None
+            except (TypeError, ValueError):
+                actual = None
+        hit: bool | None = None
+        if actual is not None:
+            hit = actual <= t["threshold"] if t["op"] == "<=" else actual >= t["threshold"]
+        checks.append({**t, "actual": actual, "hit": hit})
+
+    hits = [c for c in checks if c["hit"]]
+    hit_summary = "；".join(
+        f"{_OVERNIGHT_FACTOR_LABELS[c['factor']]} {_fmt_trigger_value(c['factor'], c['actual'])}"
+        f"（門檻 {c['op']} {_fmt_trigger_value(c['factor'], c['threshold'])}）"
+        for c in hits
+    )
+    return {
+        "checks": checks,
+        "triggered": bool(hits),
+        "evaluable": any(c["actual"] is not None for c in checks),
+        "hit_summary": hit_summary,
     }

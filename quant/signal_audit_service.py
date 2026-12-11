@@ -152,6 +152,7 @@ _SIGNAL_AUDIT_TABLE_DEF = """
   , morning_verdict TEXT
   , morning_adjusted_alloc_pct REAL
   , morning_rationale TEXT
+  , morning_override INTEGER DEFAULT 0
   , created_at TEXT NOT NULL
   , updated_at TEXT NOT NULL
   , UNIQUE (signal_date, strategy_id, stock_id)
@@ -190,6 +191,7 @@ _EXPECTED_NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("morning_verdict", "TEXT"),
     ("morning_adjusted_alloc_pct", "REAL"),
     ("morning_rationale", "TEXT"),
+    ("morning_override", "INTEGER DEFAULT 0"),
 )
 
 _RE_BRACKET_PREFIX = re.compile(r"【[^】]*】")
@@ -1324,6 +1326,7 @@ def record_morning_pick_verdicts(
             except (TypeError, ValueError):
                 adj_alloc = None
             rationale = str(item.get("overnight_impact_rationale") or item.get("adjusted_entry_instruction") or "").strip()[:240]
+            override_flag = 1 if bool(item.get("override")) else 0
 
             if strategy_id:
                 row = conn.execute(
@@ -1348,10 +1351,11 @@ def record_morning_pick_verdicts(
             conn.execute(
                 """
                 UPDATE signal_audit_log
-                SET morning_verdict = ?, morning_adjusted_alloc_pct = ?, morning_rationale = ?, updated_at = ?
+                SET morning_verdict = ?, morning_adjusted_alloc_pct = ?, morning_rationale = ?,
+                    morning_override = ?, updated_at = ?
                 WHERE audit_id = ?
                 """,
-                (verdict, adj_alloc, rationale, now_iso, int(row["audit_id"])),
+                (verdict, adj_alloc, rationale, override_flag, now_iso, int(row["audit_id"])),
             )
             updated += 1
         conn.commit()

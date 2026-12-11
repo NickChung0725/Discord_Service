@@ -4,6 +4,27 @@
 
 ---
 
+## [v7.2.1] - 2026-12-11
+### 🔧 優化與修正 — 倉位上限改由程式確定性執行 × 隔夜契約結構化（僅記錄） × 推翻前提寫入持股記憶
+
+#### 1. 燈號倉位上限單一數值來源與確定性執行
+- **單一來源（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)）**：新增 `regime_exposure_caps()`／`parse_exposure_cap_pct()`，總曝險取系統燈號×融資 `recommended_max_exposure_pct` 之區間上緣（紅燈＋融資斷頭宣洩 `35% ~ 50%` → 50；紅燈＋散戶凹單 `<= 25%` → 25），缺融資資料退回紅 25／黃 50／綠 80；同產業上限維持紅 15／黃 30／綠 50。淘汰盤前 25/55/100 舊表與私人戰情室預設 60（[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)）。
+- **夜間（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：新增 `resolve_effective_total_exposure_pct()`，首席投資長自填之 `recommended_total_exposure_pct` 與系統上限取小（未填則採系統上限），決策新增 `exposure_guard_note`；`enforce_cio_portfolio_constraints()` 改讀共用產業上限。
+- **盤前跨池（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`taishin/taishin_config.py`](/taishin/taishin_config.py)）**：決策錨點總表每檔新星新增「跨池優先序」，抽取 schema 新增 `priority_rank`；新增 `enforce_cross_pool_exposure_caps()` 於終審後合併順勢＋反彈兩池，依 AI 優先序（缺值退回夜間權重）由後往前裁減同標準產業合計與總曝險（有可用現金時扣除現有波段水位），歸零轉 `SKIP_FULL_EXPOSURE` 移出票匣，Discord 晨報附裁減說明。
+
+#### 2. 隔夜傳導契約結構化（本階段僅記錄，不改盤前 AI 裁決規則）
+- **Schema（[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)）**：`watch_factors` 限定 10 項監測指標；`veto_trigger_hint` 改為 `veto_triggers: [{factor, op, threshold}]`（任一成立即觸發；VIX／TNX／DXY／USDTWD 比水位，其餘比單日漲跌 %）與選填 `news_condition`；舊文字 hint 仍可顯示。
+- **判定與旗標**：新增 `evaluate_overnight_contract()`（未監測指標或缺資料自動略過）與 `format_overnight_contract_conditions()`；`normalize_and_guard_pick_verdicts()` 於契約觸發、AI 原始裁決仍為 `EXECUTE`／`NO_CHASE_HIGH` 且未被分流閘門降檔時標記 `override=True`（不改裁決），並寫入晨報狀態 JSON 與 `signal_audit_log.morning_override`（[`quant/signal_audit_service.py`](/quant/signal_audit_service.py)）。
+- **Prompt 精簡（[`quant/fundamental_config.py`](/quant/fundamental_config.py)）**：順勢與反彈首席投資長 prompt 以結構化欄位說明取代冗長之 10 項指標清單。
+
+#### 3. 推翻前提寫入持股記憶
+- `reconcile_position_memory()` 建卡時，若對應晨報裁決 `override=True`，將裁決依據附加於不覆寫之 `invalidation_rule`（「盤前推翻隔夜契約之前提」），每日追蹤以「當時設定失效紅線」逐日檢驗，不再因戰略日記滾動而遺失。
+
+#### 4. 測試
+- 新增 [`tests/test_exposure_caps_and_overnight_contract.py`](/tests/test_exposure_caps_and_overnight_contract.py)（上限解析與退回、夜間調降、跨池依優先序裁減、契約判定、`override` 排除分流閘門降檔、稽核欄位、記憶卡前提）；更新 [`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py) 紅燈總曝險斷言與 [`tests/test_stage1_dual_morning_brief.py`](/tests/test_stage1_dual_morning_brief.py) 結構化契約。
+
+---
+
 ## [v7.2.0] - 2026-12-11
 ### ✨ 新增功能 & 🔧 優化與修正 — 結構數據校準 × 夜間／晨間 10 日大盤結構卡統一 × Taxonomy 2.0 × 停用日常個股新聞改接法說摘要 × 組合確定性風控護欄
 

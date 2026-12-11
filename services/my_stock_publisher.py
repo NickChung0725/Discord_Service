@@ -1049,14 +1049,9 @@ def _build_macro_section(
             return "RED"
         return "YELLOW"
 
-    exp_raw = regime.get("recommended_max_exposure_pct")
-    rec_exp: int | None = None
-    if isinstance(exp_raw, (int, float)):
-        rec_exp = int(round(exp_raw))
-    elif isinstance(exp_raw, str):
-        nums = re.findall(r"\d+", exp_raw)
-        if nums:
-            rec_exp = int(nums[-1])
+    from ai_committee_schemas import regime_exposure_caps
+
+    rec_exp = int(round(regime_exposure_caps(regime)["total_cap_pct"]))
 
     margin_info = regime.get("margin_info") if isinstance(regime.get("margin_info"), Mapping) else {}
     margin_as_of = str(
@@ -1092,7 +1087,7 @@ def _build_macro_section(
             "margin_as_of": margin_as_of,
             "margin_chg_1d_yi": margin_1d,
             "margin_chg_5d_yi": margin_5d,
-            "recommended_max_exposure_pct": rec_exp if rec_exp is not None else 60,
+            "recommended_max_exposure_pct": rec_exp,
         },
     }
 
