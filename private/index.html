@@ -152,15 +152,27 @@
     .gap-chip:hover { border-color: var(--amber); color: var(--amber-text); }
     .gap-chip.active { border-color: var(--amber); background: var(--amber-soft); color: var(--amber-text); }
 
-    /* Macro Strip */
-    .macro-strip {
-      display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
-      padding: 8px 12px; cursor: pointer; transition: border-color 0.15s;
-    }
-    .macro-strip:hover { border-color: var(--border-strong); }
+    /* 頂部總經標籤、模擬提示與畫面分頁 */
+    .macro-pill { min-height: 30px; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border-strong); font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .macro-pill:hover { border-color: var(--blue); }
+    .sim-chip { align-self: flex-start; min-height: 30px; padding: 3px 12px; border-radius: 999px; background: var(--amber-soft); border: 1px solid var(--amber); color: var(--amber-text); font-size: 12.5px; font-weight: 700; }
+    .view-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .view-tabs button { min-height: 34px; padding: 0 14px; background: transparent; border: 0; border-bottom: 3px solid transparent; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+    .view-tabs button[aria-selected="true"] { color: var(--blue-text); border-bottom-color: var(--blue); }
+    .summary-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .summary-strip { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--text-muted); }
+    .summary-strip strong { color: var(--text); font-size: 15px; }
+    .summary-strip strong.up { color: #f87171; }
+    .summary-strip strong.down { color: #34d399; }
+    .hint-btn { width: 100%; margin-bottom: 8px; text-align: left; font-weight: 700; }
+    .action-cards .opp-card { margin-bottom: 0; }
+    .opp-card[data-open-stock] { cursor: pointer; }
+    .defense-line { padding: 8px 12px; margin-bottom: 8px; border-radius: var(--radius-sm); font-size: 12.5px; font-weight: 700; background: var(--amber-soft); border: 1px solid var(--amber); color: var(--amber-text); }
+    .drawer-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+    .drawer-nav .btn { min-height: 44px; }
+    .drawer-nav .btn:disabled { opacity: 0.4; cursor: default; }
     .macro-detail {
-      margin-top: 6px; padding: 12px 14px; background: var(--surface-3);
+      max-height: 55vh; overflow-y: auto; padding: 12px 14px; background: var(--surface-3);
       border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 12.5px;
       color: var(--text-muted); line-height: 1.65;
     }
@@ -346,11 +358,10 @@
     }
     .mnav-btn.active { color: var(--blue-text); background: var(--blue-soft); font-weight: 700; }
 
-    /* Desktop Perf Tab Switcher */
-    .main-view-tabs { display: inline-flex; gap: 6px; }
     .mobile-only { display: none !important; }
     .top-context { display: flex; flex-direction: column; gap: 8px; }
-    .topbar-extra { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .topbar-extra { display: none; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .topbar-extra.mobile-open { display: flex; }
 
     /* Responsive <= 768px */
     @media (max-width: 768px) {
@@ -368,15 +379,15 @@
       .brand .badge { font-size: 11px; padding: 2px 6px; }
       .controls { gap: 4px; flex-wrap: nowrap; flex-shrink: 0; }
       .controls .btn { height: 30px; padding: 0 8px; font-size: 12px; }
-      .topbar-extra {
-        display: none; width: 100%; padding-top: 6px; margin-top: 2px;
-        border-top: 1px solid var(--border);
-      }
-      .topbar-extra.mobile-open { display: flex; }
+      #sec-holdings .controls { flex-wrap: wrap; flex-shrink: 1; }
+      .topbar-extra { width: 100%; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--border); }
+      .brand #phase-badge { display: none; }
+      .macro-pill { padding: 3px 8px; }
+      .macro-pill .pill-extra { display: none; }
+      .view-tabs button[data-main-view="battle"] { display: none; }
       .topbar-extra .btn, .topbar-extra .ctrl-select { height: 32px; font-size: 12px; }
       .gap-bar { padding: 6px 10px; gap: 6px; font-size: 12px; }
       .gap-bar input[type="range"] { flex: 1; min-width: 100px; width: auto; }
-      .macro-strip { padding: 6px 8px; gap: 5px; font-size: 11.5px; }
       .container { padding: 10px 10px 86px; gap: 12px; }
       .kpi-val { font-size: 17px; }
     }
@@ -434,16 +445,13 @@
           <div class="brand">
             <h1>MY_STOCK</h1>
             <span id="phase-badge" class="badge badge-blue"></span>
+            <button type="button" id="macro-strip" class="macro-pill" aria-expanded="false" aria-controls="macro-detail"></button>
             <span id="timestamp-meta" style="font-size:12px;color:var(--text-muted);"></span>
           </div>
           <div class="controls">
-            <div class="main-view-tabs desktop-only">
-              <button class="btn btn-primary" data-main-view="battle">🎯 戰情總覽</button>
-              <button class="btn" data-main-view="perf">📈 績效與風控</button>
-            </div>
             <button id="btn-top-strategy" class="btn hidden" style="background:var(--blue-soft);color:var(--blue-text);border-color:rgba(59,130,246,0.4);" title="開啟今日完整盤前戰略書">📜 戰略書</button>
             <button id="btn-order-ticket" class="btn btn-primary" title="快捷鍵 O">📋 <span class="desktop-only">掛單</span>票匣</button>
-            <button id="btn-mobile-tools" class="btn mobile-only" title="展開工具列" aria-expanded="false">☰</button>
+            <button id="btn-mobile-tools" class="btn" title="展開工具列" aria-label="展開工具列" aria-expanded="false">☰</button>
           </div>
         </div>
         <div id="topbar-extra" class="topbar-extra">
@@ -453,6 +461,13 @@
           <select id="history-date-select" class="ctrl-select" title="切換近 14 日歷史晨報"></select>
           <button id="btn-refresh" class="btn">🔄 重整</button>
           <button id="btn-lock" class="btn btn-danger">🔒 上鎖</button>
+        </div>
+        <div id="macro-detail" class="macro-detail hidden"></div>
+        <button type="button" id="sim-chip" class="sim-chip hidden" title="清除模擬，回到昨收基準"></button>
+        <div id="view-tabs" class="view-tabs" role="tablist" aria-label="主要畫面">
+          <button type="button" role="tab" data-main-view="battle">🎯 個股作戰</button>
+          <button type="button" role="tab" data-main-view="market">🧭 盤勢與 0050</button>
+          <button type="button" role="tab" data-main-view="perf">📈 績效與風控</button>
         </div>
       </div>
     </header>
@@ -465,55 +480,30 @@
         <div id="settlement-banner" class="hidden"></div>
       </section>
 
-      <section id="sec-macro-gap" class="top-context">
-        <!-- Macro Strip (Compact 5-indicator bar, click to expand all 10 + headlines) -->
-        <div>
-          <div id="macro-strip" class="macro-strip"></div>
-          <div id="macro-detail" class="macro-detail hidden"></div>
-        </div>
-
-        <!-- Gap Stress-Test Slider -->
-        <div class="gap-bar">
-          <span style="font-weight:700;color:var(--amber-text);">⚡ 跳空試算</span>
-          <input id="gap-slider" type="range" min="-5" max="5" step="0.5" value="0" />
-          <span id="gap-val" class="num" style="font-weight:700;min-width:44px;">0.0%</span>
-          <div class="gap-presets">
-            <button type="button" class="gap-chip" data-gap-preset="-3">-3%</button>
-            <button type="button" class="gap-chip" data-gap-preset="-1.5">-1.5%</button>
-            <button type="button" class="gap-chip" data-gap-preset="0">0%</button>
-            <button type="button" class="gap-chip" data-gap-preset="1.5">+1.5%</button>
-            <button type="button" class="gap-chip" data-gap-preset="3">+3%</button>
-          </div>
-          <button id="btn-gap-reset" class="btn" style="height:24px;font-size:11px;padding:0 8px;">重置</button>
-          <span id="gap-impact-summary" style="color:var(--text-muted);margin-left:auto;"></span>
-        </div>
-      </section>
-      <!-- View A: Battle + Holdings + 0050 -->
       <div id="view-battle-wrap">
-        <!-- Zone 2: Pool Switch & KPIs -->
         <section id="sec-kpi">
-          <div class="section-hdr">
+          <div class="summary-bar">
+            <div id="kpi-grid" class="summary-strip"></div>
             <div class="pill-group" id="pool-pills">
               <button class="pill-btn active" data-pool="all">全部資產</button>
-              <button class="pill-btn" data-pool="swing">🎯 波段作戰池</button>
-              <button class="pill-btn" data-pool="long_term">🏦 長投定投池</button>
+              <button class="pill-btn" data-pool="swing">🎯 波段</button>
+              <button class="pill-btn" data-pool="long_term">🏦 長投</button>
             </div>
-            <span id="override-hint" style="font-size:12px;color:var(--amber-text);" class="hidden"></span>
           </div>
-          <div id="kpi-grid" class="kpi-grid"></div>
         </section>
 
-        <!-- Zone 3: Actionable Battle Queue -->
+        <!-- Actionable Battle Queue -->
         <section id="sec-queue" style="margin-top:16px;">
           <div class="section-hdr">
-            <h2 class="section-title">⚔️ 今日行動佇列（盤前作戰指揮台）</h2>
+            <h2 class="section-title">⚔️ 今日要動作</h2>
             <span style="font-size:12px;color:var(--text-muted);">點擊價位一鍵複製（已校準台股合法 Tick）</span>
           </div>
+          <button type="button" id="dca-hint" class="alert-bar alert-amber hint-btn hidden"></button>
           <div id="brief-card" class="brief-box"></div>
           <div id="queue-container"></div>
         </section>
 
-        <!-- Zone 4: Holdings Tactical Matrix -->
+        <!-- Holdings Tactical Matrix -->
         <section id="sec-holdings" style="margin-top:16px;">
           <div class="section-hdr">
             <h2 class="section-title">📊 持股戰情總表</h2>
@@ -526,7 +516,23 @@
                 <option value="to_tp1">依距離 TP1 最近</option>
                 <option value="to_stop">依距離停損最近</option>
               </select>
+              <button type="button" id="btn-gap-toggle" class="btn" aria-expanded="false" aria-controls="gap-bar">⚡ 跳空試算 ▾</button>
             </div>
+          </div>
+          <div class="gap-bar hidden" id="gap-bar">
+            <span style="font-weight:700;color:var(--amber-text);">⚡ 跳空試算</span>
+            <input id="gap-slider" type="range" min="-5" max="5" step="0.5" value="0" aria-label="模擬開盤跳空幅度" />
+            <span id="gap-val" class="num" style="font-weight:700;min-width:54px;">0.00%</span>
+            <div class="gap-presets">
+              <button type="button" class="gap-chip" data-gap-preset="-3">-3%</button>
+              <button type="button" class="gap-chip" data-gap-preset="-1.5">-1.5%</button>
+              <button type="button" class="gap-chip" data-gap-preset="0">0%</button>
+              <button type="button" class="gap-chip" data-gap-preset="1.5">+1.5%</button>
+              <button type="button" class="gap-chip" data-gap-preset="3">+3%</button>
+            </div>
+            <button id="btn-gap-reset" class="btn" style="height:24px;font-size:11px;padding:0 8px;">重置</button>
+            <span id="override-hint" style="color:var(--amber-text);" class="hidden"></span>
+            <span id="gap-impact-summary" style="color:var(--text-muted);margin-left:auto;"></span>
           </div>
           <div class="table-wrap">
             <table>
@@ -545,17 +551,21 @@
           </div>
         </section>
 
-        <!-- Zone 5: 0050 Radar & Opportunity Pool -->
-        <section id="sec-zone5" style="margin-top:16px;">
-          <div class="two-col">
-            <div class="card" id="dca-0050-card"></div>
-            <div class="card" id="opportunity-card"></div>
-          </div>
+        <!-- 其餘新星（手機的新星分頁顯示全部） -->
+        <section id="sec-stars" style="margin-top:16px;">
+          <div class="card" id="opportunity-card"></div>
         </section>
+      </div>
+
+      <!-- 盤勢與 0050 -->
+      <div id="view-market-wrap" class="hidden">
+        <section class="card" id="market-card"></section>
+        <section class="card" id="dca-0050-card" style="margin-top:14px;"></section>
       </div>
 
       <!-- View B: Performance, Discipline & Risk Heatmap (Lazy Load history_pnl.enc) -->
       <div id="view-perf-wrap" class="hidden">
+        <section id="perf-kpis" class="kpi-grid" style="margin-bottom:14px;"></section>
         <section id="sec-risk-heatmap">
           <div class="two-col">
             <div class="card" id="sector-heatmap-card"></div>
@@ -572,16 +582,21 @@
   <!-- Mobile Bottom 4-Tab Nav -->
   <nav id="mobile-nav" class="mobile-nav hidden">
     <div class="mobile-nav-inner">
-      <button class="mnav-btn active" data-mtab="battle"><span>⚔️</span><span>戰情</span></button>
+      <button class="mnav-btn active" data-mtab="battle"><span>⚔️</span><span>行動</span></button>
       <button class="mnav-btn" data-mtab="holdings"><span>📊</span><span>持股</span></button>
-      <button class="mnav-btn" data-mtab="dca"><span>🎯</span><span>0050/機會</span></button>
-      <button class="mnav-btn" data-mtab="perf"><span>📈</span><span>績效</span></button>
+      <button class="mnav-btn" data-mtab="stars"><span>🌟</span><span>新星</span></button>
+      <button class="mnav-btn" data-mtab="more"><span>⋯</span><span>更多</span></button>
     </div>
   </nav>
 
   <!-- Stock Drilldown Drawer -->
   <div id="drawer-backdrop" class="drawer-backdrop hidden">
     <div class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-nav">
+        <button type="button" class="btn" id="btn-drawer-prev">‹ 上一檔</button>
+        <span id="drawer-pos" class="num"></span>
+        <button type="button" class="btn" id="btn-drawer-next">下一檔 ›</button>
+      </div>
       <div class="drawer-hdr" id="drawer-hdr"></div>
       <div class="drawer-tabs" id="drawer-tabs">
         <button class="dtab active" data-dtab="t1">作戰劇本 &amp; 尺規</button>
@@ -638,8 +653,11 @@
       historyPnl: null,
       activeDate: null,
       pool: "all", // all | swing | long_term
-      mainView: "battle", // battle | perf
-      mobileTab: "battle", // battle | holdings | dca | perf
+      mainView: "battle", // battle | market | perf
+      mobileTab: "battle", // battle | holdings | stars | more
+      gapOpen: false,
+      starsOpen: false,
+      drawerList: [], // 抽屜上一檔／下一檔的順序（開啟當下的清單）
       gapPct: 0.0,
       priceOverrides: {}, // { stock_id: number }
       selectedStockId: null,
@@ -1057,52 +1075,32 @@
         secAlerts.classList.toggle("hidden", !hasAlert);
       }
 
-      // Macro strip (Compact top 5 indicators inline; full 10 + trajectories + headlines on expand)
+      // 頂部只留一顆燈號標籤；指標、軌跡與要聞點開才展開（盤勢分頁另有完整版）
       const tw = m.tw_regime || {};
-      const riskCls = m.risk_light === "RISK_ON" ? "badge-green" : (m.risk_light === "RISK_OFF" ? "badge-red" : "badge-amber");
-      const allUs = m.us_indices || [];
-      const compactKeys = new Set(["SOX", "TSM", "NVDA", "VIX", "USDTWD"]);
-      const renderUsPill = (u) => {
-        const c = u.change_pct > 0 ? "up" : (u.change_pct < 0 ? "down" : "flat");
-        const valStr = (u.key === "VIX" || u.key === "USDTWD" || u.key === "TNX" || u.key === "DXY") && u.price != null
-          ? `${u.price} (${fmtPct(u.change_pct)})`
-          : fmtPct(u.change_pct);
-        return `<span class="badge badge-muted">${esc(u.label)} <span class="${c} num">${esc(valStr)}</span></span>`;
-      };
-      const primaryUs = allUs.filter((u) => compactKeys.has(u.key));
-      const usPills = (primaryUs.length ? primaryUs : allUs.slice(0, 5)).map(renderUsPill).join("");
-      const marginTxt = tw.margin_chg_1d_yi != null
-        ? `融資 ${tw.margin_chg_1d_yi > 0 ? "+" : ""}${tw.margin_chg_1d_yi}億`
-        : "";
-      document.getElementById("macro-strip").innerHTML = `
-        <span class="badge ${riskCls}">🌍 ${esc(m.risk_tone || m.risk_light || "NEUTRAL")}</span>
-        <span class="badge badge-blue">🇹🇼 ${esc(tw.light_text || "🟡黃燈")} · 上限 ${esc(tw.recommended_max_exposure_pct ?? 60)}%</span>
-        ${usPills}
-        ${marginTxt ? `<span class="badge badge-muted">${esc(marginTxt)}</span>` : ""}
-        <span style="margin-left:auto;color:var(--text-dim);font-size:11.5px;">${state.macroExpanded ? "▲ 收合" : "▼ 全部指標與要聞"}</span>
-      `;
+      const lightIcon = (String(tw.light_text || "").match(/🔴|🟡|🟢/u) || ["⚪"])[0];
+      const cap = tw.recommended_max_exposure_pct;
+      const pill = document.getElementById("macro-strip");
+      pill.innerHTML = `🇹🇼 ${lightIcon} ${cap != null ? `≤${esc(cap)}%` : "--"}<span class="pill-extra"> · 🌍 ${esc(m.risk_light || "NEUTRAL")}</span> ▾`;
+      pill.setAttribute("aria-expanded", String(state.macroExpanded));
       const md = document.getElementById("macro-detail");
-      if (state.macroExpanded) {
-        md.classList.remove("hidden");
-        const allPills = allUs.length > primaryUs.length
-          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">${allUs.map(renderUsPill).join("")}</div>`
-          : "";
-        const traj = (m.trajectory_lines || []).map((t) => `<div>${esc(t)}</div>`).join("");
-        const news = (m.headlines || []).map((n) => `<div>• ${esc(n.title)} <span style="color:var(--text-dim);">[${esc(n.source || "")} ${esc(n.pub_time || "")}]</span></div>`).join("");
-        md.innerHTML = `
-          ${allPills}
-          <div><strong>台股雙核心摘要：</strong>${esc(tw.summary || "無")}</div>
-          ${m.risk_note ? `<div style="margin-top:4px;"><strong>國際盤解讀：</strong>${esc(m.risk_note)}</div>` : ""}
-          ${traj ? `<div style="margin-top:6px;"><strong>近 3~5 日美股軌跡：</strong>${traj}</div>` : ""}
-          ${news ? `<div style="margin-top:6px;"><strong>近 48h 國際要聞：</strong>${news}</div>` : ""}
-        `;
-      } else {
-        md.classList.add("hidden");
-      }
+      md.classList.toggle("hidden", !state.macroExpanded);
+      md.innerHTML = state.macroExpanded ? macroDetailHtml() : "";
 
       document.querySelectorAll("[data-gap-preset]").forEach((btn) => {
         btn.classList.toggle("active", Number(btn.dataset.gapPreset) === Number(state.gapPct));
       });
+
+      // 模擬中固定提示，避免把試算數字當成實際行情
+      const ovCount = Object.keys(state.priceOverrides).length;
+      const chip = document.getElementById("sim-chip");
+      const simParts = [
+        state.gapPct !== 0 ? `模擬開盤 ${fmtPct(state.gapPct)}` : "",
+        ovCount ? `試撮覆寫 ${ovCount} 檔` : "",
+      ].filter(Boolean);
+      chip.classList.toggle("hidden", !simParts.length);
+      chip.textContent = simParts.length ? `⚡ ${simParts.join("・")} ✕` : "";
+      document.getElementById("gap-bar").classList.toggle("hidden", !state.gapOpen);
+      document.getElementById("btn-gap-toggle").setAttribute("aria-expanded", String(state.gapOpen));
 
       // Gap impact summary
       const allEff = (d.holdings || []).map(computeEffectiveHolding);
@@ -1115,14 +1113,46 @@
       } else {
         simEl.innerHTML = `<span class="desktop-only">拖曳滑桿可依各股 60 日 Beta 即時模擬開盤跳空觸價預警</span>`;
       }
-      const ovKeys = Object.keys(state.priceOverrides);
       const ovHint = document.getElementById("override-hint");
-      if (ovKeys.length > 0) {
-        ovHint.textContent = `⚡ 已手動覆寫 ${ovKeys.length} 檔試撮/盤中現價（點擊價位可清除）`;
+      if (ovCount > 0) {
+        ovHint.textContent = `⚡ 已手動覆寫 ${ovCount} 檔試撮/盤中現價（點擊價位可清除）`;
         ovHint.classList.remove("hidden");
       } else {
         ovHint.classList.add("hidden");
       }
+
+      document.getElementById("market-card").innerHTML = `
+        <div class="section-hdr"><h3 class="section-title">🧭 盤勢總覽</h3>
+          <span class="badge badge-blue">🇹🇼 ${esc(tw.light_text || "燈號未知")} · 上限 ${cap != null ? `${esc(cap)}%` : "--"}</span></div>
+        <div style="font-size:12.5px;color:var(--text-muted);line-height:1.65;">${macroDetailHtml()}</div>`;
+    }
+
+    function macroDetailHtml() {
+      const m = (state.latest && state.latest.macro) || {};
+      const tw = m.tw_regime || {};
+      const riskCls = m.risk_light === "RISK_ON" ? "badge-green" : (m.risk_light === "RISK_OFF" ? "badge-red" : "badge-amber");
+      const renderUsPill = (u) => {
+        const c = u.change_pct > 0 ? "up" : (u.change_pct < 0 ? "down" : "flat");
+        const valStr = (u.key === "VIX" || u.key === "USDTWD" || u.key === "TNX" || u.key === "DXY") && u.price != null
+          ? `${u.price} (${fmtPct(u.change_pct)})`
+          : fmtPct(u.change_pct);
+        return `<span class="badge badge-muted">${esc(u.label)} <span class="${c} num">${esc(valStr)}</span></span>`;
+      };
+      const margin = tw.margin_chg_1d_yi;
+      const marginTxt = margin != null ? `融資 ${margin > 0 ? "▲" : margin < 0 ? "▼" : ""}${Math.abs(margin)}億` : "";
+      const traj = (m.trajectory_lines || []).map((t) => `<div>${esc(t)}</div>`).join("");
+      const news = (m.headlines || []).map((n) => `<div>• ${esc(n.title)} <span style="color:var(--text-dim);">[${esc(n.source || "")} ${esc(n.pub_time || "")}]</span></div>`).join("");
+      return `
+        <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
+          <span class="badge ${riskCls}">🌍 ${esc(m.risk_tone || m.risk_light || "NEUTRAL")}</span>
+          ${(m.us_indices || []).map(renderUsPill).join("")}
+          ${marginTxt ? `<span class="badge badge-muted">${esc(marginTxt)}</span>` : ""}
+        </div>
+        <div><strong>台股雙核心摘要：</strong>${esc(tw.summary || "無")}</div>
+        ${m.risk_note ? `<div style="margin-top:4px;"><strong>國際盤解讀：</strong>${esc(m.risk_note)}</div>` : ""}
+        ${traj ? `<div style="margin-top:6px;"><strong>近 3~5 日美股軌跡：</strong>${traj}</div>` : ""}
+        ${news ? `<div style="margin-top:6px;"><strong>近 48h 國際要聞：</strong>${news}</div>` : ""}
+      `;
     }
 
     function renderKpis() {
@@ -1136,32 +1166,38 @@
       const baseMv = list.reduce((s, h) => s + Number(h.market_value || 0), 0);
       const simDiff = mv - baseMv;
 
+      // 摘要條：只呈現資料中既有的金額與上限，不在前端推算曝險百分比
+      const tw = (d.macro && d.macro.tw_regime) || {};
+      const cap = tw.recommended_max_exposure_pct;
+      const swing = (d.holdings || []).filter((h) => h.pool_type === "SWING").map(computeEffectiveHolding);
+      const swingPool = (d.summary && d.summary.swing_pool) || {};
+      const swingMv = swing.some((h) => h.isSimulated) ? swing.reduce((s, h) => s + h.effMarketValue, 0) : swingPool.market_value;
+      document.getElementById("kpi-grid").innerHTML = `
+        <span>市值 <strong class="num money">${fmtMoney(mv)}</strong>${simDiff !== 0 ? ` <span class="${clsBySign(simDiff)} num money">（模擬 ${fmtMoney(simDiff, true)}）</span>` : ""}</span>
+        <span>未實現 <strong class="num ${clsBySign(upct)}">${fmtPct(upct)}</strong> <span class="${clsBySign(upnl)} num money">${fmtMoney(upnl, true)}</span></span>
+        <span>波段市值 <strong class="num money">${fmtMoney(swingMv)}</strong></span>
+        <span>今日上限 <strong class="num">${cap != null ? `${esc(cap)}%` : "--"}</strong></span>
+      `;
+
       const sum = d.summary || {};
       const exp = d.exposure_matrix || {};
       const maxSecW = Number(exp.max_sector_weight_pct || 0);
       const highCorrCnt = (exp.high_corr_pairs || []).length;
-      const recCap = (d.macro && d.macro.tw_regime && d.macro.tw_regime.recommended_max_exposure_pct) || 60;
-
-      document.getElementById("kpi-grid").innerHTML = `
+      document.getElementById("perf-kpis").innerHTML = `
         <div class="card">
-          <div class="kpi-label">總市值（${list.length} 檔）</div>
-          <div class="kpi-val num money">${fmtMoney(mv)}</div>
-          <div class="kpi-sub">成本 <span class="num money">${fmtMoney(cb)}</span>${simDiff !== 0 ? ` · <span class="${clsBySign(simDiff)} num">模擬 ${fmtMoney(simDiff, true)}</span>` : ""}</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label">帳面未實現損益</div>
-          <div class="kpi-val num ${clsBySign(upnl)}"><span class="money">${fmtMoney(upnl, true)}</span></div>
-          <div class="kpi-sub">報酬率 <strong class="num ${clsBySign(upct)}">${fmtPct(upct)}</strong> · 基準 ${esc(d.price_as_of_date || "--")}</div>
-        </div>
-        <div class="card">
-          <div class="kpi-label">本年已實現 (YTD) &amp; 紀律</div>
+          <div class="kpi-label">本年已實現 (YTD)</div>
           <div class="kpi-val num ${clsBySign(sum.ytd_realized_pnl)}"><span class="money">${fmtMoney(sum.ytd_realized_pnl || 0, true)}</span></div>
-          <div class="kpi-sub">勝率 <strong>${fmtNum(sum.closed_win_rate_pct || 0, 1)}%</strong> · 知行合一 <strong>${fmtNum(sum.discipline_compliance_pct ?? 100, 1)}%</strong></div>
+          <div class="kpi-sub">持股成本 <span class="num money">${fmtMoney(cb)}</span> · 基準 ${esc(d.price_as_of_date || "--")}</div>
+        </div>
+        <div class="card">
+          <div class="kpi-label">勝率與紀律</div>
+          <div class="kpi-val num">${fmtNum(sum.closed_win_rate_pct || 0, 1)}%</div>
+          <div class="kpi-sub">知行合一 <strong>${fmtNum(sum.discipline_compliance_pct ?? 100, 1)}%</strong></div>
         </div>
         <div class="card">
           <div class="kpi-label">族群集中度</div>
           <div class="kpi-val num">${maxSecW >= 35 ? `<span class="warn">⚠️ ${fmtNum(maxSecW, 1)}%</span>` : `${fmtNum(maxSecW, 1)}%`}</div>
-          <div class="kpi-sub">${esc(exp.max_sector_name || "無")} · 上限 ${recCap}% · 高相關 ${highCorrCnt} 對</div>
+          <div class="kpi-sub">${esc(exp.max_sector_name || "無")}${cap != null ? ` · 上限 ${esc(cap)}%` : ""} · 高相關 ${highCorrCnt} 對</div>
         </div>
       `;
     }
@@ -1277,9 +1313,45 @@
       modal.classList.remove("hidden");
     }
 
+    const isActionableStar = (o) => !o.already_held
+      && o.order_ticket_eligible !== false
+      && ["EXECUTE", "DOWNGRADE_DEEP"].includes(String(o.morning_verdict || "").toUpperCase());
+
+    function isoWeekOf(iso) {
+      const d = new Date(`${iso}T00:00:00Z`);
+      if (Number.isNaN(d.getTime())) return "";
+      d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+      const year = d.getUTCFullYear();
+      const week = Math.ceil(((d - Date.UTC(year, 0, 1)) / 86400000 + 1) / 7);
+      return `${year}-W${String(week).padStart(2, "0")}`;
+    }
+
+    // 本週尚未買進且低點訊號已觸發時才提示；建議股數必須是本週的評估結果
+    function renderDcaHint() {
+      const dca = (state.latest && state.latest.dca_0050) || {};
+      const fresh = isoWeekOf(dca.eval_date || "") === dca.iso_year_week;
+      const due = fresh && !dca.already_bought_this_week && dca.week_status === "TRIGGERED" && Number(dca.suggested_shares) > 0;
+      const hint = document.getElementById("dca-hint");
+      hint.classList.toggle("hidden", !due);
+      hint.textContent = due ? `🎯 0050 本週可加碼 ${fmtNum(dca.suggested_shares)} 股 ›` : "";
+    }
+
+    // 非綠燈日附上晨報的總曝險指示原文
+    function starDefenseHtml() {
+      const d = state.latest || {};
+      const tw = (d.macro && d.macro.tw_regime) || {};
+      const light = String(tw.light_text || "");
+      const word = light.includes("🔴") ? "🔴 防守日" : light.includes("🟡") ? "🟡 保守日" : "";
+      if (!word) return "";
+      const directive = (d.morning_brief_overview || {}).portfolio_exposure_directive;
+      const cap = tw.recommended_max_exposure_pct;
+      return `<div class="defense-line">${word}：${esc(directive || (cap != null ? `總倉位 ≤ ${cap}%` : "請控制總倉位"))}</div>`;
+    }
+
     function renderBattleQueue() {
       const d = state.latest;
       if (!d) return;
+      renderDcaHint();
       const ov = d.morning_brief_overview || {};
       const briefEl = document.getElementById("brief-card");
       const modeLabels = {
@@ -1319,6 +1391,7 @@
 
       const holdings = getFilteredHoldings();
       const opps = d.opportunity_pool || [];
+      const stars = state.pool === "long_term" ? [] : opps.filter(isActionableStar);
       const checklist = loadChecklist();
       const groups = { P0: [], P1: [], P2: [], P3: [] };
       holdings.forEach((h) => (groups[h.effPriority] || groups.P3).push(h));
@@ -1327,10 +1400,9 @@
       const swingCount = holdings.filter((h) => h.pool_type === "SWING").length;
       if (holdings.length === 0 || (state.pool !== "long_term" && swingCount === 0)) {
         const oppHint = opps.length > 0
-          ? `昨晚投資委員會嚴選了 <strong>${opps.length} 檔新星</strong>，已於下方「嚴選新星機會池」與頂部「📋 掛單票匣」完成盤前隔夜校準。`
+          ? `目前無波段持股。昨晚投資委員會嚴選 <strong>${opps.length} 檔新星</strong>，其中 ${stars.length} 檔可進場。`
           : `目前無未平倉波段追蹤持股，保持現金紀律觀望。`;
         qContainer.innerHTML = `<div class="alert-bar ${opps.length ? "alert-amber" : "alert-green"}" style="margin-top:10px;"><div>${opps.length ? "🌟" : "🟢"} ${oppHint}</div></div>`;
-        if (holdings.length === 0) return;
       } else if (groups.P0.length === 0 && groups.P1.length === 0 && groups.P2.length === 0) {
         qContainer.innerHTML = `<div class="alert-bar alert-green" style="margin-top:10px;">🟢 今日全數持股安全續抱，無急迫 P0～P2 掛單動作（下方可展開 P3 續抱明細）。</div>`;
       } else {
@@ -1344,7 +1416,19 @@
         { key: "P3", cls: "q-p3", title: "⚪ P3 續抱與觀察區" },
       ];
 
+      const appendStars = () => {
+        if (!stars.length) return;
+        const wrap = document.createElement("div");
+        wrap.className = "queue-group";
+        wrap.innerHTML = `
+          <div class="queue-group-hdr q-p3"><span>🌟 新星可進場（${stars.length} 檔）</span></div>
+          ${starDefenseHtml()}
+          <div class="action-cards">${stars.map((o) => renderOppCard(o)).join("")}</div>`;
+        qContainer.appendChild(wrap);
+      };
+
       defs.forEach((g) => {
+        if (g.key === "P3") appendStars(); // 新星組排在 P2 之後、續抱區之前
         const items = groups[g.key];
         if (!items.length) return;
         // Move checked items to bottom
@@ -1557,9 +1641,11 @@
         ${smileSvg}
       `;
 
-      // Right: Opportunity Pool with v7.0 Playbooks, v7.1 07:30 Verdicts & Weakest-Holding Swap Pairing
-      const opps = d.opportunity_pool || [];
-      const portalUrl = d.public_portal_base_url ? `${d.public_portal_base_url}/` : "../";
+      renderStars();
+    }
+
+    // 新星卡：行動佇列、其餘新星清單與抽屜共用
+    function renderOppCard(o, { inDrawer = false } = {}) {
       const verdictBadgeCls = {
         EXECUTE: "badge-green",
         DOWNGRADE_DEEP: "badge-amber",
@@ -1578,12 +1664,6 @@
         UNVERIFIED_MANUAL_CHECK: "⚠️ 隔夜未覆核・人工確認",
         STALE_EXPIRED: "⌛ 選股過期",
       };
-      document.getElementById("opportunity-card").innerHTML = `
-        <div class="section-hdr">
-          <h3 class="section-title">🌟 昨晚 AI 嚴選新星 &amp; 盤前校準</h3>
-          <a class="btn" style="height:28px;font-size:12px;" href="${esc(portalUrl)}" target="_blank" rel="noopener noreferrer">🌐 公開總部</a>
-        </div>
-        ${!opps.length ? `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過投資委員會審計之新星標的（或大盤防禦空手觀望中）。</div>` : opps.map((o) => {
           const ex = o.exposure_check || {};
           const badgeCls = o.already_held ? "badge-purple"
             : ex.status === "SECTOR_OR_CORR_FULL_SWAP_ONLY" ? "badge-red"
@@ -1622,7 +1702,7 @@
             : (adjW != null ? `權重 ${adjW}%` : "");
 
           return `
-            <div class="opp-card" style="${isTicketBlocked ? "opacity:0.68;border-color:rgba(239,68,68,0.35);" : ""}">
+            <div class="opp-card" ${inDrawer ? "" : `data-open-stock="${esc(o.stock_id)}"`} style="${isTicketBlocked ? "opacity:0.68;border-color:rgba(239,68,68,0.35);" : ""}">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <strong>${esc(o.stock_id)} ${esc(o.stock_name)}</strong>
@@ -1663,8 +1743,37 @@
               ` : ""}
             </div>
           `;
-        }).join("")}
-      `;
+    }
+
+    function renderStars() {
+      const d = state.latest;
+      if (!d) return;
+      const opps = d.opportunity_pool || [];
+      const portalUrl = d.public_portal_base_url ? `${d.public_portal_base_url}/` : "../";
+      const mobile = window.innerWidth <= 768;
+      const actionable = opps.filter(isActionableStar);
+      const rest = opps.filter((o) => !isActionableStar(o));
+      const header = `
+        <div class="section-hdr">
+          <h3 class="section-title">🌟 昨晚 AI 嚴選新星</h3>
+          <a class="btn" style="height:28px;font-size:12px;" href="${esc(portalUrl)}" target="_blank" rel="noopener noreferrer">🌐 公開總部</a>
+        </div>`;
+      const restTitle = `其餘新星（未放行／否決／過期／倉位已滿） ${rest.length} 檔`;
+      const cards = (list) => list.map((o) => renderOppCard(o)).join("");
+      let body;
+      if (!opps.length) {
+        body = `<div style="color:var(--text-muted);font-size:13px;padding:14px 0;">昨晚無通過投資委員會審計之新星標的（或大盤防禦空手觀望中）。</div>`;
+      } else if (mobile) {
+        body = `${actionable.length ? `${starDefenseHtml()}${cards(actionable)}` : ""}
+          ${rest.length ? `<div style="font-size:12.5px;color:var(--text-muted);margin:12px 0 8px;font-weight:700;">${restTitle}</div>${cards(rest)}` : ""}`;
+      } else {
+        body = rest.length
+          ? `<details id="stars-rest" ${state.starsOpen ? "open" : ""}><summary style="cursor:pointer;font-weight:700;font-size:13px;margin-bottom:8px;">${restTitle}</summary>${cards(rest)}</details>`
+          : `<div style="color:var(--text-muted);font-size:13px;">新星皆已列入上方「可進場」。</div>`;
+      }
+      document.getElementById("opportunity-card").innerHTML = header + body;
+      const det = document.getElementById("stars-rest");
+      if (det) det.addEventListener("toggle", () => { state.starsOpen = det.open; });
     }
 
     function buildSmileCurveSvg(points) {
@@ -1703,22 +1812,94 @@
     }
 
     // ---------- Drilldown Drawer ----------
-    function openDrawer(stockId) {
+    // 個股代號只放在記憶體狀態：歷史紀錄僅記「抽屜已開」，不含代號、不改網址
+    const drawerOpen = () => !document.getElementById("drawer-backdrop").classList.contains("hidden");
+
+    function openDrawer(stockId, originEl) {
+      const scope = originEl && originEl.closest("#queue-container, #holdings-tbody, #opportunity-card");
+      if (scope) {
+        state.drawerOrigin = scope.id;
+        state.drawerList = [...new Set([...scope.querySelectorAll("[data-open-stock]")]
+          .filter((el) => el.offsetParent !== null)
+          .map((el) => el.dataset.openStock))];
+      }
+      const wasOpen = drawerOpen();
       state.selectedStockId = stockId;
       document.getElementById("drawer-backdrop").classList.remove("hidden");
+      if (!wasOpen && !(history.state && history.state.drawer)) history.pushState({ drawer: true }, "");
       renderHoldingsTable();
       renderDrawer();
+      if (!wasOpen) focusDrawerTitle();
     }
 
+    function focusDrawerTitle() {
+      const title = document.getElementById("drawer-title");
+      if (title) title.focus({ preventScroll: true });
+    }
+
+    // 使用者主動關閉走 history.back()，歷史紀錄才不會多一筆
     function closeDrawer() {
+      if (!drawerOpen()) return;
+      if (history.state && history.state.drawer) history.back();
+      else hideDrawer();
+    }
+
+    function hideDrawer() {
+      if (!drawerOpen()) return;
+      const sid = state.selectedStockId;
       state.selectedStockId = null;
       document.getElementById("drawer-backdrop").classList.add("hidden");
       renderHoldingsTable();
+      const scope = state.drawerOrigin ? document.getElementById(state.drawerOrigin) : null;
+      const card = scope && sid && scope.querySelector(`[data-open-stock="${CSS.escape(sid)}"]`);
+      if (card) {
+        if (!card.hasAttribute("tabindex")) card.tabIndex = -1;
+        card.focus({ preventScroll: true });
+      }
+    }
+    window.addEventListener("popstate", hideDrawer);
+
+    function stepDrawer(step) {
+      const idx = state.drawerList.indexOf(state.selectedStockId);
+      const next = state.drawerList[idx + step];
+      if (idx < 0 || !next) return;
+      state.selectedStockId = next;
+      renderHoldingsTable();
+      renderDrawer();
+      focusDrawerTitle();
+    }
+
+    function renderDrawerPosition() {
+      const idx = state.drawerList.indexOf(state.selectedStockId);
+      document.getElementById("drawer-pos").textContent = idx >= 0 ? `${idx + 1} / ${state.drawerList.length}` : "";
+      document.getElementById("btn-drawer-prev").disabled = idx <= 0;
+      document.getElementById("btn-drawer-next").disabled = idx < 0 || idx >= state.drawerList.length - 1;
+    }
+
+    // 尚未持有的新星沒有建倉記憶與流水帳，只顯示劇本卡
+    function renderStarDrawer(o) {
+      document.getElementById("drawer-hdr").innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+          <div>
+            <strong id="drawer-title" tabindex="-1" style="font-size:18px;">${esc(o.stock_id)} ${esc(o.stock_name)}</strong>
+            <span class="badge badge-blue">🌟 新星</span>
+          </div>
+          <button id="btn-close-drawer" class="btn">✕ 返回</button>
+        </div>`;
+      document.getElementById("btn-close-drawer").addEventListener("click", closeDrawer);
+      document.getElementById("drawer-body").innerHTML = `${starDefenseHtml()}${renderOppCard(o, { inDrawer: true })}`;
     }
 
     function renderDrawer() {
       if (!state.selectedStockId || !state.latest) return;
+      renderDrawerPosition();
       const raw = (state.latest.holdings || []).find((x) => x.stock_id === state.selectedStockId);
+      const star = raw ? null : (state.latest.opportunity_pool || []).find((x) => x.stock_id === state.selectedStockId);
+      document.getElementById("drawer-tabs").classList.toggle("hidden", Boolean(star));
+      if (star) {
+        renderStarDrawer(star);
+        return;
+      }
       if (!raw) {
         closeDrawer();
         return;
@@ -1732,7 +1913,7 @@
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
           <div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <strong style="font-size:18px;">${esc(h.stock_id)} ${esc(h.stock_name)}</strong>
+              <strong id="drawer-title" tabindex="-1" style="font-size:18px;">${esc(h.stock_id)} ${esc(h.stock_name)}</strong>
               <span class="badge badge-blue">${esc(h.action_tag)}</span>
               ${resel.is_reselected ? `<span class="badge badge-purple">🔥 昨晚再度入榜</span>` : ""}
               ${disc.status === "UNEXECUTED_STOP" ? `<span class="badge badge-red">⚠️ 破線未砍</span>` : ""}
@@ -2365,43 +2546,23 @@
 
     function applyMobileAndMainView() {
       const isMobile = window.innerWidth <= 768;
-      const battleWrap = document.getElementById("view-battle-wrap");
-      const perfWrap = document.getElementById("view-perf-wrap");
-      const secMacroGap = document.getElementById("sec-macro-gap");
-      const secKpi = document.getElementById("sec-kpi");
-      const secQueue = document.getElementById("sec-queue");
-      const secHoldings = document.getElementById("sec-holdings");
-      const secZone5 = document.getElementById("sec-zone5");
-
+      const show = (id, on) => document.getElementById(id).classList.toggle("hidden", !on);
+      let view = state.mainView;
       if (isMobile) {
-        if (secMacroGap) secMacroGap.classList.toggle("hidden", state.mobileTab !== "battle");
-        if (state.mobileTab === "perf") {
-          battleWrap.classList.add("hidden");
-          perfWrap.classList.remove("hidden");
-          renderPerfAndRisk();
-        } else {
-          battleWrap.classList.remove("hidden");
-          perfWrap.classList.add("hidden");
-          secKpi.classList.toggle("hidden", state.mobileTab !== "battle");
-          secQueue.classList.toggle("hidden", state.mobileTab !== "battle");
-          secHoldings.classList.toggle("hidden", state.mobileTab !== "holdings");
-          secZone5.classList.toggle("hidden", state.mobileTab !== "dca");
-        }
-        document.querySelectorAll(".mnav-btn").forEach((b) => b.classList.toggle("active", b.dataset.mtab === state.mobileTab));
-      } else {
-        secKpi.classList.remove("hidden");
-        secQueue.classList.remove("hidden");
-        secHoldings.classList.remove("hidden");
-        secZone5.classList.remove("hidden");
-        const isPerf = state.mainView === "perf";
-        if (secMacroGap) secMacroGap.classList.toggle("hidden", isPerf);
-        battleWrap.classList.toggle("hidden", isPerf);
-        perfWrap.classList.toggle("hidden", !isPerf);
-        document.querySelectorAll("[data-main-view]").forEach((b) => {
-          b.classList.toggle("btn-primary", b.dataset.mainView === state.mainView);
-        });
-        if (isPerf) renderPerfAndRisk();
+        view = state.mobileTab === "more" ? (state.mainView === "perf" ? "perf" : "market") : "battle";
       }
+      show("view-battle-wrap", view === "battle");
+      show("view-market-wrap", view === "market");
+      show("view-perf-wrap", view === "perf");
+      show("view-tabs", !isMobile || state.mobileTab === "more");
+      show("sec-kpi", !isMobile || state.mobileTab === "battle");
+      show("sec-queue", !isMobile || state.mobileTab === "battle");
+      show("sec-holdings", !isMobile || state.mobileTab === "holdings");
+      // 電腦版「其餘新星」收在持股表下方；手機獨立成一個分頁
+      show("sec-stars", !isMobile || state.mobileTab === "stars");
+      document.querySelectorAll("[data-main-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mainView === view)));
+      document.querySelectorAll(".mnav-btn").forEach((b) => b.classList.toggle("active", b.dataset.mtab === state.mobileTab));
+      if (view === "perf") renderPerfAndRisk();
     }
 
     function renderAll() {
@@ -2643,6 +2804,38 @@
       state.macroExpanded = !state.macroExpanded;
       renderTopMeta();
     });
+    document.getElementById("btn-gap-toggle").addEventListener("click", () => {
+      state.gapOpen = !state.gapOpen;
+      renderTopMeta();
+    });
+    document.getElementById("sim-chip").addEventListener("click", () => {
+      document.getElementById("btn-gap-reset").click();
+    });
+    document.getElementById("dca-hint").addEventListener("click", () => {
+      state.mainView = "market";
+      state.mobileTab = "more";
+      applyMobileAndMainView();
+      window.scrollTo(0, 0);
+    });
+    document.getElementById("btn-drawer-prev").addEventListener("click", () => stepDrawer(-1));
+    document.getElementById("btn-drawer-next").addEventListener("click", () => stepDrawer(1));
+    // 手機左右滑切換個股；避開螢幕邊緣（系統返回手勢）與可橫向捲動區塊
+    let swipeStart = null;
+    const drawerBody = document.getElementById("drawer-body");
+    drawerBody.addEventListener("touchstart", (e) => {
+      const t = e.touches[0];
+      const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
+      const scroller = e.target.closest(".table-wrap, input");
+      swipeStart = edge || scroller ? null : { x: t.clientX, y: t.clientY };
+    }, { passive: true });
+    drawerBody.addEventListener("touchend", (e) => {
+      if (!swipeStart) return;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - swipeStart.x;
+      const dy = t.clientY - swipeStart.y;
+      swipeStart = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 2) stepDrawer(dx < 0 ? 1 : -1);
+    }, { passive: true });
     document.getElementById("pool-pills").addEventListener("click", (e) => {
       const btn = e.target.closest("[data-pool]");
       if (!btn) return;
@@ -2708,9 +2901,9 @@
         toggleChecklist(chk.dataset.chkStock);
         return;
       }
-      if (e.target.closest("[data-stop-prop]")) return;
+      if (e.target.closest("[data-stop-prop], a, summary, details")) return;
       const openEl = e.target.closest("[data-open-stock]");
-      if (openEl) openDrawer(openEl.dataset.openStock);
+      if (openEl) openDrawer(openEl.dataset.openStock, openEl);
     });
 
     // Desktop Keyboard Shortcuts (J/K, Esc, /, H, O)
@@ -2733,17 +2926,30 @@
       } else if (e.key.toLowerCase() === "o") {
         openOrderTicketModal();
       } else if (e.key.toLowerCase() === "j" || e.key.toLowerCase() === "k") {
+        if (drawerOpen()) {
+          stepDrawer(e.key.toLowerCase() === "j" ? 1 : -1);
+          return;
+        }
         const list = getFilteredHoldings();
         if (!list.length) return;
         const idx = list.findIndex((x) => x.stock_id === state.selectedStockId);
         const nextIdx = e.key.toLowerCase() === "j"
           ? (idx < 0 ? 0 : (idx + 1) % list.length)
           : (idx <= 0 ? list.length - 1 : idx - 1);
-        openDrawer(list[nextIdx].stock_id);
+        openDrawer(list[nextIdx].stock_id, document.querySelector("#holdings-tbody [data-open-stock]"));
       }
     });
 
-    window.addEventListener("resize", () => { if (state.latest) applyMobileAndMainView(); });
+    let lastMobile = window.innerWidth <= 768;
+    window.addEventListener("resize", () => {
+      if (!state.latest) return;
+      const mobile = window.innerWidth <= 768;
+      if (mobile !== lastMobile) {
+        lastMobile = mobile;
+        renderStars();
+      }
+      applyMobileAndMainView();
+    });
 
     tryAutoUnlock();
   })();
