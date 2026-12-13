@@ -628,6 +628,8 @@ class TestMyStockBusinessLogicAndEndToEnd(unittest.TestCase):
         self.assertIn("default-src 'self'", html_text)
         self.assertIn("connect-src 'self'", html_text)
         self.assertIn('content="noindex, nofollow, noarchive"', html_text)
+        # 私人頁不得帶分享預覽標籤，避免加密內容外洩到連結預覽
+        self.assertNotIn('property="og:', html_text)
         # 2. Zero external script/stylesheet/CDN imports
         self.assertNotIn("https://cdn.", html_text)
         self.assertNotIn("https://unpkg.", html_text)
