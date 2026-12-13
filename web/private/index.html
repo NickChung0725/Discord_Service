@@ -53,6 +53,7 @@
     .up { color: #f87171; } /* 台股紅漲 */
     .down { color: #34d399; } /* 台股綠跌 */
     .flat { color: var(--text-muted); }
+    .warn { color: var(--amber-text); } /* 警戒：不借用漲跌色 */
 
     /* Lock Screen */
     #lock-screen {
@@ -674,15 +675,18 @@
     function fmtMoney(n, signed = false) {
       if (n === null || n === undefined || Number.isNaN(Number(n))) return "--";
       const val = Math.round(Number(n));
-      const prefix = signed && val > 0 ? "+" : (val < 0 ? "-" : "");
+      const prefix = signed
+        ? (val > 0 ? "▲ " : val < 0 ? "▼ " : "")
+        : (val < 0 ? "-" : "");
       return `${prefix}NT$ ${Math.abs(val).toLocaleString("zh-TW")}`;
     }
 
     function fmtPct(n, signed = true) {
       if (n === null || n === undefined || Number.isNaN(Number(n))) return "--";
       const num = Number(n);
-      const s = signed && num > 0 ? "+" : "";
-      return `${s}${num.toFixed(2)}%`;
+      if (!signed) return `${num.toFixed(2)}%`;
+      // 紅漲綠跌之外固定帶 ▲▼，色盲或強光下也能分辨方向
+      return `${num > 0 ? "▲" : num < 0 ? "▼" : ""}${Math.abs(num).toFixed(2)}%`;
     }
 
     function clsBySign(n) {
@@ -1156,7 +1160,7 @@
         </div>
         <div class="card">
           <div class="kpi-label">族群集中度</div>
-          <div class="kpi-val num">${maxSecW >= 35 ? `<span class="up">⚠️ ${fmtNum(maxSecW, 1)}%</span>` : `${fmtNum(maxSecW, 1)}%`}</div>
+          <div class="kpi-val num">${maxSecW >= 35 ? `<span class="warn">⚠️ ${fmtNum(maxSecW, 1)}%</span>` : `${fmtNum(maxSecW, 1)}%`}</div>
           <div class="kpi-sub">${esc(exp.max_sector_name || "無")} · 上限 ${recCap}% · 高相關 ${highCorrCnt} 對</div>
         </div>
       `;
@@ -1496,8 +1500,8 @@
             <td>
               ${mem ? `
                 <div class="num" style="font-size:11.5px;display:flex;gap:8px;margin-bottom:5px;">
-                  <span>距防 <strong class="${h.effToStopPct !== null && h.effToStopPct >= -2 ? "up" : ""}">${h.effToStopPct !== null ? fmtPct(h.effToStopPct) : "--"}</strong></span>
-                  <span>距${targetLabel} <strong class="down">${distTarget !== null ? fmtPct(distTarget) : "--"}</strong></span>
+                  <span>距防 <strong class="${h.effToStopPct !== null && h.effToStopPct >= -2 ? "warn" : ""}">${h.effToStopPct !== null ? fmtPct(h.effToStopPct) : "--"}</strong></span>
+                  <span>距${targetLabel} <strong>${distTarget !== null ? fmtPct(distTarget) : "--"}</strong></span>
                 </div>
                 <div class="gauge-track" title="防守 ${stopPx} ── 現價 ${h.effPrice} ── ${targetLabel} ${targetPx}">
                   <div class="gauge-fill" style="width:${pctPos}%;"></div>
@@ -2220,7 +2224,7 @@
             return `<div>
               <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px;">
                 <span><strong>${esc(s.sector)}</strong> <span style="color:var(--text-dim);font-size:11.5px;">(${esc((s.stocks || []).join("、"))})</span></span>
-                <strong class="num ${over ? "up" : ""}">${fmtNum(s.weight_pct, 1)}% ${over ? "⚠️" : ""}</strong>
+                <strong class="num ${over ? "warn" : ""}">${fmtNum(s.weight_pct, 1)}% ${over ? "⚠️" : ""}</strong>
               </div>
               <div style="position:relative;height:10px;background:#1e293b;border-radius:99px;overflow:hidden;">
                 <div style="width:${barW}%;height:100%;background:${over ? "#ef4444" : "#3b82f6"};"></div>
@@ -2242,7 +2246,7 @@
             ${pairs.map((p) => `
               <div style="display:flex;justify-content:space-between;padding:8px 10px;background:var(--surface-3);border:1px solid ${p.corr_60d >= 0.8 ? "rgba(239,68,68,0.45)" : "rgba(245,158,11,0.4)"};border-radius:8px;font-size:13px;">
                 <span>${esc(p.stock_a)} ${esc(p.name_a)} ⇄ ${esc(p.stock_b)} ${esc(p.name_b)}</span>
-                <strong class="num ${p.corr_60d >= 0.8 ? "up" : ""}">Corr = ${p.corr_60d.toFixed(2)}</strong>
+                <strong class="num ${p.corr_60d >= 0.8 ? "warn" : ""}">Corr = ${p.corr_60d.toFixed(2)}</strong>
               </div>
             `).join("")}
           </div>
@@ -2278,7 +2282,7 @@
           <div class="card" style="background:var(--surface-3);">
             <div class="kpi-label">停損紀律 / 凹單次數</div>
             <div class="kpi-val num">${ds.stop_execution_rate_pct != null ? `${ds.stop_execution_rate_pct}%` : "無觸發"}</div>
-            <div class="kpi-sub">破線未砍次數：<strong class="${(ds.unexecuted_stop_count || 0) > 0 ? "up" : ""}">${ds.unexecuted_stop_count || 0} 次</strong></div>
+            <div class="kpi-sub">破線未砍次數：<strong class="${(ds.unexecuted_stop_count || 0) > 0 ? "warn" : ""}">${ds.unexecuted_stop_count || 0} 次</strong></div>
           </div>
           <div class="card" style="background:var(--surface-3);">
             <div class="kpi-label">實盤已平倉勝率 / PF</div>

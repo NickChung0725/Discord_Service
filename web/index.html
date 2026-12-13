@@ -20,7 +20,8 @@
     .num, table, strong { font-variant-numeric: tabular-nums; }
     .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(20,30,50,.06); }
     .note { color: var(--mut); font-size: 12.5px; }
-    .red { color: var(--red); } .grn { color: var(--grn); } .yel { color: var(--yel); }
+    /* 價格漲跌與損益一律紅漲綠跌（另加 ▲▼）；警戒一律琥珀色加圖示，不借用紅綠 */
+    .up { color: var(--red); } .down { color: var(--grn); } .warn { color: var(--yel); }
     .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--mut); }
     .scroll { overflow-x: auto; }
     .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; }
@@ -62,7 +63,7 @@
     .hero > .note { grid-column: 1/-1; }
     .kpi { display: flex; align-items: center; } .kpi > div { min-width: 0; }
     .kpi small { display: block; color: var(--mut); font-size: 12px; }
-    .kpi small.red { color: var(--red); } .kpi small.grn { color: var(--grn); }
+    .kpi small.up { color: var(--red); } .kpi small.down { color: var(--grn); }
     .kpi strong { font-size: 24px; line-height: 1.3; }
     .kpi strong.txt { font-size: 16px; display: block; }
     .ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; font-size: 18px; background: var(--soft); margin-right: 10px; vertical-align: middle; }
@@ -77,9 +78,10 @@
     .audit-summary-panel { display: none; margin-top: 10px; }
     .audit-summary-panel.open { display: block; }
     .tag, .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; border: 1px solid; }
-    .tag.r, .badge-red { color: var(--red); border-color: var(--red); }
-    .tag.g, .badge-green { color: var(--grn); border-color: var(--grn); }
-    .tag.y, .badge-amber { color: var(--yel); border-color: var(--yel); }
+    .tag.r, .badge-up { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+    .tag.g { color: var(--grn); border-color: var(--grn); }
+    .tag.y { color: var(--yel); border-color: var(--yel); }
+    .badge-warn { color: #92400e; border-color: #f59e0b; background: #fef3c7; }
     .badge-blue { color: var(--blu); border-color: var(--blu); }
     .badge-purple { color: #7e22ce; border-color: #7e22ce; }
     .badge-neutral { color: var(--mut); border-color: var(--line); background: var(--soft); }
@@ -93,9 +95,9 @@
     .pick-h h3 .note { font-weight: 400; }
     .score { display: flex; gap: 8px; flex-wrap: wrap; }
     .chip { background: var(--soft); border-radius: 8px; padding: 4px 10px; font-size: 13px; }
-    .state { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: #fff7e6; color: #92400e; font-size: 14px; }
-    .state.bad { background: #fef2f2; color: #b91c1c; }
-    .state.good { background: #effaf3; color: #166534; }
+    .state { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: #eef4ff; color: #1e3a8a; font-size: 14px; }
+    .state.warn { background: #fef3c7; color: #92400e; }
+    .state.up { background: #fef2f2; color: #b91c1c; }
     .reason { margin: 10px 0; padding: 10px 12px; background: var(--soft); border-radius: 8px; font-size: 14px; }
     .price-ruler { display: block; width: 100%; max-width: 400px; }
     svg text { fill: var(--tx); font-size: 12px; }
@@ -112,7 +114,7 @@
     .search-item-head .action-links, .simple-row .action-links { margin-top: 0; }
     .simple-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
     .simple-row:last-child { border-bottom: 0; }
-    .simple-row.fn-miss { background: #fef2f2; padding: 12px; border-radius: 8px; border-bottom: 0; margin: 8px 0; }
+    .simple-row.fn-miss { background: #fffbeb; padding: 12px; border-radius: 8px; border-bottom: 0; margin: 8px 0; }
     .simple-row-main { flex: 1 1 320px; min-width: 0; }
     .simple-row-title { font-weight: 700; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .simple-row-reason { font-size: 13px; color: var(--mut); }
@@ -298,10 +300,10 @@
         manual_stock_ai: "🔍 /stock_ai",
       };
       const CATEGORY_BADGE = {
-        TOP_PICK: { label: "🏆 嚴選", cls: "badge-green" },
-        WATCHLIST: { label: "👀 觀察", cls: "badge-blue" },
-        AVOID: { label: "⚠️ 避開", cls: "badge-red" },
-        PENDING_SCAN: { label: "⏳ 盤後初選", cls: "badge-amber" },
+        TOP_PICK: { label: "🏆 嚴選", cls: "badge-blue" },
+        WATCHLIST: { label: "👀 觀察", cls: "badge-neutral" },
+        AVOID: { label: "⚠️ 避開", cls: "badge-warn" },
+        PENDING_SCAN: { label: "⏳ 盤後初選", cls: "badge-neutral" },
         MANUAL_QUERY: { label: "🔍 手動查詢", cls: "badge-purple" },
       };
 
@@ -513,8 +515,16 @@
       const hasNum = (v) => v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
       const fmtInt = (v) => (hasNum(v) ? Math.round(Number(v)).toLocaleString("en-US") : "資料不足");
       const fmtSigned = (v, d = 1) => (hasNum(v) ? `${Number(v) > 0 ? "+" : ""}${Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d })}` : "--");
-      // 沿用模板語意色：紅＝風險／虧損、綠＝有利（非台股漲紅跌綠）
-      const toneCls = (v) => (!hasNum(v) || Number(v) === 0 ? "" : Number(v) > 0 ? "grn" : "red");
+      // 台股慣例：漲／獲利為紅、跌／虧損為綠，並固定帶 ▲▼；警戒另用琥珀色（.warn），不借用紅綠
+      const toneCls = (v) => (!hasNum(v) || Number(v) === 0 ? "" : Number(v) > 0 ? "up" : "down");
+      const fmtChg = (v, d = 1) => {
+        if (!hasNum(v)) return "N/A";
+        const n = Number(v);
+        return `${n > 0 ? "▲" : n < 0 ? "▼" : ""}${Math.abs(n).toFixed(d)}%`;
+      };
+      const chgHtml = (v, d = 1) => `<span class="${toneCls(v)}">${fmtChg(v, d)}</span>`;
+      // 後端徽章文字內的正負百分比同樣改用 ▲▼
+      const arrowPct = (text) => String(text || "").replace(/([+-])(\d+(?:\.\d+)?)%/g, (_, s, n) => `${s === "+" ? "▲" : "▼"}${n}%`);
       const firstSentence = (text) => {
         const s = String(text || "").trim();
         const i = s.indexOf("。");
@@ -530,8 +540,8 @@
         el.rollingStats.innerHTML = `
           <div class="grid2 stats-grid" style="gap:8px;margin-bottom:10px">
             ${kpi("🧮", "已結算筆數", settled)}
-            ${kpi("🏆", "勝率", fmtPct(s.win_rate_pct, 1), "", hasNum(s.win_rate_pct) ? (s.win_rate_pct >= 50 ? "grn" : "red") : "")}
-            ${kpi("📐", "獲利因子", ratio(s.profit_factor), "", hasNum(s.profit_factor) ? (s.profit_factor >= 1 ? "grn" : "red") : "")}
+            ${kpi("🏆", "勝率", fmtPct(s.win_rate_pct, 1), "", hasNum(s.win_rate_pct) && s.win_rate_pct < 50 ? "warn" : "")}
+            ${kpi("📐", "獲利因子", ratio(s.profit_factor), "", hasNum(s.profit_factor) && s.profit_factor < 1 ? "warn" : "")}
             ${kpi("🔍", "淘汰區錯殺率", fmtPct(s.false_negative_rate_pct, 1))}
             ${kpi("🌊", "最大回撤", hasNum(s.max_drawdown_pct) ? `${Number(s.max_drawdown_pct) > 0 ? "−" : ""}${Number(s.max_drawdown_pct).toFixed(1)}%` : "N/A")}
             ${kpi("⚖️", "平均盈虧比", ratio(s.payoff_ratio))}
@@ -559,7 +569,7 @@
             <text x="8" y="108">${escapeHtml(points[0].date.slice(5))}</text>
             <text x="312" y="108" text-anchor="end">${escapeHtml(last.date.slice(5))}</text>
           </svg>
-          <div class="legend"><span>━ 策略 ${fmtPct(last.cum_return_pct, 1, true)}</span>${bench.length > 1 ? `<span>┅ 加權指數 ${fmtPct(bench[bench.length - 1].benchmark_pct, 1, true)}</span>` : ""}</div>
+          <div class="legend"><span>━ 策略 ${chgHtml(last.cum_return_pct)}</span>${bench.length > 1 ? `<span>┅ 加權指數 ${chgHtml(bench[bench.length - 1].benchmark_pct)}</span>` : ""}</div>
           <p class="note">資金均分 ${escapeHtml(String((state.manifest.rolling_30d_summary || {}).settled_trades ?? ""))} 筆、不複利，依推薦日排序。</p>`;
       }
 
@@ -666,12 +676,12 @@
         el.modelLabel.textContent = models.length ? `｜模型：${models.join("、")}` : "";
         el.heroCard.className = `card hero ${tone}`;
         el.heroCard.innerHTML = `
-          <div class="verdict"><span class="tag ${tone}">${escapeHtml(lightHead)}</span>　${escapeHtml(lightTail ? `${lightTail} — ` : "")}總倉位上限 <span class="${tone === "r" ? "red" : ""}">${escapeHtml(exp)}</span></div>
+          <div class="verdict"><span class="tag ${tone}">${escapeHtml(lightHead)}</span>　${escapeHtml(lightTail ? `${lightTail} — ` : "")}總倉位上限 <span>${escapeHtml(exp)}</span></div>
           ${kpi(Number(m.change_pct) < 0 ? "📉" : "📈", `${m.benchmark || "大盤"} 收盤`, fmtInt(m.close),
-            hasNum(m.change_pct) ? `<small class="${toneCls(m.change_pct)}">${fmtPct(m.change_pct, 2, true)}（較 ${escapeHtml(String(m.change_base_date).slice(5))}）</small>` : "", toneCls(m.change_pct))}
+            hasNum(m.change_pct) ? `<small class="${toneCls(m.change_pct)}">${fmtChg(m.change_pct, 2)}（較 ${escapeHtml(String(m.change_base_date).slice(5))}）</small>` : "", toneCls(m.change_pct))}
           ${kpi("🛡️", "總持倉上限", exp, m.base_exposure ? `<small>大盤規則基準 ${escapeHtml(m.base_exposure)}</small>` : "")}
           ${kpi("🎯", "今日嚴選進場", ready.length ? `${pickCnt} 檔` : "待審計", `<small>候選 ${candCnt} ・ 觀察 ${watchCnt}</small>`)}
-          ${kpi("⚡", "最需注意", alert, "", "txt yel")}
+          ${kpi("⚡", "最需注意", alert, "", "txt warn")}
           ${comment ? `<div class="note">📝 一句話：${escapeHtml(firstSentence(comment))}</div>` : ""}
           ${mo.us_market ? `<div class="note">🌎 美股總經：${escapeHtml(mo.us_market)}</div>` : ""}
         `;
@@ -681,18 +691,18 @@
         } else {
           const maRow = (name, v) => {
             const ok = hasNum(v) && hasNum(m.close);
-            const tag = !ok ? `<span class="tag y">—</span>` : m.close < v ? `<span class="tag r">▼ 跌破</span>` : `<span class="tag g">▲ 站上</span>`;
+            const tag = !ok ? `<span class="badge badge-neutral">—</span>` : m.close < v ? `<span class="badge badge-warn">⚠️ ▼ 跌破</span>` : `<span class="badge badge-neutral">▲ 站上</span>`;
             return `<tr><td>${!ok ? "⏳" : m.close < v ? "📉" : "📈"} 收盤 vs ${name}</td><td>${ok ? `${fmtInt(m.close)} / ${fmtInt(v)}` : "資料不足"}</td><td>${tag}</td></tr>`;
           };
           const mr = String(m.margin_regime || "");
-          const mTone = mr.includes("🚨") ? "r" : mr.includes("🟢") ? "g" : "y";
+          const mTone = mr.includes("🚨") ? "badge-warn" : "badge-neutral";
           const note = (mr.match(/（([^）]*)）/) || [])[1];
           el.marketDashboard.innerHTML = `
             <div class="scroll"><table>
               <tr><th>指標</th><th>數值</th><th>狀態</th></tr>
               ${maRow("17MA", m.ma17)}${maRow("45MA", m.ma45)}${maRow("117MA", m.ma117)}${maRow("189MA", m.ma189)}
-              <tr><td>💳 大盤融資</td><td>${hasNum(m.margin_total_yi) ? `${fmtSigned(m.margin_total_yi).replace("+", "")} 億` : "資料不足"}</td><td>${mr ? `<span class="tag ${mTone}">${escapeHtml(mr.replace(/（[^）]*）/g, ""))}</span>` : "—"}</td></tr>
-              <tr><td>🔻 融資 單日 / 5日</td><td>${fmtSigned(m.margin_chg_1d_yi)} / ${fmtSigned(m.margin_chg_5d_yi)} 億</td><td>${note ? `<span class="tag ${mTone}">${escapeHtml(note)}</span>` : "—"}</td></tr>
+              <tr><td>💳 大盤融資</td><td>${hasNum(m.margin_total_yi) ? `${fmtSigned(m.margin_total_yi).replace("+", "")} 億` : "資料不足"}</td><td>${mr ? `<span class="badge ${mTone}">${escapeHtml(mr.replace(/（[^）]*）/g, ""))}</span>` : "—"}</td></tr>
+              <tr><td>🔻 融資 單日 / 5日</td><td>${fmtSigned(m.margin_chg_1d_yi)} / ${fmtSigned(m.margin_chg_5d_yi)} 億</td><td>${note ? `<span class="badge ${mTone}">${escapeHtml(note)}</span>` : "—"}</td></tr>
             </table></div>
             <p class="note">📌 倉位：大盤規則基準 ${escapeHtml(m.base_exposure || "未提供")}，本日上限 ${escapeHtml(exp)}。VIX 與匯率請見各策略總評。</p>`;
         }
@@ -710,9 +720,8 @@
 
       function badgeClassForText(text, kind = "neutral") {
         const s = String(text || "");
-        if (s.includes("🚨") || s.includes("🛑") || s.includes("⚡")) return "badge-red";
-        if (s.includes("🏆") || s.includes("🚀") || s.includes("🟢") || s.includes("✅") || s.includes("🛡️")) return "badge-green";
-        if (s.includes("🏃") || s.includes("⏳") || s.includes("📉")) return "badge-amber";
+        if (s.includes("🚨") || s.includes("🛑") || s.includes("⚡")) return "badge-warn";
+        if (s.includes("🏆") || s.includes("🚀")) return "badge-up";
         return `badge-${kind}`;
       }
 
@@ -720,12 +729,12 @@
         const low = Number(verify.period_low), high = Number(verify.period_high);
         const hasRange = hasNum(verify.period_low) && hasNum(verify.period_high) && low > 0 && high >= low;
         const pts = [
-          ["TP2", plan.tp2, "#22c55e"], ["TP1", plan.tp1, "#22c55e"],
+          ["TP2", plan.tp2, "#dc2626"], ["TP1", plan.tp1, "#dc2626"],
           ["推薦日收盤", plan.close_at_pick, "#8b96a5"],
           ["第1批", (plan.tier1 || {}).price, "#4f8cff"], ["第2批", (plan.tier2 || {}).price, "#4f8cff"], ["第3批", (plan.tier3 || {}).price, "#4f8cff"],
-          ["SL", plan.stop_loss, "#ef4444"],
+          ["SL", plan.stop_loss, "#d97706"],
         ];
-        if (hasNum(verify.latest_close)) pts.push(["現價", current, "#f59e0b"]);
+        if (hasNum(verify.latest_close)) pts.push(["現價", current, "#111827"]);
         const list = pts.filter(([, v]) => hasNum(v) && Number(v) > 0)
           .map(([label, v, color]) => ({ label, v: Number(v), color })).sort((a, b) => b.v - a.v);
         if (list.length < 2) return "";
@@ -741,14 +750,14 @@
         return `
           <svg class="price-ruler" viewBox="0 0 300 260" role="img" aria-label="價位尺規">
             <line x1="90" y1="14" x2="90" y2="246" stroke="#dbe2ec" stroke-width="3"/>
-            ${hasRange ? `<rect x="84" y="${y(high).toFixed(1)}" width="12" height="${Math.max(y(low) - y(high), 3).toFixed(1)}" rx="3" fill="#f59e0b" opacity=".6"/>
-              <text x="0" y="${mid.toFixed(1)}" style="fill:#b45309;font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:#b45309;font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
+            ${hasRange ? `<rect x="84" y="${y(high).toFixed(1)}" width="12" height="${Math.max(y(low) - y(high), 3).toFixed(1)}" rx="3" fill="#94a3b8" opacity=".55"/>
+              <text x="0" y="${mid.toFixed(1)}" style="fill:#475569;font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:#475569;font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
             ${list.map((p) => `
               <line x1="94" y1="${y(p.v).toFixed(1)}" x2="108" y2="${p.ly.toFixed(1)}" stroke="${p.color}" opacity=".6"/>
               <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label === "現價" ? 5 : 4}" fill="${p.color}"/>
               <text x="112" y="${(p.ly + 4).toFixed(1)}" ${p.label === "現價" ? 'style="font-weight:700"' : ""}>${p.label} ${fmtNum(p.v, 1)}</text>`).join("")}
           </svg>
-          ${hasRange ? `<div class="legend"><span>🟨 T+1 後實際走過區間</span></div>` : ""}`;
+          ${hasRange ? `<div class="legend"><span style="color:#94a3b8">■</span><span>T+1 後實際走過區間</span></div>` : ""}`;
       }
 
       function renderTopPickCard(pick, dailyDate, lastVerifiedDate, strategyLabel = "") {
@@ -762,21 +771,21 @@
 
         let stateHtml;
         if (isT0) {
-          const gap = hasNum(current) && hasNum(t1) ? `　｜　第 1 批掛單 ${fmtNum(t1, 1)}（距收盤 <b>${fmtPct((t1 / current - 1) * 100, 1, true)}</b>）` : "";
+          const gap = hasNum(current) && hasNum(t1) ? `　｜　第 1 批掛單 ${fmtNum(t1, 1)}（距收盤 <b>${chgHtml((t1 / current - 1) * 100)}</b>）` : "";
           stateHtml = `<div class="state">🎯 明日掛單作戰模式　｜　推薦日收盤 ${fmtNum(plan.close_at_pick, 1)}${gap}</div>`;
         } else {
           const unfilledPending = verify.entry_fill_status === "PENDING";
           // 尚未成交時不顯示「持有觀察中」，避免誤認為已有部位
-          const badges = [verify.entry_result_badge, unfilledPending ? "" : verify.outcome_badge, verify.pain_badge].filter(Boolean).map(escapeHtml).join("　｜　");
+          const badges = [verify.entry_result_badge, unfilledPending ? "" : verify.outcome_badge, verify.pain_badge].filter(Boolean).map((b) => escapeHtml(arrowPct(b))).join("　｜　");
           const gap = unfilledPending && hasNum(t1) && hasNum(verify.period_low) && verify.period_low > t1
             ? `（期間最低距第 1 批掛單 ${fmtNum(t1, 1)} 還差 <b>${fmtNum((verify.period_low / t1 - 1) * 100, 1)}%</b>）` : "";
           const outcome = unfilledPending ? "" : String(verify.outcome_badge || "");
-          const cls = outcome.includes("🛑") ? "bad" : /🏆|🚀/u.test(outcome) ? "good" : "";
+          const cls = outcome.includes("🛑") ? "warn" : /🏆|🚀/u.test(outcome) ? "up" : "";
           stateHtml = `<div class="state ${cls}">${badges}<br>現價 ${fmtNum(verify.latest_close, 1)}　｜　期間低 ${fmtNum(verify.period_low, 1)} / 高 ${fmtNum(verify.period_high, 1)}${gap}</div>`;
         }
 
         const row = (label, price, share = "—", cls = "") => hasNum(price)
-          ? `<tr><td class="${cls}">${label}</td><td>${fmtNum(price, 1)}</td><td class="${cls}">${hasNum(current) ? fmtPct((price / current - 1) * 100, 1, true) : "--"}</td><td>${share}</td></tr>` : "";
+          ? `<tr><td class="${cls}">${label}</td><td>${fmtNum(price, 1)}</td><td>${hasNum(current) ? chgHtml((price / current - 1) * 100) : "--"}</td><td>${share}</td></tr>` : "";
         const risk = hasNum(t1) && hasNum(plan.stop_loss) ? t1 - plan.stop_loss : 0;
         const rrText = risk > 0
           ? [["TP1", plan.tp1], ["TP2", plan.tp2]].filter(([, v]) => hasNum(v)).map(([k, v]) => `${k} 風險報酬比 ≈ ${((v - t1) / risk).toFixed(1)}`).join("、")
@@ -808,8 +817,8 @@
             </div>
             ${stateHtml}
             ${bullShort || invalidShort ? `<div class="reason">
-              ${bullShort ? `<div>💡 <b class="grn">進場理由：</b>${escapeHtml(bullShort)}</div>` : ""}
-              ${invalidShort ? `<div>🚪 <b class="red">失效條件：</b>${escapeHtml(invalidShort)}</div>` : ""}
+              ${bullShort ? `<div>💡 <b>進場理由：</b>${escapeHtml(bullShort)}</div>` : ""}
+              ${invalidShort ? `<div>🚪 <b class="warn">失效條件：</b>${escapeHtml(invalidShort)}</div>` : ""}
             </div>` : ""}
             <div class="grid2">
               <div>
@@ -825,11 +834,11 @@
                       }).join("")
                     : `${row("1️⃣ 第 1 批", tiers[0].price, "30%")}${row("2️⃣ 第 2 批", tiers[1].price, "40%")}${row("3️⃣ 第 3 批", tiers[2].price, "30%")}`}
                   ${row("⚖️ 預估加權均價", plan.weighted_avg_entry)}
-                  ${row("🏁 TP1", plan.tp1, "—", "grn")}
-                  ${row("🚀 TP2", plan.tp2, "—", "grn")}
-                  ${row("🛑 停損 SL", plan.stop_loss, "—", "red")}
+                  ${row("🏁 TP1", plan.tp1)}
+                  ${row("🚀 TP2", plan.tp2)}
+                  ${row("🛑 停損 SL", plan.stop_loss, "—", "warn")}
                 </table></div>
-                ${rrText ? `<p class="note">以第 1 批成本 ${fmtNum(t1, 1)} 計：${rrText}（SL ${fmtPct((plan.stop_loss / t1 - 1) * 100, 1, true)}）。</p>` : ""}
+                ${rrText ? `<p class="note">以第 1 批成本 ${fmtNum(t1, 1)} 計：${rrText}（SL ${chgHtml((plan.stop_loss / t1 - 1) * 100)}）。</p>` : ""}
               </div>
               <div>
                 <h2>📏 ${isT0 ? "預估點位" : "預估點位 vs 實際區間"}</h2>
@@ -840,14 +849,14 @@
               <table>
                 ${verifyRow("實質成交均價（含 0.5%）", hasNum(verify.effective_entry_price) ? fmtNum(verify.effective_entry_price, 1) : "未成交")}
                 ${verifyRow("成交批次", escapeHtml(verify.filled_tiers_text || "--"))}
-                ${verifyRow("期間最高浮盈 (MFE)", fmtPct(verify.mfe_pct, 2, true))}
-                ${verifyRow("期間最大套牢 (MAE)", fmtPct(verify.mae_pct, 2, true))}
+                ${verifyRow("期間最高浮盈 (MFE)", chgHtml(verify.mfe_pct, 2))}
+                ${verifyRow("期間最大套牢 (MAE)", chgHtml(verify.mae_pct, 2))}
               </table></details>` : ""}
             ${tierTexts.length ? `<details ${isT0 ? "open" : ""}><summary>掛單批次與觸發條件</summary>${tierTexts.map((t) => `<p>${escapeHtml(t)}</p>`).join("")}</details>` : ""}
             ${details.committee_debate ? `<details><summary>🗣️ 投委會多 Agent 辯證紀要（紅軍質詢 ➔ CIO 終審）</summary><p>${escapeHtml(details.committee_debate)}</p></details>` : ""}
             ${details.bull_thesis || invalid ? `<details><summary>完整 AI 選拔理由、籌碼與失效條件</summary>
               ${String(details.bull_thesis || "").split("｜").filter(Boolean).map((t) => `<p>${escapeHtml(t)}</p>`).join("")}
-              ${invalid.split("｜").filter(Boolean).map((t) => `<p class="red">${escapeHtml(t)}</p>`).join("")}
+              ${invalid.split("｜").filter(Boolean).map((t) => `<p class="warn">${escapeHtml(t)}</p>`).join("")}
             </details>` : ""}
             ${renderActionButtons(pick.stock_id, pick.stock_name, pick.links, copyBtn)}
           </article>`;
@@ -861,7 +870,7 @@
           const v = it.actual_verification || {};
           const isFn = mode === "avoid" && Boolean(v.is_false_negative_miss);
           const verifyBadge = v.is_pending === false && v.outcome_badge
-            ? `<span class="badge ${badgeClassForText(v.outcome_badge, "neutral")}">${escapeHtml(v.outcome_badge)}</span>`
+            ? `<span class="badge ${badgeClassForText(v.outcome_badge, "neutral")}">${escapeHtml(arrowPct(v.outcome_badge))}</span>`
             : "";
           const priceNote = it.close_at_pick != null
             ? `<span class="badge badge-neutral num">當日收盤 ${fmtNum(it.close_at_pick, 1)}</span>`
@@ -893,7 +902,7 @@
                 <span>${escapeHtml(c.stock_id)} ${escapeHtml(c.stock_name || "")}</span>
                 ${c.sector ? `<span class="badge badge-neutral">${escapeHtml(c.sector)}</span>` : ""}
                 ${c.close != null ? `<span class="badge badge-blue num">收盤 ${fmtNum(c.close, 1)}</span>` : ""}
-                ${c.signal ? `<span class="badge badge-amber">${escapeHtml(c.signal)}</span>` : ""}
+                ${c.signal ? `<span class="badge badge-neutral">${escapeHtml(c.signal)}</span>` : ""}
               </div>
               ${c.vol_status ? `<div class="simple-row-reason">量能：${escapeHtml(c.vol_status)}</div>` : ""}
             </div>
@@ -940,7 +949,7 @@
         }
         if (state.currentStrategyId === "avoid") {
           const fn = avoid.filter((a) => (a.actual_verification || {}).is_false_negative_miss).length;
-          el.mainContent.innerHTML = (fn ? `<div class="state bad">🚨 ${fn} 檔錯殺飆股，請檢討排除理由。</div>` : "")
+          el.mainContent.innerHTML = (fn ? `<div class="state warn">🚨 ${fn} 檔錯殺飆股，請檢討排除理由。</div>` : "")
             + (avoid.length ? renderSimpleRows(avoid, "avoid") : `<p class="note">今日無避開名單。</p>`);
           return;
         }
@@ -951,7 +960,7 @@
           return;
         }
         const picks = strat.top_picks || [];
-        const empty = picks.length ? "" : `<div class="state">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>`;
+        const empty = picks.length ? "" : `<div class="state warn">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>`;
         const comment = strat.strategy_comment
           ? `<div class="reason">📝 ${escapeHtml(strat.strategy_comment)}<div class="note">深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔${strat.ai_model ? `｜決策模型 ${escapeHtml(strat.ai_model)}` : ""}</div></div>` : "";
         el.mainContent.innerHTML = empty + comment + picks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date, strat.tab_name || STRATEGY_LABEL_FALLBACK[strat.id] || "")).join("");
@@ -1127,7 +1136,7 @@
           el.updatedAtLabel.textContent = "載入失敗";
           el.mainContent.innerHTML = `
             <div class="state-box">
-              <div style="font-size:15px;font-weight:700;color:var(--red-text);margin-bottom:6px;">❌ 無法讀取戰情總部總目錄 (data/manifest.json)</div>
+              <div style="font-size:15px;font-weight:700;color:var(--amber-text);margin-bottom:6px;">❌ 無法讀取戰情總部總目錄 (data/manifest.json)</div>
               <div style="font-size:13px;">${escapeHtml(err.message)}</div>
               <div style="font-size:12px;margin-top:8px;">請確認排程已執行 <code>publish-portal</code> 並成功推送至 GitHub Pages。</div>
             </div>
