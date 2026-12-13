@@ -746,11 +746,12 @@
     };
     const strategyName = (id) => STRATEGY_NAMES[id] || id || "";
     const SIM_NOTE = "系統策略訊號，尚未實際下單；您的真實部位以持股區為準。";
+    const RISK_LABELS = { RISK_ON: "順風", RISK_OFF: "逆風", NEUTRAL: "中性" };
     const ENTRY_MODE_LABELS = {
       DIRECT_MARKET_ENTRY: "直接進場（開盤或限價內成交，不等拉回）",
       SINGLE_SNIPER_PULLBACK: "單點限價低接（只等一個關鍵支撐，不往下攤平）",
-      TWO_TIER_CORE: "兩批低接",
-      THREE_TIER_LADDER: "三批階梯低接",
+      TWO_TIER_CORE: "兩批分攤進場（兼顧成交率與均價）",
+      THREE_TIER_LADDER: "三批階梯低接（預留拉回空間）",
     };
     function monthDay(value) {
       const m = String(value || "").match(/^\d{4}-(\d{2})-(\d{2})/);
@@ -779,6 +780,8 @@
           const node = walker.currentNode;
           const at = node.nodeValue.indexOf(term);
           if (at < 0 || node.parentElement.closest("button, a, summary, select, option, svg, .term")) continue;
+          // 並排版面內插入標籤會把句子拆成多欄
+          if (/flex|grid/.test(getComputedStyle(node.parentElement).display)) continue;
           const rest = node.splitText(at);
           rest.splitText(term.length);
           const mark = document.createElement("abbr");
@@ -1132,7 +1135,7 @@
       if (gateEl) {
         if (gate.triggered) {
           gateEl.className = "alert-bar alert-red";
-          gateEl.innerHTML = `<div><strong>🚨 盤前隔夜美股開盤前閘門觸發</strong>（${esc((gate.reasons || []).join("；"))}）➔ 昨夜所有 <code>DIRECT_MARKET_ENTRY</code> 自動降級改掛支撐限價或觀望，嚴禁開盤追價！</div>`;
+          gateEl.innerHTML = `<div><strong>🚨 盤前隔夜美股開盤前閘門觸發</strong>（${esc((gate.reasons || []).join("；"))}）➔ 昨夜所有「直接進場」劇本自動降級改掛支撐限價或觀望，嚴禁開盤追價！</div>`;
         } else if (gapUps.length > 0) {
           gateEl.className = "alert-bar alert-amber";
           gateEl.innerHTML = `<div><strong>⚡ 隔夜美股強漲提醒</strong>（${esc(gapUps.join("；"))}）➔ 早盤易跳空開高，新倉切勿追越各股追價上限 (Chase Limit)。</div>`;
@@ -1155,7 +1158,7 @@
       const lightIcon = (String(tw.light_text || "").match(/🔴|🟡|🟢/u) || ["⚪"])[0];
       const cap = tw.recommended_max_exposure_pct;
       const pill = document.getElementById("macro-strip");
-      pill.innerHTML = `🇹🇼 ${lightIcon} ${cap != null ? `≤${esc(cap)}%` : "--"}<span class="pill-extra"> · 🌍 ${esc(m.risk_light || "NEUTRAL")}</span> ▾`;
+      pill.innerHTML = `🇹🇼 ${lightIcon} ${cap != null ? `≤${esc(cap)}%` : "--"}<span class="pill-extra"> · 🌍 ${esc(RISK_LABELS[m.risk_light] || RISK_LABELS.NEUTRAL)}</span> ▾`;
       pill.setAttribute("aria-expanded", String(state.macroExpanded));
       const md = document.getElementById("macro-detail");
       md.classList.toggle("hidden", !state.macroExpanded);
@@ -1219,7 +1222,7 @@
       const news = (m.headlines || []).map((n) => `<div>• ${esc(n.title)} <span style="color:var(--text-dim);">[${esc(n.source || "")} ${esc(n.pub_time || "")}]</span></div>`).join("");
       return `
         <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px;">
-          <span class="badge ${riskCls}">🌍 ${esc(m.risk_tone || m.risk_light || "NEUTRAL")}</span>
+          <span class="badge ${riskCls}">🌍 ${esc(m.risk_tone || RISK_LABELS[m.risk_light] || RISK_LABELS.NEUTRAL)}</span>
           ${(m.us_indices || []).map(renderUsPill).join("")}
           ${marginTxt ? `<span class="badge badge-muted">${esc(marginTxt)}</span>` : ""}
         </div>
