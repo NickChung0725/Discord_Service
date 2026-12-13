@@ -141,6 +141,13 @@
     .big { font-size: 18px; }
     .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 120; background: #111827; color: #fff; padding: 8px 16px; border-radius: 99px; font-size: 13px; white-space: nowrap; }
     #panel-market, #panel-perf, #panel-method { max-width: 948px; margin: 0 auto; }
+    #glossaryList dd { margin: 0 0 6px; }
+    .sim-banner { padding: 5px 12px; text-align: center; font-size: 12.5px; font-weight: 700; background: #fef3c7; color: #92400e; }
+    .term { border-bottom: 1px dotted currentColor; text-decoration: none; cursor: help; }
+    .toast.wrap-text { white-space: normal; width: max-content; max-width: calc(100vw - 32px); border-radius: 12px; }
+    .active-item { display: block; padding: 8px 0; border-top: 1px solid var(--line); color: var(--tx); text-decoration: none; }
+    .active-item > span { display: block; }
+    .detail-sim { display: none; margin: 4px -12px 0; }
     @media (max-width: 1023px) {
       .appbar .wide-only { display: none; }
       .appbar h1 { font-size: 17px; }
@@ -149,7 +156,7 @@
       .wrap, .appbar-row, .main-tabs, .search-wrap { max-width: 1200px; }
       .ctx-panel { right: max(16px, calc((100vw - 1200px) / 2 + 16px)); }
       .split { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 14px; align-items: start; }
-      .detail-pane { position: sticky; top: 118px; max-height: calc(100vh - 130px); overflow-y: auto; }
+      .detail-pane { position: sticky; top: 148px; max-height: calc(100vh - 160px); overflow-y: auto; }
       .detail-back { display: none; }
     }
     .state { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: #eef4ff; color: #1e3a8a; font-size: 14px; }
@@ -192,6 +199,7 @@
     @media (max-width: 767px) {
       body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
       .appbar h1 { display: none; }
+      .detail-sim { display: block; }
       .appbar-row { padding: 6px; gap: 4px; }
       .appbar .ctrl-btn { padding: 4px 8px; }
       .date { flex: 1; min-width: 0; gap: 4px; }
@@ -227,7 +235,7 @@
       .method-code { background: var(--card); color: #93c5fd; }
       .hero, .hero.r, .hero.y, .hero.g { background: var(--card); }
       .state { background: #172338; color: #bfdbfe; }
-      .state.warn, .badge-warn, .defense.y, .ctx-chip.y { background: #3a2c0b; color: #fcd34d; }
+      .state.warn, .badge-warn, .defense.y, .ctx-chip.y, .sim-banner { background: #3a2c0b; color: #fcd34d; }
       .state.up, .badge-up, .defense.r, .ctx-chip.r { background: #3b1618; color: #fca5a5; }
       .ctx-chip.g { background: #0f2e1f; color: #6ee7b7; }
       .simple-row.fn-miss, .row.fn-miss { background: #2a220f; }
@@ -263,6 +271,7 @@
       <button type="button" role="tab" id="tab-perf" data-tab="perf" aria-controls="panel-perf" aria-selected="false" tabindex="-1">績效</button>
       <button type="button" role="tab" id="tab-method" data-tab="method" aria-controls="panel-method" aria-selected="false" tabindex="-1">方法</button>
     </nav>
+    <div class="sim-banner" role="note">本頁為系統策略訊號之模擬追蹤紀錄，非實際下單或真實持股部位。</div>
     <div id="ctxBackdrop" class="ctx-backdrop" hidden></div>
     <div id="ctxPanel" class="ctx-panel" role="dialog" aria-label="今日盤勢摘要" hidden></div>
   </header>
@@ -271,6 +280,7 @@
     <main>
       <div id="offlineNote" class="defense y" role="status" hidden></div>
       <div id="panel-stocks" role="tabpanel" aria-labelledby="tab-stocks">
+        <p class="note">本頁僅列出當日新產生之訊號；尚未結案的歷史訊號請回原推薦日頁面查看，或檢視下方「目前追蹤中」彙總表。</p>
         <div id="defenseLine" hidden></div>
         <div id="emptyLine" class="defense" hidden></div>
         <button id="perfLine" class="perf-line" type="button" data-goto-tab="perf" hidden></button>
@@ -281,6 +291,7 @@
           </section>
           <section id="detailPane" class="detail-pane" aria-label="個股詳情" hidden></section>
         </div>
+        <details class="card" id="activeBox" hidden></details>
         <p class="disclaimer-line">⚠️ 本頁由 AI 依規則自動產生，僅供研究參考，不構成投資建議。<button type="button" class="link-btn" data-goto-tab="method">完整聲明 ›</button></p>
       </div>
 
@@ -384,11 +395,26 @@
         </details>
         <details>
           <summary>🧪 查看方法論（結算、成本與績效審計規則）</summary>
-          <p>結算規則：推薦後最多追蹤 10 個交易日，三批掛單（30%／40%／30%）5 日內未到價視為未成交；同日同時觸及停損與停利時，以停損認定。</p>
+          <p>結算規則：推薦後最多追蹤 10 個交易日，掛單依進場方式分 1～3 批，5 日內未到價視為未成交；同日同時觸及停損與停利時，以停損認定。</p>
           <p>成本：進場價計入 0.5% 摩擦成本（手續費、證交稅、滑價）。</p>
           <p>累計損益：假設資金均分給所有已結算標的、不複利，依推薦日排序；最大回撤以此曲線計算。未套用建議權重與總倉位，不等於實際帳戶績效。</p>
           <p>淘汰區錯殺率：被列為避開的標的中，追蹤期內未觸停損，且達停利目標或最高漲幅 ≥ 8% 的比例。</p>
           <p>限制：名單由 AI 模型依規則產生，樣本數少時統計意義有限。</p>
+        </details>
+        <details>
+          <summary>📊 統計口徑、評分與分類說明</summary>
+          <p><b>統計口徑</b>：勝率、獲利因子與累計損益以「獨立訊號筆數」計算，同一檔股票在不同推薦日或不同策略上榜，各算一筆，不做同標的去重。只計入嚴選中已成交且已結案者；勝率為報酬大於 0 的比例。</p>
+          <p><b>訊號編號</b>：推薦日期加股票代號（例如 20261210-3293）。同一天同一檔出現在兩個策略時，第二筆編號後方加上 -2。</p>
+          <p><b>投資委員會評分</b>：0～100 分的綜合推薦分，用於同一策略內排序。嚴選不是以分數門檻決定，還須通過風險報酬比、停損結構與資金配置檢查；不同策略的分數不能直接比較。</p>
+          <p><b>策略名稱</b>：順勢突破（多頭均線排列的強勢股）；長均線反彈（高點急跌後回踩長均線）。</p>
+          <p><b>嚴選名單</b>：通過投資委員會與風控檢查，附進場價位計畫。</p>
+          <p><b>觀察名單</b>：通過初步排雷，但風險報酬比、價位結構或名次未達嚴選標準，只追蹤不掛單。</p>
+          <p><b>避開名單</b>：未通過財務與籌碼排雷，或投資委員會判定風險過高，不建議進場。</p>
+          <p><b>晉升標記</b>：嚴選個股在前 10 個交易日內最近一次上榜是觀察名單時，標示晉升來源日期。</p>
+        </details>
+        <details>
+          <summary>📖 名詞說明</summary>
+          <dl id="glossaryList"></dl>
         </details>
         </section>
         <section class="card">
@@ -425,8 +451,8 @@
       const DESKTOP_MQ = window.matchMedia("(min-width: 768px)");
       const RANK_EMOJI = { 1: "🥇", 2: "🥈", 3: "🥉" };
       const STRATEGY_LABEL_FALLBACK = {
-        alignment_2130: "🔥 順勢突破",
-        rebound_2200: "🛡️ 長均線反彈",
+        alignment_2130: "順勢突破",
+        rebound_2200: "長均線反彈",
         manual_stock_ai: "🔍 /stock_ai",
       };
       const CATEGORY_BADGE = {
@@ -851,7 +877,7 @@
         const weekly = view === "week";
         const rows = weekly
           ? (data.weekly || []).slice(0, 12).map((r) => `<tr><td class="num">${escapeHtml(r.period)}</td>${cells(r)}</tr>`)
-          : Object.entries(data.by_strategy || {}).map(([sid, r]) => `<tr><td>${escapeHtml(STRATEGY_LABEL_FALLBACK[sid] || sid)}</td>${cells(r)}</tr>`);
+          : Object.entries(data.by_strategy || {}).map(([sid, r]) => `<tr><td>${escapeHtml(strategyName(sid))}</td>${cells(r)}</tr>`);
         el.perfBody.innerHTML = `
           <div class="mini-table-wrap">
             <table class="mini-table">
@@ -859,7 +885,7 @@
               <tbody>${rows.join("") || `<tr><td colspan="6">尚無結算紀錄</td></tr>`}</tbody>
             </table>
           </div>
-          ${weekly ? "" : `<p class="note">不同策略的評分依據不同，分數不能直接比較。</p>`}`;
+          <p class="note">以獨立訊號筆數計算，同一檔不同推薦日各算一筆。${weekly ? "" : "不同策略的評分依據不同，分數不能直接比較。"}</p>`;
       }
 
       el.perfTabs.addEventListener("click", (evt) => {
@@ -1172,7 +1198,8 @@
           ["第1批", (plan.tier1 || {}).price, "#4f8cff"], ["第2批", (plan.tier2 || {}).price, "#4f8cff"], ["第3批", (plan.tier3 || {}).price, "#4f8cff"],
           ["SL", plan.stop_loss, "#d97706"],
         ];
-        if (hasNum(verify.latest_close)) pts.push(["現價", current, "var(--tx)"]);
+        const nowLabel = verify.price_date ? `${verify.price_date} 收盤` : "最近收盤";
+        if (hasNum(verify.latest_close)) pts.push([nowLabel, current, "var(--tx)"]);
         const list = pts.filter(([, v]) => hasNum(v) && Number(v) > 0)
           .map(([label, v, color]) => ({ label, v: Number(v), color })).sort((a, b) => b.v - a.v);
         if (list.length < 2) return "";
@@ -1192,8 +1219,8 @@
               <text x="0" y="${mid.toFixed(1)}" style="fill:var(--mut);font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:var(--mut);font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
             ${list.map((p) => `
               <line x1="94" y1="${y(p.v).toFixed(1)}" x2="108" y2="${p.ly.toFixed(1)}" style="stroke:${p.color}" opacity=".6"/>
-              <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label === "現價" ? 5 : 4}" style="fill:${p.color}"/>
-              <text x="112" y="${(p.ly + 4).toFixed(1)}" ${p.label === "現價" ? 'style="font-weight:700"' : ""}>${p.label} ${fmtNum(p.v, 1)}</text>`).join("")}
+              <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label.endsWith("收盤") ? 5 : 4}" style="fill:${p.color}"/>
+              <text x="112" y="${(p.ly + 4).toFixed(1)}" ${p.label.endsWith("收盤") ? 'style="font-weight:700"' : ""}>${p.label} ${fmtNum(p.v, 1)}</text>`).join("")}
           </svg>
           ${hasRange ? `<div class="legend"><span style="color:#94a3b8">■</span><span>T+1 後實際走過區間</span></div>` : ""}`;
       }
@@ -1210,7 +1237,14 @@
         { cat: "avoid", title: "⚠️ 避開", collapsible: true },
       ];
 
-      const stratLabel = (s) => STRATEGY_LABEL_FALLBACK[s.id] || s.tab_name || s.id;
+      const strategyName = (id) => {
+        const hit = ((state.manifest && state.manifest.strategies_catalog) || []).find((c) => c.id === id);
+        return (hit && hit.name) || STRATEGY_LABEL_FALLBACK[id] || (hit && hit.tab_name) || id;
+      };
+      const stratLabel = (s) => strategyName(s.id);
+      const monthDay = (d) => String(d || "").slice(5).replace("-", "/");
+      const closeLabel = (v) => (v && v.price_date ? `現價（${v.price_date} 收盤）` : "現價（最近收盤）");
+      const promotedBadge = (d) => (d.promoted_from_date ? `<span class="badge badge-blue">由 ${escapeHtml(monthDay(d.promoted_from_date))} 觀察名單晉升</span>` : "");
       const isLatestDate = (d) => d === ((state.manifest && state.manifest.available_dates) || [])[0];
       const isVerified = (v) => Boolean(v) && v.is_pending === false && Number(v.trading_days_elapsed) > 0;
       // 價位：千元以上加千分位，最多兩位小數
@@ -1267,10 +1301,10 @@
         if (status === "STOP_LOSS_HIT") return `<span class="warn">${v.is_whipsawed ? "⚡ 洗盤穿價" : "🛑 停損"}</span>`;
         if (fill === "SKIPPED_GAP_TOO_HIGH") return "⏭️ 開高略過";
         if (status === "UNFILLED" || fill === "UNFILLED_MISSED") return "⌛ 未成交";
-        if (fill === "PENDING") return "⌛ 掛單中";
+        if (fill === "PENDING") return "⌛ 模擬掛單未觸發";
         if (status === "TIME_EXIT_HOLD") return `⏱️ 到期 ${chgHtml(v.net_return_10d_pct)}`;
         const gain = hasNum(v.latest_close) && Number(v.effective_entry_price) > 0 ? (v.latest_close / v.effective_entry_price - 1) * 100 : null;
-        return `⏳ 持有中${gain === null ? "" : ` ${chgHtml(gain)}`}`;
+        return `⏳ 模擬持有追蹤中${gain === null ? "" : ` ${chgHtml(gain)}`}`;
       }
 
       function rowSummary(it) {
@@ -1296,7 +1330,7 @@
         return `
           <button type="button" class="row ${on ? "on" : ""} ${fnMiss ? "fn-miss" : ""}" data-key="${escapeHtml(it.key)}" ${on ? 'aria-current="true"' : ""}>
             <span class="row-top"><span class="row-name">${medal}${escapeHtml(d.stock_id)} ${escapeHtml(d.stock_name || "")}</span>${it.cat === "top" && d.score ? `<span class="row-score">⭐ ${escapeHtml(d.score)}</span>` : ""}</span>
-            <span class="badge badge-neutral">${escapeHtml(stratLabel(it.strategy))}</span>
+            <span class="badge badge-neutral">${escapeHtml(stratLabel(it.strategy))}</span>${promotedBadge(d)}
             <span class="row-sum num">${rowSummary(it)}</span>
           </button>`;
       }
@@ -1331,7 +1365,9 @@
             ? shown.filter((s) => s.status === "PENDING_AI").map((s) =>
               `<div class="state">${escapeHtml(stratLabel(s))}：${escapeHtml(s.status_badge || "⏳ 等待 AI 審計")}。${escapeHtml(s.strategy_comment || "以下為盤後量化初選清單，AI 深度審計完成後將自動更新。")}</div>`).join("")
             : "";
-          return `${head}${collapsed ? "" : note + list.map(rowHtml).join("")}`;
+          const legend = g.cat === "watch" ? `<p class="note">通過初步排雷，但風險報酬比、價位結構或名次未達嚴選標準，只追蹤不掛單。</p>`
+            : g.cat === "avoid" ? `<p class="note">未通過財務與籌碼排雷，或投資委員會判定風險過高，不建議進場。</p>` : "";
+          return `${head}${collapsed ? "" : legend + note + list.map(rowHtml).join("")}`;
         }).join("");
 
         const comments = shown.filter((s) => s.status !== "PENDING_AI" && s.strategy_comment).map((s) =>
@@ -1353,7 +1389,7 @@
       }
 
       // ----- 詳情 -----
-      function planRows(plan, current, isT0) {
+      function planRows(plan, current, isT0, priceDate) {
         const tiers = [plan.tier1 || {}, plan.tier2 || {}, plan.tier3 || {}];
         const row = (label, p, share = "—", cls = "") => hasNum(p)
           ? `<tr><td class="${cls}">${label}</td><td>${copyable(p)}</td><td>${hasNum(current) ? chgHtml((p / current - 1) * 100) : "--"}</td><td>${share}</td></tr>` : "";
@@ -1361,7 +1397,7 @@
           ? plan.tranches.map((tr, i) => row(`${["1️⃣", "2️⃣", "3️⃣"][i] || "•"} 第 ${escapeHtml(tr.tranche_no || i + 1)} 批${tr.order_type === "OPEN_OR_LIMIT" ? "（開盤限價）" : ""}`, tr.price, `${escapeHtml(tr.weight_pct)}%`)).join("")
           : `${row("1️⃣ 第 1 批", tiers[0].price, "30%")}${row("2️⃣ 第 2 批", tiers[1].price, "40%")}${row("3️⃣ 第 3 批", tiers[2].price, "30%")}`;
         return `<div class="scroll"><table class="plan">
-          <tr><th>項目</th><th>價位</th><th>${isT0 ? "距收盤" : "距現價"}</th><th>佔比</th></tr>
+          <tr><th>項目</th><th>價位</th><th>${isT0 ? "距收盤" : priceDate ? `距 ${escapeHtml(priceDate)} 收盤` : "距最近收盤"}</th><th>佔比</th></tr>
           ${row("🚫 嚴禁追高上限", plan.chase_limit)}
           ${batches}
           ${row("⚖️ 預估加權均價", plan.weighted_avg_entry)}
@@ -1402,7 +1438,7 @@
             ? `（期間最低距第 1 批掛單 ${price(t1)} 還差 <b>${fmtNum((v.period_low / t1 - 1) * 100, 1)}%</b>）` : "";
           const outcome = unfilled ? "" : String(v.outcome_badge || "");
           const cls = outcome.includes("🛑") ? "warn" : /🏆|🚀/u.test(outcome) ? "up" : "";
-          todo = `<div class="state ${cls}">${badges}<br>現價 ${price(v.latest_close)}　｜　停損 ${copyable(plan.stop_loss)} · TP1 ${copyable(plan.tp1)}${gap}</div>`;
+          todo = `<div class="state ${cls}">${v.is_settled ? "<b>追蹤結案</b>｜" : ""}${badges}<br>${closeLabel(v)} ${price(v.latest_close)}　｜　停損 ${copyable(plan.stop_loss)} · TP1 ${copyable(plan.tp1)}${gap}</div>`;
         }
 
         const rrText = risk > 0
@@ -1415,11 +1451,11 @@
         const verifyRow = (k, val) => `<tr><td>${k}</td><td>${val}</td></tr>`;
 
         const packKey = `${daily.date}|${it.strategy.id}|${pick.stock_id}`;
-        reviewPacks.set(packKey, buildIntradayReviewPack(pick, daily.date, daily.last_verified_date, it.strategy.tab_name || stratLabel(it.strategy)));
+        reviewPacks.set(packKey, buildIntradayReviewPack(pick, daily.date, daily.last_verified_date, stratLabel(it.strategy)));
 
         return {
           meta: [
-            pick.score ? `⭐ ${escapeHtml(pick.score)}` : "",
+            pick.score ? `投資委員會評分：${escapeHtml(pick.score)} / 100` : "",
             escapeHtml(pick.execution_playbook_label || ""),
             `T+${isT0 ? 0 : escapeHtml(v.trading_days_elapsed)}`,
           ].filter(Boolean).join(" · "),
@@ -1428,8 +1464,9 @@
           sections: [
             {
               id: "plan", label: "計畫", html: `
-                ${pick.tactical_type ? `<p class="note">策略：${escapeHtml(pick.tactical_type)}</p>` : ""}
-                ${planRows(plan, current, isT0)}
+                ${plan.entry_mode ? `<p class="note">進場方式：<b>${escapeHtml(plan.entry_mode)}</b>${Array.isArray(plan.tranches) && plan.tranches.length ? `｜比例 ${escapeHtml(plan.tranches.map((tr) => tr.weight_pct).join("/"))}` : ""}</p>` : ""}
+                ${pick.tactical_type ? `<p class="note">AI 戰術備註：${escapeHtml(pick.tactical_type)}</p>` : ""}
+                ${planRows(plan, current, isT0, v.price_date)}
                 ${rrText ? `<p class="note">以第 1 批成本 ${price(t1)} 計：${rrText}（SL ${chgHtml((plan.stop_loss / t1 - 1) * 100)}）。</p>` : ""}
                 <h2>📏 ${isT0 ? "預估點位" : "預估點位 vs 實際區間"}</h2>
                 ${renderPriceRuler(plan, v, current)}
@@ -1454,8 +1491,8 @@
                     ${verifyRow("實質成交均價（含 0.5%）", hasNum(v.effective_entry_price) ? price(v.effective_entry_price) : "未成交")}
                     ${verifyRow("成交批次", escapeHtml(v.filled_tiers_text || "--"))}
                     ${verifyRow("期間低 / 高", `${price(v.period_low)} / ${price(v.period_high)}`)}
-                    ${verifyRow("期間最高浮盈 (MFE)", chgHtml(v.mfe_pct, 2))}
-                    ${verifyRow("期間最大套牢 (MAE)", chgHtml(v.mae_pct, 2))}
+                    ${verifyRow("MFE（追蹤期間最大帳面漲幅）", chgHtml(v.mfe_pct, 2))}
+                    ${verifyRow("MAE（追蹤期間最大帳面回撤）", chgHtml(v.mae_pct, 2))}
                   </table>`,
             },
           ],
@@ -1507,8 +1544,9 @@
 
         el.detailPane.innerHTML = `
           <button type="button" class="link-btn detail-back" data-detail-close>‹ 返回清單</button>
+          <div class="sim-banner detail-sim" role="note">策略訊號模擬追蹤紀錄，非實際下單或真實持股部位。</div>
           <h3 class="detail-title" tabindex="-1">${medal}${escapeHtml(d.stock_id)} ${escapeHtml(d.stock_name || "")} <span class="note">${escapeHtml(d.sector || "")}</span> <span class="badge badge-neutral">${escapeHtml(stratLabel(it.strategy))}</span></h3>
-          <div class="note">${info.meta}</div>
+          <div class="note">${info.meta}${d.signal_id ? ` · 訊號編號 ${escapeHtml(d.signal_id)}` : ""}</div>${promotedBadge(d)}
           ${info.lead}
           ${sections.length > 1 ? `<div class="detail-tabs" role="tablist" aria-label="個股詳情分頁">${sections.map((s) =>
             `<button type="button" role="tab" aria-selected="${s.id === active}" data-detail-tab="${s.id}">${s.label}</button>`).join("")}</div>` : ""}
@@ -1683,11 +1721,12 @@
         if (type !== "pointermove" || Math.abs(evt.movementX) + Math.abs(evt.movementY) > 6) cancelPress();
       }));
       let toastTimer = null;
-      function showToast(msg) {
+      function showToast(msg, ms = 1800) {
         el.toast.textContent = msg;
+        el.toast.classList.toggle("wrap-text", msg.length > 20);
         el.toast.hidden = false;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => { el.toast.hidden = true; }, 1800);
+        toastTimer = setTimeout(() => { el.toast.hidden = true; }, ms);
       }
 
       el.strategyTabs.addEventListener("click", (evt) => {
@@ -1841,7 +1880,7 @@
         el.searchResults.innerHTML = matches.map(([sid, info]) => {
           const appsHtml = (info.appearances || []).slice(0, 12).map((ap) => {
             const cat = CATEGORY_BADGE[ap.category] || { label: ap.category, cls: "badge-neutral" };
-            const stratName = STRATEGY_LABEL_FALLBACK[ap.strategy_id] || ap.strategy_id;
+            const stratName = strategyName(ap.strategy_id);
             const scorePart = ap.score ? ` ${ap.score}分` : "";
             const isManual = ap.strategy_id === "manual_stock_ai";
             return `
@@ -1935,6 +1974,73 @@
 
       let deepLinkReady = false;
 
+      function renderActive() {
+        const box = document.getElementById("activeBox");
+        const list = state.manifest && state.manifest.active_signals;
+        box.hidden = !Array.isArray(list); // 舊版資料沒有此欄位時不顯示
+        if (box.hidden) return;
+        const rows = list.map((a) => {
+          const strategy = a.strategy_id === "rebound_2200" ? "&s=rebound" : "";
+          const href = `?date=${encodeURIComponent(a.signal_date)}${strategy}#stock=${encodeURIComponent(a.stock_id)}`;
+          const close = hasNum(a.latest_close) ? ` · ${closeLabel(a)} ${price(a.latest_close)}` : "";
+          return `<a class="active-item" href="${escapeHtml(href)}">
+            <span><b>${escapeHtml(a.stock_id)} ${escapeHtml(a.stock_name)}</b> <span class="badge ${a.status === "HOLDING" ? "badge-blue" : "badge-neutral"}">${escapeHtml(a.status_label)}</span></span>
+            <span class="note">推薦日期 ${escapeHtml(a.signal_date)} ›　${escapeHtml(strategyName(a.strategy_id))}</span>
+            <span class="note num">${a.status === "HOLDING" ? "模擬均價" : "第 1 批"} ${price(a.entry_price)} · 停損 ${price(a.stop_loss)} · TP1 ${price(a.tp1)}${close}</span>
+            <span class="note">訊號編號 ${escapeHtml(a.signal_id)}</span>
+          </a>`;
+        }).join("");
+        box.innerHTML = `<summary>📌 目前追蹤中（${list.length} 筆尚未結案）</summary>${rows || `<p class="note">目前沒有尚未結案的訊號。</p>`}`;
+      }
+
+      // 名詞短註：每個區塊內第一次出現時加虛線底線，點一下顯示說明
+      const GLOSSARY = {
+        "MFE": "追蹤期間最大帳面漲幅",
+        "MAE": "追蹤期間最大帳面回撤",
+        "TP1 鎖利": "第一階段目標價停利",
+        "洗盤穿價": "觸及停損出場後，價格又回到第一目標價",
+        "錯殺飆股": "系統列為避開後反而大漲的標的",
+        "嚴禁追高": "價格高於追高上限時放棄進場",
+        "總倉位": "整體資金水位上限，大盤轉弱時壓低",
+      };
+      const GLOSSARY_SCOPES = ["mainContent", "detailPane", "heroCard", "marketDashboard", "perfBody"];
+      function annotateTerms(scope) {
+        Object.keys(GLOSSARY).forEach((term) => {
+          if (scope.querySelector(`[data-term="${term}"]`)) return;
+          const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const node = walker.currentNode;
+            const at = node.nodeValue.indexOf(term);
+            if (at < 0 || node.parentElement.closest("button, a, summary, select, option, svg, .term")) continue;
+            // 並排版面內插入標籤會把句子拆成多欄
+            if (/flex|grid/.test(getComputedStyle(node.parentElement).display)) continue;
+            const rest = node.splitText(at);
+            rest.splitText(term.length);
+            const mark = document.createElement("abbr");
+            mark.className = "term";
+            mark.dataset.term = term;
+            mark.title = GLOSSARY[term];
+            mark.tabIndex = 0;
+            mark.textContent = term;
+            rest.replaceWith(mark);
+            break;
+          }
+        });
+      }
+      document.getElementById("glossaryList").innerHTML = Object.entries(GLOSSARY)
+        .map(([term, note]) => `<dt><b>${term}</b></dt><dd>${note}</dd>`).join("");
+      const termObserver = new MutationObserver(() => {
+        GLOSSARY_SCOPES.forEach((id) => { const node = document.getElementById(id); if (node) annotateTerms(node); });
+        termObserver.takeRecords();
+      });
+      termObserver.observe(document.querySelector("main"), { childList: true, subtree: true });
+      const explainTerm = (target) => {
+        const term = target.closest && target.closest(".term");
+        if (term) showToast(`${term.dataset.term}：${GLOSSARY[term.dataset.term]}`, 4000);
+      };
+      document.addEventListener("click", (evt) => explainTerm(evt.target));
+      document.addEventListener("keydown", (evt) => { if (evt.key === "Enter") explainTerm(evt.target); });
+
       function applyManifest(manifest, auditSummary) {
         state.manifest = manifest;
         state.auditSummary = auditSummary;
@@ -1942,6 +2048,7 @@
         populateDateSelect();
         renderPerf();
         renderPerfLine();
+        renderActive();
       }
 
       // 依網址（或指定日期）決定要顯示哪一天；沒有指定時跟著最新交易日

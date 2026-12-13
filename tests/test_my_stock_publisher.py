@@ -25,6 +25,7 @@ from github_uploader import (  # noqa: E402
     sync_portal_batch,
 )
 from my_stock_publisher import (  # noqa: E402
+    _find_promoted_from,
     DEFAULT_PADDING_BLOCK_SIZE,
     PHASE_MEMORY_SYNC,
     PHASE_MORNING_BRIEF,
@@ -55,6 +56,18 @@ def _mock_resp(status_code: int, payload: dict | None = None, text: str = "") ->
     resp.json.return_value = payload or {}
     resp.text = text or json.dumps(payload or {})
     return resp
+
+
+class TestPromotedFromWatchlist(unittest.TestCase):
+    def test_promoted_only_when_latest_prior_listing_was_watchlist(self) -> None:
+        rows = [
+            {"scan_date": "2026-12-08", "stock_id": "1111", "category": "WATCHLIST"},
+            {"scan_date": "2026-12-08", "stock_id": "2222", "category": "WATCHLIST"},
+            {"scan_date": "2026-12-09", "stock_id": "2222", "category": "TOP_PICK"},
+        ]
+        self.assertEqual(_find_promoted_from("1111", "2026-12-10", rows), "2026-12-08")
+        self.assertEqual(_find_promoted_from("2222", "2026-12-10", rows), "")
+        self.assertEqual(_find_promoted_from("3333", "2026-12-10", rows), "")
 
 
 class TestMyStockCrypto(unittest.TestCase):

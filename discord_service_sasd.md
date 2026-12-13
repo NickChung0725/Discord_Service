@@ -1,7 +1,7 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.3.0 (戰情總部個股優先改版)
+* **版本**：v7.4.0 (訊號模擬追蹤資訊透明度)
 * **最後更新日期**：2026-12-13
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
@@ -501,6 +501,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.4.0** | 2026-12-13 | **訊號模擬追蹤資訊透明度**：公開頁常駐模擬聲明與狀態詞調整；`manifest.json` 新增 `active_signals`；每日 JSON 新增 `signal_id`、`promoted_from_date`、`predicted_plan.entry_mode`、`actual_verification.price_date`；`strategies_catalog` 新增 `name`（固定策略名稱，不含代號與版本號）；`signal_audit_log` 新增 `latest_price_date`。ADR：統計維持「獨立訊號筆數」不去重；系統無分數門檻，前端不呈現門檻或級距。私人戰情中心比照呈現，`opportunity_pool` 新增 `promoted_from_date`。 | `services/portal_publisher.py`<br>`services/my_stock_publisher.py`<br>`quant/signal_audit_service.py`<br>`web/index.html`<br>`web/private/index.html` |
 | **v7.3.0** | 2026-12-13 | **戰情總部個股優先改版**：<br/>1. **公開頁版面**：分「個股／盤勢／績效／方法」四分頁；個股為單一分組清單＋詳情（電腦左右分欄、手機全螢幕），`#stock=` 深層連結、`&s=` 策略篩選、返回鍵以 `history` 狀態處理。顏色統一紅漲綠跌，警戒用琥珀色。<br/>2. **資料結構**：`evaluate_market_regime()` 與 `market_overview.metrics` 新增 `ma17_up`／`ma45_down`（布林；舊資料為 `null`，前端略過轉燈條件）；每日 JSON 新增 `applies_to_date`／`applies_to_estimated`；`manifest.json` 新增 `date_lights`（`{日期: "r"|"y"|"g"}`）。<br/>3. **ADR**：適用日優先取本地資料湖的下一個交易日；最新一日尚無後續資料，以下一個平日推估並標記 `applies_to_estimated`（專案無未來休市行事曆，前端顯示「預計」）。分享預覽採固定站台簡介，不做每日動態預覽（避開 Pages 部署延遲與 Discord 快取）。<br/>4. **私人頁版面**：以「今日要動作」為首屏（指標卡縮成摘要條、行動佇列新增「新星可進場」組、盤勢與 0050 獨立畫面、手機底部分頁行動／持股／新星／更多）；抽屜支援上一檔／下一檔與返回鍵，`history` 僅記抽屜開啟狀態、不含股票代號。曝險百分比缺分母，不在前端推算。<br/>5. **公開頁韌性**：深色模式跟隨系統、骨架畫面；以 Cache Storage（非 `localStorage`）保留上次的 `manifest.json`／`audit_summary.json`／每日 JSON，網路超過 600ms 或請求失敗時先顯示並標示「離線資料」，超出保留期間的每日資料自動清除。 | `web/index.html`<br>`web/private/index.html`<br>`services/portal_publisher.py`<br>`finmind_stock_scanner.py`<br>`tests/test_v62_step3_portal_publisher.py` |
 | **v7.2.2** | 2026-12-11 | **公開戰情總部盤中複核包**：嚴選卡新增「📋 複製盤中複核包」，以夜間原定計畫＋固定「只准減、不准加」提問範本供外部對話 AI 搭配盤中截圖複核（ADR：不新增盤中報價來源與系統 AI 呼叫；盤前終審結論因可能含個人資金脈絡不進公開 JSON，由使用者手動補貼）；`portal_publisher.py` 於 `details` 新增 `sl_basis`／`tp1_basis`／`overnight_contract`。 | `web/index.html`<br>`services/portal_publisher.py`<br>`tests/test_exposure_caps_and_overnight_contract.py` |
 | **v7.2.1** | 2026-12-11 | **倉位上限確定性執行 × 隔夜契約結構化（僅記錄） × 推翻前提寫入持股記憶**：<br/>1. **單一數值上限來源**：新增 `regime_exposure_caps()`／`parse_exposure_cap_pct()`，夜間 CIO、盤前跨池與私人戰情室統一取系統燈號×融資上限（區間上緣；缺融資資料紅 25／黃 50／綠 80），淘汰盤前 25/55/100 與私人端預設 60。<br/>2. **夜間**：`resolve_effective_total_exposure_pct()` 將 CIO 自填總曝險與系統上限取小並回寫 `exposure_guard_note`。<br/>3. **盤前跨池**：抽取 schema 新增 `priority_rank`，`enforce_cross_pool_exposure_caps()` 依 AI 跨池優先序裁減同產業與總曝險，歸零轉 `SKIP_FULL_EXPOSURE`。<br/>4. **隔夜契約（ADR：先只記錄、觀察觸發率後再改盤前預設規則）**：`VetoTrigger` 結構化條件＋`evaluate_overnight_contract()`，`override` 旗標寫入晨報狀態 JSON 與 `signal_audit_log.morning_override`；CIO prompt 以結構化欄位取代冗長指標清單。<br/>5. **持股記憶**：`override` 單建卡時將推翻前提附加於 `invalidation_rule`。 | `quant/ai_committee_schemas.py`<br>`quant/alignment_ai_picker.py`<br>`quant/fundamental_config.py`<br>`quant/signal_audit_service.py`<br>`taishin/taishin_config.py`<br>`taishin_portfolio_service.py`<br>`services/my_stock_publisher.py`<br>`tests/test_exposure_caps_and_overnight_contract.py` |

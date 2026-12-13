@@ -29,6 +29,10 @@ from portal_publisher import (
     _build_performance_detail,
     build_portal_bundle,
     publish_portal_data,
+    DEFAULT_STRATEGIES_CATALOG,
+    _assign_signal_ids,
+    _build_active_signals,
+    _mark_promotions,
     record_manual_stock_ai_query,
 )
 from signal_audit_service import (
@@ -367,6 +371,8 @@ class TestPortalPublisher(unittest.TestCase):
             self.assertFalse(pick["actual_verification"]["is_pending"])
             self.assertIn("達標 TP1", pick["actual_verification"]["outcome_badge"])
             self.assertIn("命中第1批", pick["actual_verification"]["entry_result_badge"])
+            self.assertEqual(pick["signal_id"], "20261105-2379")
+            self.assertTrue(pick["predicted_plan"]["entry_mode"] is not None)
 
             # 驗證 /stock_ai 手動查詢納入 manifest 搜尋索引
             search_idx = bundle["manifest"]["stock_search_index"]
@@ -477,6 +483,56 @@ class TestWarRoomPortalFields(unittest.TestCase):
             self.assertEqual(day["applies_to_date"], "2026-12-14")
             self.assertTrue(day["applies_to_estimated"])
             self.assertEqual(bundle["manifest"]["date_lights"], {"2026-12-11": "r"})
+
+
+class TestSignalTransparencyFields(unittest.TestCase):
+    @staticmethod
+    def _day(day: str, **buckets: list[str]) -> dict:
+        strategy = {"id": "alignment_2130"}
+        for name in ("top_picks", "watchlist", "avoid"):
+            strategy[name] = [{"stock_id": sid} for sid in buckets.get(name, [])]
+        return {"date": day, "strategies": [strategy]}
+
+    def test_signal_id_stays_unique_across_strategies(self) -> None:
+        day = self._day("2026-12-10", top_picks=["3293"])
+        day["strategies"].append({"id": "rebound_2200", "watchlist": [{"stock_id": "3293"}]})
+        ids = _assign_signal_ids(day)
+        self.assertEqual(ids[("alignment_2130", "3293")], "20261210-3293")
+        self.assertEqual(ids[("rebound_2200", "3293")], "20261210-3293-2")
+
+    def test_promotion_only_when_latest_prior_listing_was_watchlist(self) -> None:
+        payloads = {
+            "2026-12-10": self._day("2026-12-10", top_picks=["1111", "2222"]),
+            "2026-12-09": self._day("2026-12-09", watchlist=["1111"], avoid=["2222"]),
+            "2026-12-08": self._day("2026-12-08", watchlist=["2222"]),
+        }
+        _mark_promotions(payloads, ["2026-12-10", "2026-12-09", "2026-12-08"])
+        picks = payloads["2026-12-10"]["strategies"][0]["top_picks"]
+        self.assertEqual(picks[0]["promoted_from_date"], "2026-12-09")
+        self.assertNotIn("promoted_from_date", picks[1])
+
+    def test_active_signals_keep_only_unsettled_top_picks(self) -> None:
+        base = {"signal_date": "2026-12-09", "strategy_id": "alignment_2130", "pick_category": "TOP_PICK",
+                "outcome_status_10d": "PENDING", "tier1_entry_price": 100.0, "latest_price_date": "2026-12-11"}
+        rows = [
+            {**base, "stock_id": "1111", "entry_fill_status": "PENDING"},
+            {**base, "stock_id": "2222", "entry_fill_status": "FILLED_PULLBACK", "effective_entry_price": 98.5},
+            {**base, "stock_id": "3333", "outcome_status_10d": "TP1_HIT_WIN"},
+            {**base, "stock_id": "4444", "pick_category": "WATCHLIST"},
+            {**base, "stock_id": "5555", "signal_date": "2026-10-01"},
+        ]
+        active = _build_active_signals(rows, keep_dates={"2026-12-09"}, signal_ids={})
+        self.assertEqual([a["stock_id"] for a in active], ["1111", "2222"])
+        self.assertEqual([a["status_label"] for a in active], ["模擬掛單未觸發", "模擬持有追蹤中"])
+        self.assertEqual([a["entry_price"] for a in active], [100.0, 98.5])
+        self.assertEqual(active[0]["signal_id"], "20261209-1111")
+        self.assertEqual(active[0]["price_date"], "12/11")
+
+    def test_strategy_catalog_has_fixed_name_without_codes(self) -> None:
+        self.assertEqual(
+            [s["name"] for s in DEFAULT_STRATEGIES_CATALOG],
+            ["順勢突破", "長均線反彈"],
+        )
 
 
 class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):

@@ -136,6 +136,7 @@ _SIGNAL_AUDIT_TABLE_DEF = """
   , period_high_price REAL
   , period_low_price REAL
   , latest_close_price REAL
+  , latest_price_date TEXT
   , bars_elapsed INTEGER DEFAULT 0
   , net_return_5d_pct REAL
   , net_return_10d_pct REAL
@@ -181,6 +182,7 @@ _EXPECTED_NEW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("period_high_price", "REAL"),
     ("period_low_price", "REAL"),
     ("latest_close_price", "REAL"),
+    ("latest_price_date", "TEXT"),
     ("bars_elapsed", "INTEGER DEFAULT 0"),
     ("execution_playbook", "TEXT"),
     ("entry_tranches_json", "TEXT"),
@@ -464,6 +466,7 @@ def evaluate_forward_path(
         "period_high_price": None,
         "period_low_price": None,
         "latest_close_price": None,
+        "latest_price_date": None,
         "bars_elapsed": len(bars),
         "net_return_5d_pct": None,
         "net_return_10d_pct": None,
@@ -482,6 +485,7 @@ def evaluate_forward_path(
     result["period_high_price"] = round(max(float(b["high"]) for b in bars), 2)
     result["period_low_price"] = round(min(float(b["low"]) for b in bars), 2)
     result["latest_close_price"] = round(float(bars[-1]["close"]), 2)
+    result["latest_price_date"] = bars[-1].get("date")
 
     signal_type = str(signal.get("scanner_signal_type") or "")
     grade = str(signal.get("ai_verdict_grade") or "")
@@ -744,6 +748,7 @@ _UPDATE_COLUMNS = (
     "period_high_price",
     "period_low_price",
     "latest_close_price",
+    "latest_price_date",
     "bars_elapsed",
     "net_return_5d_pct",
     "net_return_10d_pct",
@@ -1231,12 +1236,12 @@ def _df_to_ohlc_bars(df: pd.DataFrame, after_date_iso: str) -> list[dict[str, fl
     high_col = "high" if "high" in work.columns else ("max" if "max" in work.columns else "close")
     low_col = "low" if "low" in work.columns else ("min" if "min" in work.columns else "close")
     open_col = "open" if "open" in work.columns else "close"
-    bars: list[dict[str, float]] = []
+    bars: list[dict[str, Any]] = []
     for row in work.head(HORIZON_BARS).to_dict("records"):
         o, h, l, c = _f(row.get(open_col)), _f(row.get(high_col)), _f(row.get(low_col)), _f(row.get("close"))
         if None in (o, h, l, c):
             continue
-        bars.append({"open": float(o), "high": float(h), "low": float(l), "close": float(c)})
+        bars.append({"date": row["_dt"], "open": float(o), "high": float(h), "low": float(l), "close": float(c)})
     return bars
 
 
