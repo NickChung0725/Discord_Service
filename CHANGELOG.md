@@ -4,6 +4,25 @@
 
 ---
 
+## [v7.4.0] - 2026-12-13
+公開與私人戰情總部：訊號模擬追蹤的資訊透明度改版。
+
+### ✨ 新增功能
+- **模擬追蹤聲明（[`web/index.html`](/web/index.html)）**：導覽列下方常駐提示條（手機全螢幕詳情亦顯示）；日期頁範圍說明。
+- **目前追蹤中**：`manifest.json` 新增 `active_signals`（尚未結案之嚴選訊號），個股分頁提供折疊彙總表並連回推薦日（[`services/portal_publisher.py`](/services/portal_publisher.py)）。
+- **訊號編號** `signal_id`（`YYYYMMDD-代號`，同日跨策略重複時加流水號）、**晉升標記** `promoted_from_date`（回看 10 個交易日）、**進場方式** `predicted_plan.entry_mode`、固定**策略名稱**（順勢突破、長均線反彈；畫面不顯示代號與版本號）。
+- **報價基準日**：`signal_audit_log` 新增 `latest_price_date` 欄位，現價標示收盤日（[`quant/signal_audit_service.py`](/quant/signal_audit_service.py)）。
+- **說明**：統計口徑（獨立訊號筆數、不去重）、評分用途、名單定義與名詞短註。
+- **私人戰情總部比照辦理（[`web/private/index.html`](/web/private/index.html)）**：新星區標示「尚未實際下單」（持股區為真實部位，不加模擬聲明）、固定策略名稱、訊號編號、進場方式、現價收盤日、觀察名單晉升標記（[`services/my_stock_publisher.py`](/services/my_stock_publisher.py) 新增 `promoted_from_date`）與名詞短註。
+
+### 🔧 優化與修正
+- 狀態詞改為「模擬持有追蹤中／模擬掛單未觸發／追蹤結案」；觀察名單與未成交標的不再顯示「持有觀察中」。
+- 方法說明不再寫死三批 30/40/30。
+- 私人頁畫面上的內部代號（進場劇本代碼、國際風向代碼）改為中文；「投委會」統一為「投資委員會」。
+- **測試**：[`tests/test_v62_step3_portal_publisher.py`](/tests/test_v62_step3_portal_publisher.py)、[`tests/test_my_stock_publisher.py`](/tests/test_my_stock_publisher.py)。
+
+---
+
 ## [v7.3.0] - 2026-12-13
 戰情總部改版（個股優先），分步驟上線。
 

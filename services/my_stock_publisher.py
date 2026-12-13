@@ -1228,6 +1228,24 @@ def _build_dca_0050_section(
     }
 
 
+PROMOTION_LOOKBACK_SCAN_DATES = 10
+
+
+def _find_promoted_from(sid: str, scan_date: str, rows: Sequence[Mapping[str, Any]]) -> str:
+    """回看期內最近一次上榜僅列觀察名單時，回傳該日期，否則回傳空字串。"""
+    dated = [(str(r.get("scan_date") or "").strip()[:10], r) for r in rows]
+    earlier_days = sorted({d for d, _ in dated if d and d < scan_date}, reverse=True)
+    for day in earlier_days[:PROMOTION_LOOKBACK_SCAN_DATES]:
+        categories = {
+            str(r.get("category") or r.get("pick_category") or "").strip().upper()
+            for d, r in dated
+            if d == day and _clean_code(r.get("stock_id") or r.get("stock_no") or "") == sid
+        }
+        if categories:
+            return day if categories == {"WATCHLIST"} else ""
+    return ""
+
+
 def _build_exposure_and_opportunities(
     *,
     holdings_list: Sequence[Mapping[str, Any]],
@@ -1512,6 +1530,9 @@ def _build_exposure_and_opportunities(
                 "stock_name": sname,
                 "strategy": strat_id,
                 "scan_date": str(row.get("scan_date") or "")[:10],
+                "promoted_from_date": _find_promoted_from(
+                    sid, str(row.get("scan_date") or "").strip()[:10], ai_picks + reb_picks
+                ),
                 "rank": _safe_int(row.get("rank") or row.get("source_rank"), 0) or None,
                 "sub_industry": sub_ind,
                 "close_price": close_px,

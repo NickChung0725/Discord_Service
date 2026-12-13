@@ -81,11 +81,13 @@ DEFAULT_STRATEGIES_CATALOG: list[dict[str, str]] = [
     {
         "id": STRATEGY_ALIGNMENT_2130,
         "tab_name": "🔥 右側順勢強勢股",
+        "name": "順勢突破",
         "description": "五線多頭排列 ＋ 基本面績優選拔 ＋ 動態作戰低接",
     },
     {
         "id": STRATEGY_REBOUND_2200,
         "tab_name": "🛡️ 型態A長均線反彈",
+        "name": "長均線反彈",
         "description": "高點回跌 ≥10% 且 ≥3.5 ATR 回踩 117/189MA 長均線支撐 ＋ W 底右腳 / 止穩錯殺歸因低接",
     },
 ]
@@ -94,7 +96,14 @@ _STRATEGY_META_BY_ID: dict[str, dict[str, str]] = {
     item["id"]: dict(item) for item in DEFAULT_STRATEGIES_CATALOG
 }
 
-
+# 進場方式依作戰劇本分類，分批比例另由各訊號的實際權重呈現。
+ENTRY_MODE_LABELS: dict[str, str] = {
+    "DIRECT_MARKET_ENTRY": "直接進場（開盤或限價內成交，不等拉回）",
+    "SINGLE_SNIPER_PULLBACK": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+    "TWO_TIER_CORE": "兩批分攤進場（兼顧成交率與均價）",
+    "THREE_TIER_LADDER": "三批階梯低接（預留拉回空間）",
+}
+PROMOTION_LOOKBACK_TRADING_DAYS = 10
 
 def _tranche_slots_from_json(raw: object) -> tuple[float | None, float | None, float | None] | None:
     """解析 signal_audit_log.entry_tranches_json 為 (第1批, 第2批, 第3批)；無效回傳 None。"""
@@ -332,6 +341,12 @@ def _load_csv_rows_by_stock(csv_path: Path) -> tuple[list[dict[str, Any]], dict[
     return rows, by_sid
 
 
+def _month_day(value: Any) -> str:
+    """`YYYY-MM-DD` 轉 `MM/DD`；無法辨識回傳空字串。"""
+    text = str(value or "")[:10]
+    return f"{text[5:7]}/{text[8:10]}" if len(text) == 10 else ""
+
+
 def _build_actual_verification(
     audit_row: Mapping[str, Any] | None,
     *,
@@ -354,6 +369,7 @@ def _build_actual_verification(
     period_low = _safe_float(audit_row.get("period_low_price"))
     period_high = _safe_float(audit_row.get("period_high_price"))
     latest_close = _safe_float(audit_row.get("latest_close_price"))
+    price_date = _month_day(audit_row.get("latest_price_date"))
     net_ret_10d = _safe_float(audit_row.get("net_return_10d_pct"))
     mfe_pct = _safe_float(audit_row.get("mfe_10d_pct"))
     mae_pct = _safe_float(audit_row.get("mae_10d_pct"))
@@ -382,7 +398,7 @@ def _build_actual_verification(
         entry_badge = "⏭️ 開高逾追價上限略過"
     else:
         low_txt = f"，期間最低 {period_low:.1f}" if period_low is not None else ""
-        entry_badge = f"⏳ 掛單觀察中 (第 {bars_elapsed} 日{low_txt})"
+        entry_badge = f"⏳ 模擬掛單未觸發 (第 {bars_elapsed} 日{low_txt})"
 
     # 2. 目標與停損結果徽章
     cat_upper = category.upper()
@@ -424,8 +440,15 @@ def _build_actual_verification(
         else:
             outcome_badge = "🏃‍♂️ 未成交"
     else:
-        cur_txt = f"，現價 {latest_close:.1f}" if latest_close is not None else ""
-        outcome_badge = f"⏳ 持有觀察中 (第 {bars_elapsed} 日{cur_txt})"
+        close_label = f"{price_date} 收盤" if price_date else "最近收盤"
+        cur_txt = f"，{close_label} {latest_close:.1f}" if latest_close is not None else ""
+        if cat_upper == CATEGORY_WATCHLIST:
+            state_txt = "觀察追蹤中"
+        elif fill_status in (FILL_PULLBACK, FILL_T1):
+            state_txt = "模擬持有追蹤中"
+        else:
+            state_txt = "模擬掛單未觸發"
+        outcome_badge = f"⏳ {state_txt} (第 {bars_elapsed} 日{cur_txt})"
 
     # 3. 抱單舒適度徽章 (MFE / MAE)
     pain_badge = ""
@@ -441,6 +464,7 @@ def _build_actual_verification(
         "is_settled": outcome_status != OUTCOME_PENDING,
         "trading_days_elapsed": bars_elapsed,
         "latest_close": latest_close,
+        "price_date": price_date,
         "period_low": period_low,
         "period_high": period_high,
         "effective_entry_price": eff_entry,
@@ -702,6 +726,7 @@ def _build_strategy_from_rec_json(
                     "chase_limit": chase_limit,
                     "weighted_avg_entry": weighted_avg_entry,
                     "tranches": entry_tranches_out,
+                    "entry_mode": ENTRY_MODE_LABELS.get(playbook_code, ""),
                     "tier1": {"price": t1_price, "text": _sanitize_public_field(t1_text)},
                     "tier2": {"price": t2_price, "text": _sanitize_public_field(t2_text)},
                     "tier3": {"price": t3_price, "text": _sanitize_public_field(t3_text)},
@@ -934,6 +959,7 @@ def _build_strategy_from_audit_only(
                         "close_at_pick": close_t,
                         "chase_limit": _safe_float(r.get("chase_limit_price")),
                         "weighted_avg_entry": w_avg,
+                        "entry_mode": ENTRY_MODE_LABELS.get(str(r.get("execution_playbook") or ""), ""),
                         "tier1": {"price": t1, "text": f"第1批 ({t1})" if t1 else ""},
                         "tier2": {"price": t2, "text": f"第2批 ({t2})" if t2 else ""},
                         "tier3": {"price": t3, "text": f"第3批 ({t3})" if t3 else ""},
@@ -1127,6 +1153,95 @@ def _discover_available_dates(
             dates_set.add(dt_str)
     sorted_dates = sorted(dates_set, reverse=True)
     return sorted_dates[: max(1, int(retention_trading_days))]
+
+
+def _assign_signal_ids(day_payload: Mapping[str, Any]) -> dict[tuple[str, str], str]:
+    """訊號編號 `YYYYMMDD-代號`；同日同檔出現在第二個策略時加流水號以維持唯一。"""
+    day = str(day_payload.get("date") or "").replace("-", "")
+    used: set[str] = set()
+    ids: dict[tuple[str, str], str] = {}
+    for strategy in day_payload.get("strategies") or []:
+        st_id = str(strategy.get("id") or "")
+        for bucket in ("top_picks", "watchlist", "avoid"):
+            for item in strategy.get(bucket) or []:
+                sid = str(item.get("stock_id") or "")
+                signal_id = f"{day}-{sid}"
+                seq = 2
+                while signal_id in used:
+                    signal_id = f"{day}-{sid}-{seq}"
+                    seq += 1
+                used.add(signal_id)
+                item["signal_id"] = ids[(st_id, sid)] = signal_id
+    return ids
+
+
+def _mark_promotions(daily_payloads: Mapping[str, Mapping[str, Any]], dates_desc: Sequence[str]) -> None:
+    """嚴選標的若在回看期內最近一次上榜是觀察名單，標記 `promoted_from_date`。"""
+
+    def _categories(day: str) -> dict[str, set[str]]:
+        found: dict[str, set[str]] = defaultdict(set)
+        for strategy in (daily_payloads.get(day) or {}).get("strategies") or []:
+            for bucket in ("top_picks", "watchlist", "avoid"):
+                for item in strategy.get(bucket) or []:
+                    found[str(item.get("stock_id"))].add(bucket)
+        return found
+
+    by_day = {day: _categories(day) for day in dates_desc}
+    for idx, day in enumerate(dates_desc):
+        earlier = dates_desc[idx + 1 : idx + 1 + PROMOTION_LOOKBACK_TRADING_DAYS]
+        for strategy in (daily_payloads.get(day) or {}).get("strategies") or []:
+            for pick in strategy.get("top_picks") or []:
+                sid = str(pick.get("stock_id"))
+                for prev in earlier:
+                    buckets = by_day[prev].get(sid)
+                    if buckets:
+                        if "watchlist" in buckets and "top_picks" not in buckets:
+                            pick["promoted_from_date"] = prev
+                        break
+
+
+def _build_active_signals(
+    rows: Sequence[Mapping[str, Any]],
+    *,
+    keep_dates: set[str],
+    signal_ids: Mapping[tuple[str, str, str], str],
+) -> list[dict[str, Any]]:
+    """跨日尚未結案的嚴選訊號（模擬持有追蹤中／模擬掛單未觸發），新到舊。"""
+    active: list[dict[str, Any]] = []
+    for r in rows:
+        day = str(r.get("signal_date") or "")[:10]
+        if day not in keep_dates:
+            continue
+        if str(r.get("pick_category") or "").upper() != CATEGORY_TOP_PICK or r.get("ai_verdict_grade") == GRADE_REJECT_TRAP:
+            continue
+        if str(r.get("outcome_status_10d") or OUTCOME_PENDING) != OUTCOME_PENDING:
+            continue
+        sid = str(r.get("stock_id") or "").strip()
+        st_id = str(r.get("strategy_id") or STRATEGY_ALIGNMENT_2130)
+        holding = r.get("entry_fill_status") in (FILL_T1, FILL_PULLBACK)
+        slots = _tranche_slots_from_json(r.get("entry_tranches_json"))
+        active.append(
+            {
+                "signal_id": signal_ids.get((day, st_id, sid)) or f"{day.replace('-', '')}-{sid}",
+                "signal_date": day,
+                "strategy_id": st_id,
+                "stock_id": sid,
+                "stock_name": str(r.get("stock_name") or sid),
+                "status": "HOLDING" if holding else "WAITING",
+                "status_label": "模擬持有追蹤中" if holding else "模擬掛單未觸發",
+                "entry_price": _safe_float(r.get("effective_entry_price"))
+                if holding
+                else (slots and slots[0]) or _safe_float(r.get("tier1_entry_price")),
+                "stop_loss": _safe_float(r.get("hard_stop_loss")),
+                "tp1": _safe_float(r.get("tp1_price")),
+                "latest_close": _safe_float(r.get("latest_close_price")),
+                "price_date": _month_day(r.get("latest_price_date")),
+                "trading_days_elapsed": _safe_int(r.get("bars_elapsed"), 0),
+            }
+        )
+    active.sort(key=lambda x: x["stock_id"])
+    active.sort(key=lambda x: x["signal_date"], reverse=True)
+    return active
 
 
 def _load_trading_dates(lake_path: Path, after: str) -> list[str]:
@@ -1400,8 +1515,16 @@ def build_portal_bundle(
         light_code = next((code for icon, code in _LIGHT_CODES if icon in light_text), "")
         if light_code:
             date_lights[dt_s] = light_code
+
+    # 跨日欄位（訊號編號、晉升軌跡）需全部日期組裝完才能計算
+    signal_ids: dict[tuple[str, str, str], str] = {}
+    for dt_s, payload in daily_payloads.items():
+        for (st_id, sid), signal_id in _assign_signal_ids(payload).items():
+            signal_ids[(dt_s, st_id, sid)] = signal_id
+    _mark_promotions(daily_payloads, keep_dates)
+    for dt_s, payload in daily_payloads.items():
         files_to_publish[f"data/daily/{dt_s}.json"] = json.dumps(
-            day_payload, ensure_ascii=False, indent=2, default=str
+            payload, ensure_ascii=False, indent=2, default=str
         ).encode("utf-8")
 
     # 併入近 30 天 `/stock_ai` 手動查詢紀錄
@@ -1438,6 +1561,9 @@ def build_portal_bundle(
         "available_dates": keep_dates,
         "date_lights": date_lights,
         "strategies_catalog": strategies_catalog,
+        "active_signals": _build_active_signals(
+            all_audit_rows, keep_dates=keep_dates_set, signal_ids=signal_ids
+        ),
         "rolling_30d_summary": {
             "settled_trades": rolling_stats["settled_trades"],
             "win_rate_pct": rolling_stats["win_rate_pct"],
