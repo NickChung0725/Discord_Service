@@ -100,8 +100,10 @@
     .plan td:nth-child(n+2), .plan th:nth-child(n+2) { text-align: right; white-space: nowrap; }
     .mini-table th, .mini-table td { font-size: 12.5px; white-space: nowrap; }
     .mini-table-wrap { overflow-x: auto; }
-    .audit-summary-panel { display: none; margin-top: 10px; }
-    .audit-summary-panel.open { display: block; }
+    .kpi-btn { width: 100%; min-height: 44px; padding: 4px; text-align: left; background: none; border: 0; border-radius: 8px; color: var(--tx); cursor: pointer; }
+    .kpi-btn > span:last-child { min-width: 0; }
+    .kpi-btn small { display: block; color: var(--mut); font-size: 12px; }
+    .curve-hit { cursor: pointer; }
     .tag, .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; border: 1px solid; }
     .tag.r, .badge-up { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
     .tag.g { color: var(--grn); border-color: var(--grn); }
@@ -188,11 +190,11 @@
     @media (max-width: 767px) {
       body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
       .appbar h1 { display: none; }
-      .appbar-row { padding: 6px 8px; gap: 6px; }
+      .appbar-row { padding: 6px; gap: 4px; }
       .appbar .ctrl-btn { padding: 4px 8px; }
-      .date { flex: 1; min-width: 0; }
-      .date .ctrl-select { flex: 1; min-width: 0; font-size: 14px; padding: 4px; }
-      .ctx-chip { padding: 4px 8px; font-size: 13px; }
+      .date { flex: 1; min-width: 0; gap: 4px; }
+      .date .ctrl-select { flex: 1; min-width: 0; font-size: 14px; padding: 4px 0; appearance: none; text-align: center; text-align-last: center; }
+      .ctx-chip { padding: 4px 6px; font-size: 13px; }
       .ctx-word { display: none; }
       .main-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; padding: 0 0 env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); gap: 0; }
       .main-tabs button { flex: 1; min-height: 56px; border-bottom: 0; border-top: 3px solid transparent; }
@@ -276,9 +278,12 @@
       <div id="panel-perf" role="tabpanel" aria-labelledby="tab-perf" hidden>
         <section class="card">
           <h2>📈 近 30 日已結算績效</h2>
-          <div id="rollingStats"></div>
-          <button id="toggleAuditBtn" class="ctrl-btn" type="button">📊 週/月長期統計</button>
-          <div id="auditSummaryPanel" class="audit-summary-panel"></div>
+          <div class="tabs" id="perfTabs" role="group" aria-label="績效範圍">
+            <button type="button" data-perf="30d">近 30 日</button>
+            <button type="button" data-perf="week">週統計</button>
+            <button type="button" data-perf="strategy">各策略</button>
+          </div>
+          <div id="perfBody"></div>
         </section>
       </div>
 
@@ -423,6 +428,7 @@
         pinned: false,      // 使用者已點開某檔（false 時電腦版右欄僅預覽第一檔）
         detailTab: "plan",
         collapsed: { watch: null, avoid: null },
+        perfView: "30d",
       };
 
       const el = {
@@ -451,9 +457,8 @@
         searchWrap: document.getElementById("searchWrap"),
         searchToggleBtn: document.getElementById("searchToggleBtn"),
         mainTabs: [...document.querySelectorAll(".main-tabs [role=tab]")],
-        rollingStats: document.getElementById("rollingStats"),
-        toggleAuditBtn: document.getElementById("toggleAuditBtn"),
-        auditSummaryPanel: document.getElementById("auditSummaryPanel"),
+        perfTabs: document.getElementById("perfTabs"),
+        perfBody: document.getElementById("perfBody"),
         strategyTabs: document.getElementById("strategyTabs"),
         mainContent: document.getElementById("mainContent"),
         drawerBackdrop: document.getElementById("drawerBackdrop"),
@@ -672,108 +677,133 @@
       const kpi = (icon, label, value, sub = "", cls = "") => `
         <div class="kpi"><span class="ic">${icon}</span><div><small>${escapeHtml(label)}</small><strong class="${cls}">${escapeHtml(value)}</strong>${sub}</div></div>`;
 
+      const KPI_HELP = {
+        settled: "已結算筆數：實際成交、且已達停利、停損或追蹤滿 10 個交易日的嚴選標的數。",
+        win: "勝率：已結算筆數中，報酬為正的比例。",
+        pf: "獲利因子＝總獲利 ÷ 總虧損，大於 1 代表整體賺錢。",
+        fn: "淘汰區錯殺率：被列為避開的標的中，追蹤期內未觸停損，且達停利目標或最高漲幅 8% 以上的比例。",
+        mdd: "最大回撤：累計損益曲線從高點回落的最大幅度（資金均分、不複利）。",
+        payoff: "平均盈虧比＝平均每筆獲利 ÷ 平均每筆虧損。",
+      };
+      const ratio = (v) => (hasNum(v) ? Number(v).toFixed(2) : "N/A");
+
+      function renderPerf() {
+        el.perfTabs.querySelectorAll("button").forEach((btn) => {
+          const on = btn.dataset.perf === state.perfView;
+          btn.classList.toggle("on", on);
+          btn.setAttribute("aria-pressed", String(on));
+        });
+        if (state.perfView === "30d") renderRollingStats();
+        else renderAuditTable(state.perfView);
+      }
+
       function renderRollingStats() {
         const s = (state.manifest && state.manifest.rolling_30d_summary) || {};
         const settled = s.settled_trades ?? 0;
-        const ratio = (v) => (hasNum(v) ? Number(v).toFixed(2) : "N/A");
-        el.rollingStats.innerHTML = `
-          <div class="grid2 stats-grid" style="gap:8px;margin-bottom:10px">
-            ${kpi("🧮", "已結算筆數", settled)}
-            ${kpi("🏆", "勝率", fmtPct(s.win_rate_pct, 1), "", hasNum(s.win_rate_pct) && s.win_rate_pct < 50 ? "warn" : "")}
-            ${kpi("📐", "獲利因子", ratio(s.profit_factor), "", hasNum(s.profit_factor) && s.profit_factor < 1 ? "warn" : "")}
-            ${kpi("🔍", "淘汰區錯殺率", fmtPct(s.false_negative_rate_pct, 1))}
-            ${kpi("🌊", "最大回撤", hasNum(s.max_drawdown_pct) ? `${Number(s.max_drawdown_pct) > 0 ? "−" : ""}${Number(s.max_drawdown_pct).toFixed(1)}%` : "N/A")}
-            ${kpi("⚖️", "平均盈虧比", ratio(s.payoff_ratio))}
+        const card = (key, icon, label, value, cls = "") => `
+          <button type="button" class="kpi kpi-btn" data-kpi="${key}" aria-label="${escapeHtml(`${label} ${value}，查看說明`)}"><span class="ic">${icon}</span><span><small>${escapeHtml(label)} ⓘ</small><strong class="${cls}">${escapeHtml(value)}</strong></span></button>`;
+        const lopsided = hasNum(s.win_rate_pct) && hasNum(s.payoff_ratio) && s.win_rate_pct >= 50 && s.payoff_ratio < 1;
+        el.perfBody.innerHTML = `
+          <div class="grid2 stats-grid" style="gap:8px;margin-bottom:6px">
+            ${card("settled", "🧮", "已結算筆數", settled)}
+            ${card("win", "🏆", "勝率", fmtPct(s.win_rate_pct, 1), hasNum(s.win_rate_pct) && s.win_rate_pct < 50 ? "warn" : "")}
+            ${card("pf", "📐", "獲利因子", ratio(s.profit_factor), hasNum(s.profit_factor) && s.profit_factor < 1 ? "warn" : "")}
+            ${card("fn", "🔍", "淘汰區錯殺率", fmtPct(s.false_negative_rate_pct, 1))}
+            ${card("mdd", "🌊", "最大回撤", hasNum(s.max_drawdown_pct) ? `${Number(s.max_drawdown_pct).toFixed(1)}%` : "N/A")}
+            ${card("payoff", "⚖️", "平均盈虧比", ratio(s.payoff_ratio))}
           </div>
-          ${renderEquityCurve(s.equity_curve || [])}
-          ${settled < 30 ? `<p class="note yel">⚠️ 樣本僅 ${escapeHtml(settled)} 筆，統計意義有限。</p>` : ""}
+          <div class="state" id="kpiHelp" role="status" hidden></div>
+          ${lopsided ? `<p class="note warn">⚠️ 多數單小賺，但少數虧損較大。</p>` : ""}
+          ${renderEquityCurve(s.equity_curve || [], settled)}
+          ${settled < 30 ? `<p class="note warn">⚠️ 樣本僅 ${escapeHtml(settled)} 筆，統計意義有限。</p>` : ""}
+          <p class="note">不同策略的評分依據不同，分數不能直接比較。</p>
         `;
       }
 
-      function renderEquityCurve(points) {
-        if (points.length < 2) return `<p class="note">累計損益曲線：已結算資料不足。</p>`;
+      function renderEquityCurve(points, settled) {
+        const caption = `<p class="note">每筆推薦最多追蹤 10 個交易日，所以最近兩週的推薦還沒結算，不在曲線裡。</p>`;
+        if (points.length < 2) return `<p class="note">累計損益曲線：已結算資料不足。</p>${caption}`;
         const bench = points.filter((p) => hasNum(p.benchmark_pct));
         const vals = [0, ...points.map((p) => p.cum_return_pct), ...bench.map((p) => p.benchmark_pct)];
         const lo = Math.min(...vals), hi = Math.max(...vals), span = Math.max(hi - lo, 0.01);
-        const x = (i) => 8 + (i / (points.length - 1)) * 304;
-        const y = (v) => 22 + ((hi - v) / span) * 66;
+        const x = (i) => 42 + (i / (points.length - 1)) * 270;
+        const y = (v) => 24 + ((hi - v) / span) * 70;
         const line = (key) => points.map((p, i) => (hasNum(p[key]) ? `${x(i).toFixed(1)},${y(p[key]).toFixed(1)}` : "")).filter(Boolean).join(" ");
         const last = points[points.length - 1];
+        // Y 軸：0% 線固定顯示，最高、最低值與 0% 太近時略過避免重疊
+        const ticks = [0, hi, lo].filter((v, i) => i === 0 || Math.abs(y(v) - y(0)) >= 11);
+        const tip = (p) => `${p.date}｜策略 ${fmtChg(p.cum_return_pct)}${hasNum(p.benchmark_pct) ? `｜大盤 ${fmtChg(p.benchmark_pct)}` : ""}`;
+        const step = 270 / (points.length - 1);
         return `
-          <svg viewBox="0 0 320 112" width="100%" role="img" aria-label="累計損益 ${fmtPct(last.cum_return_pct, 1, true)}">
-            <line x1="8" x2="312" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" stroke="#dbe2ec"/>
+          <svg viewBox="0 0 320 118" width="100%" role="img" aria-label="累計損益 ${fmtChg(last.cum_return_pct)}">
+            ${ticks.map((v) => `<line x1="42" x2="312" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? "#94a3b8" : "#e3e8ef"}"/>
+              <text x="38" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" style="font-size:9px">${v > 0 ? "+" : ""}${v.toFixed(v === 0 ? 0 : 1)}%</text>`).join("")}
             ${bench.length > 1 ? `<polyline fill="none" stroke="#8b96a5" stroke-width="1.5" stroke-dasharray="4 3" points="${line("benchmark_pct")}"/>` : ""}
             <polyline fill="none" stroke="#2563eb" stroke-width="2" points="${line("cum_return_pct")}"/>
             <text x="8" y="12">累計損益 vs 大盤（%）</text>
-            <text x="8" y="108">${escapeHtml(points[0].date.slice(5))}</text>
-            <text x="312" y="108" text-anchor="end">${escapeHtml(last.date.slice(5))}</text>
+            <text x="42" y="112">${escapeHtml(points[0].date.slice(5))}</text>
+            <text x="312" y="112" text-anchor="end">${escapeHtml(last.date.slice(5))}</text>
+            ${points.map((p, i) => `<rect class="curve-hit" x="${(x(i) - step / 2).toFixed(1)}" y="16" width="${step.toFixed(1)}" height="86" fill="transparent" data-tip="${escapeHtml(tip(p))}"><title>${escapeHtml(tip(p))}</title></rect>`).join("")}
           </svg>
+          <div class="note num" id="curveTip">點曲線查看單日數值</div>
           <div class="legend"><span>━ 策略 ${chgHtml(last.cum_return_pct)}</span>${bench.length > 1 ? `<span>┅ 加權指數 ${chgHtml(bench[bench.length - 1].benchmark_pct)}</span>` : ""}</div>
-          <p class="note">資金均分 ${escapeHtml(String((state.manifest.rolling_30d_summary || {}).settled_trades ?? ""))} 筆、不複利，依推薦日排序。</p>`;
+          <p class="note">資金均分 ${escapeHtml(String(settled))} 筆、不複利，依推薦日排序。</p>
+          ${caption}`;
       }
 
-      function renderAuditSummaryPanel() {
+      function renderAuditTable(view) {
         const data = state.auditSummary;
         if (!data) {
-          el.auditSummaryPanel.innerHTML = `<div style="font-size:13px;color:var(--text-muted)">尚無長期統計資料。</div>`;
+          el.perfBody.innerHTML = `<p class="note">尚無長期統計資料。</p>`;
           return;
         }
-        const rowsHtml = (items) =>
-          (items || []).slice(0, 12).map((r) => `
-            <tr>
-              <td class="num">${escapeHtml(r.period)}</td>
-              <td class="num">${escapeHtml(r.settled_trades ?? 0)}</td>
-              <td class="num">${escapeHtml(fmtPct(r.win_rate_pct, 1))}</td>
-              <td class="num">${r.profit_factor != null ? escapeHtml(Number(r.profit_factor).toFixed(2)) : "N/A"}</td>
-              <td class="num">${escapeHtml(fmtPct(r.false_negative_rate_pct, 1))}</td>
-              <td class="num">${escapeHtml(r.whipsaw_count ?? 0)}</td>
-            </tr>
-          `).join("") || `<tr><td colspan="6" style="color:var(--text-muted)">尚無結算紀錄</td></tr>`;
-
-        const stratEntries = Object.entries(data.by_strategy || {});
-        const stratHtml = stratEntries.map(([sid, s]) => {
-          const label = STRATEGY_LABEL_FALLBACK[sid] || sid;
-          return `
-            <tr>
-              <td>${escapeHtml(label)}</td>
-              <td class="num">${escapeHtml(s.settled_trades ?? 0)}</td>
-              <td class="num">${escapeHtml(fmtPct(s.win_rate_pct, 1))}</td>
-              <td class="num">${s.profit_factor != null ? escapeHtml(Number(s.profit_factor).toFixed(2)) : "N/A"}</td>
-              <td class="num">${escapeHtml(fmtPct(s.false_negative_rate_pct, 1))}</td>
-              <td class="num">${escapeHtml(s.whipsaw_count ?? 0)}</td>
-            </tr>
-          `;
-        }).join("");
-
-        el.auditSummaryPanel.innerHTML = `
+        const cells = (r) => `
+          <td class="num">${escapeHtml(r.settled_trades ?? 0)}</td>
+          <td class="num">${escapeHtml(fmtPct(r.win_rate_pct, 1))}</td>
+          <td class="num">${escapeHtml(ratio(r.profit_factor))}</td>
+          <td class="num">${escapeHtml(fmtPct(r.false_negative_rate_pct, 1))}</td>
+          <td class="num">${escapeHtml(r.whipsaw_count ?? 0)}</td>`;
+        const weekly = view === "week";
+        const rows = weekly
+          ? (data.weekly || []).slice(0, 12).map((r) => `<tr><td class="num">${escapeHtml(r.period)}</td>${cells(r)}</tr>`)
+          : Object.entries(data.by_strategy || {}).map(([sid, r]) => `<tr><td>${escapeHtml(STRATEGY_LABEL_FALLBACK[sid] || sid)}</td>${cells(r)}</tr>`);
+        el.perfBody.innerHTML = `
           <div class="mini-table-wrap">
-            <div style="font-size:12.5px;font-weight:700;color:var(--blue-text);margin-bottom:4px;">各策略累計表現</div>
             <table class="mini-table">
-              <thead><tr><th>策略</th><th>已結算</th><th>勝率</th><th>獲利因子</th><th>錯殺率</th><th>洗盤次數</th></tr></thead>
-              <tbody>${stratHtml || `<tr><td colspan="6" style="color:var(--text-muted)">尚無資料</td></tr>`}</tbody>
+              <thead><tr><th>${weekly ? "週次（近 12 週）" : "策略（累計）"}</th><th>已結算</th><th>勝率</th><th>獲利因子</th><th>錯殺率</th><th>洗盤次數</th></tr></thead>
+              <tbody>${rows.join("") || `<tr><td colspan="6">尚無結算紀錄</td></tr>`}</tbody>
             </table>
           </div>
-          <div class="mini-table-wrap" style="margin-top:12px;">
-            <div style="font-size:12.5px;font-weight:700;color:var(--amber-text);margin-bottom:4px;">近 12 週實戰統計（永久冷統計）</div>
-            <table class="mini-table">
-              <thead><tr><th>週次</th><th>已結算</th><th>勝率</th><th>獲利因子</th><th>錯殺率</th><th>洗盤次數</th></tr></thead>
-              <tbody>${rowsHtml(data.weekly)}</tbody>
-            </table>
-          </div>
-        `;
+          ${weekly ? "" : `<p class="note">不同策略的評分依據不同，分數不能直接比較。</p>`}`;
       }
 
-      el.toggleAuditBtn.addEventListener("click", () => {
-        const isOpen = el.auditSummaryPanel.classList.toggle("open");
-        el.toggleAuditBtn.textContent = isOpen ? "📊 收合長期統計" : "📊 週/月長期統計";
-        if (isOpen) renderAuditSummaryPanel();
+      el.perfTabs.addEventListener("click", (evt) => {
+        const btn = evt.target.closest("[data-perf]");
+        if (!btn) return;
+        state.perfView = btn.dataset.perf;
+        renderPerf();
+      });
+      el.perfBody.addEventListener("click", (evt) => {
+        const hit = evt.target.closest(".curve-hit");
+        if (hit) {
+          document.getElementById("curveTip").textContent = hit.getAttribute("data-tip");
+          return;
+        }
+        const card = evt.target.closest("[data-kpi]");
+        if (!card) return;
+        const box = document.getElementById("kpiHelp");
+        const text = KPI_HELP[card.dataset.kpi];
+        box.hidden = !box.hidden && box.textContent === text;
+        box.textContent = text;
       });
 
       function populateDateSelect() {
         const dates = (state.manifest && state.manifest.available_dates) || [];
+        const lights = (state.manifest && state.manifest.date_lights) || {};
         el.dateSelect.innerHTML = dates.map((d, idx) => {
+          const dot = lights[d] && LIGHT_META[lights[d]] ? `${LIGHT_META[lights[d]].icon} ` : "";
           const weekday = "日一二三四五六"[new Date(`${d}T00:00:00Z`).getUTCDay()];
-          return `<option value="${escapeHtml(d)}">${escapeHtml(d.slice(5).replace("-", "/"))}（${weekday}）${idx === 0 ? "最新" : ""}</option>`;
+          return `<option value="${escapeHtml(d)}">${dot}${escapeHtml(d.slice(5).replace("-", "/"))}（${weekday}）${idx === 0 && !PHONE_MQ.matches ? "最新" : ""}</option>`;
         }).join("");
       }
 
@@ -823,6 +853,21 @@
         return { mo, m, light, tone, exp, hasExp: hasNum(mo.recommended_exposure_pct), alert, comment, ready, pickCnt, candCnt, watchCnt };
       }
 
+      // 轉燈條件依大盤燈號規則組字；舊日期缺均線方向欄位時回傳空陣列
+      function transitionLines(m, tone) {
+        if (typeof m.ma17_up !== "boolean" || typeof m.ma45_down !== "boolean" || !hasNum(m.ma17) || !hasNum(m.ma45)) return [];
+        const v17 = fmtInt(m.ma17);
+        const v45 = fmtInt(m.ma45);
+        const toRed = `轉紅燈條件：收盤跌破 45MA ${v45} 且 45MA 下彎`;
+        if (tone === "r") return [`轉黃燈條件：收盤站回 45MA ${v45}，或 45MA 止跌走平`];
+        if (tone === "y") {
+          const [name, value] = Number(m.ma17) >= Number(m.ma45) ? ["17MA", v17] : ["45MA", v45];
+          return [`轉綠燈條件：收盤站上 ${name} ${value}（17MA 與 45MA 取高者），且 17MA 上揚`, toRed];
+        }
+        if (tone === "g") return [`轉黃燈條件：收盤跌破 17MA ${v17} 或 45MA ${v45}，或 17MA 轉為下彎`, toRed];
+        return [];
+      }
+
       function renderContext(daily) {
         const c = marketContext(daily);
         const meta = LIGHT_META[c.tone];
@@ -844,7 +889,9 @@
         el.ctxPanel.innerHTML = `
           <div class="defense ${c.tone}">${meta.icon} ${meta.word}｜總倉位 ${c.hasExp ? `≤ ${escapeHtml(c.exp)}` : "未提供"}${base}</div>
           <div class="note">資料日期 ${escapeHtml(shortDate(daily.date))} 收盤</div>
+          ${daily.applies_to_date ? `<div class="note">盤後資料，${daily.applies_to_estimated ? "預計" : ""}適用 ${escapeHtml(shortDate(daily.applies_to_date))} 開盤</div>` : ""}
           <ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>
+          ${transitionLines(c.m, c.tone).map((t) => `<p class="note">🚦 ${escapeHtml(t)}</p>`).join("")}
           <div class="ctx-actions">
             ${isLatest ? "" : `<button type="button" class="ctrl-btn" data-ctx-latest>回到最新交易日</button>`}
             <button type="button" class="ctrl-btn" data-ctx-refresh>🔄 重新整理</button>
@@ -944,6 +991,40 @@
       const openSearch = () => setSearchOpen(true);
       el.searchToggleBtn.addEventListener("click", () => setSearchOpen(el.searchWrap.hidden));
 
+      // 價格階梯：收盤與四條均線放在同一把橫向刻度上，距離＝收盤相對該均線
+      function renderPriceLadder(m) {
+        const mas = [["17MA", m.ma17], ["45MA", m.ma45], ["117MA", m.ma117], ["189MA", m.ma189]];
+        if (!hasNum(m.close)) return `<p class="note">收盤資料不足。</p>`;
+        const close = Number(m.close);
+        const known = mas.filter(([, v]) => hasNum(v) && Number(v) > 0);
+        const vals = [close, ...known.map(([, v]) => Number(v))];
+        const lo = Math.min(...vals), span = Math.max(Math.max(...vals) - lo, close * 0.001);
+        const x = (v) => 22 + ((v - lo) / span) * 276;
+        const lanes = [];
+        const marks = known.map(([name, v]) => ({ name, px: x(Number(v)) })).sort((a, b) => a.px - b.px).map((p) => {
+          let lane = lanes.findIndex((end) => p.px - end >= 40);
+          if (lane < 0) lane = lanes.length;
+          lanes[lane] = p.px;
+          return { ...p, lane };
+        });
+        const rows = [...known.map(([name, v]) => ({ name, v: Number(v) })), { name: "收盤", v: close }].sort((a, b) => b.v - a.v);
+        const missing = mas.filter(([, v]) => !hasNum(v)).map(([name]) => name);
+        return `
+          <svg viewBox="0 0 320 ${58 + Math.max(lanes.length, 1) * 13}" width="100%" style="max-width:640px;display:block" role="img" aria-label="收盤與均線相對位置">
+            <line x1="12" x2="308" y1="34" y2="34" stroke="#cbd5e1" stroke-width="3"/>
+            ${marks.map((p) => `<line x1="${p.px.toFixed(1)}" x2="${p.px.toFixed(1)}" y1="27" y2="${42 + p.lane * 13}" stroke="#64748b"/>
+              <text x="${p.px.toFixed(1)}" y="${53 + p.lane * 13}" text-anchor="middle" style="font-size:10px">${p.name}</text>`).join("")}
+            <circle cx="${x(close).toFixed(1)}" cy="34" r="6" fill="#2563eb"/>
+            <text x="${x(close).toFixed(1)}" y="16" text-anchor="middle" style="font-size:11px;font-weight:700">收盤</text>
+          </svg>
+          <div class="scroll"><table>
+            ${rows.map((r) => r.name === "收盤"
+              ? `<tr><td><b>● 收盤</b></td><td><b>${fmtInt(r.v)}</b></td><td></td><td></td></tr>`
+              : `<tr><td>${r.name}</td><td>${fmtInt(r.v)}</td><td>${chgHtml((close / r.v - 1) * 100)}</td><td>${close < r.v ? `<span class="badge badge-warn">⚠️ 跌破</span>` : `<span class="badge badge-neutral">站上</span>`}</td></tr>`).join("")}
+          </table></div>
+          ${missing.length ? `<p class="note">${missing.join("、")} 資料不足。</p>` : ""}`;
+      }
+
       function renderMarketOverview(daily) {
         const { mo, m, light, tone, exp, alert, comment, ready, pickCnt, candCnt, watchCnt } = marketContext(daily);
         const lightHead = light.split("(")[0].trim();
@@ -965,22 +1046,18 @@
         if (!mo.metrics) {
           el.marketDashboard.innerHTML = `<p class="note">${escapeHtml(mo.summary || "尚無大盤資料。")}</p>`;
         } else {
-          const maRow = (name, v) => {
-            const ok = hasNum(v) && hasNum(m.close);
-            const tag = !ok ? `<span class="badge badge-neutral">—</span>` : m.close < v ? `<span class="badge badge-warn">⚠️ ▼ 跌破</span>` : `<span class="badge badge-neutral">▲ 站上</span>`;
-            return `<tr><td>${!ok ? "⏳" : m.close < v ? "📉" : "📈"} 收盤 vs ${name}</td><td>${ok ? `${fmtInt(m.close)} / ${fmtInt(v)}` : "資料不足"}</td><td>${tag}</td></tr>`;
-          };
           const mr = String(m.margin_regime || "");
           const mTone = mr.includes("🚨") ? "badge-warn" : "badge-neutral";
           const note = (mr.match(/（([^）]*)）/) || [])[1];
+          const rules = transitionLines(m, tone);
           el.marketDashboard.innerHTML = `
+            ${renderPriceLadder(m)}
+            ${rules.length ? `<div class="reason">${rules.map((t) => `<div>🚦 ${escapeHtml(t)}</div>`).join("")}<div class="note">倉位上限另依融資變化和投資委員會判斷調整。</div></div>` : ""}
             <div class="scroll"><table>
-              <tr><th>指標</th><th>數值</th><th>狀態</th></tr>
-              ${maRow("17MA", m.ma17)}${maRow("45MA", m.ma45)}${maRow("117MA", m.ma117)}${maRow("189MA", m.ma189)}
               <tr><td>💳 大盤融資</td><td>${hasNum(m.margin_total_yi) ? `${fmtSigned(m.margin_total_yi).replace("+", "")} 億` : "資料不足"}</td><td>${mr ? `<span class="badge ${mTone}">${escapeHtml(mr.replace(/（[^）]*）/g, ""))}</span>` : "—"}</td></tr>
               <tr><td>🔻 融資 單日 / 5日</td><td>${fmtSigned(m.margin_chg_1d_yi)} / ${fmtSigned(m.margin_chg_5d_yi)} 億</td><td>${note ? `<span class="badge ${mTone}">${escapeHtml(note)}</span>` : "—"}</td></tr>
             </table></div>
-            <p class="note">📌 倉位：大盤規則基準 ${escapeHtml(m.base_exposure || "未提供")}，本日上限 ${escapeHtml(exp)}。VIX 與匯率請見各策略總評。</p>`;
+            <p class="note">📌 倉位兩層：當日上限 <b>${escapeHtml(exp)}</b>，大盤規則基準 ${escapeHtml(String(m.base_exposure || "未提供").replace("<=", "≤"))}。規則基準依燈號與融資狀態給定；當日上限由投資委員會再參考燈號、融資與近 30 日勝率決定。VIX 與匯率請見各策略總評。</p>`;
         }
 
         el.transparency.innerHTML = `
@@ -1767,11 +1844,8 @@
           state.auditSummary = auditSummary;
           el.updatedAtLabel.textContent = manifest.updated_at ? `資料更新：${manifest.updated_at}` : "";
           populateDateSelect();
-          renderRollingStats();
+          renderPerf();
           renderPerfLine();
-          if (el.auditSummaryPanel.classList.contains("open")) {
-            renderAuditSummaryPanel();
-          }
 
           const dates = manifest.available_dates || [];
           if (!dates.length) {

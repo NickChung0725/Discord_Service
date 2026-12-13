@@ -25,6 +25,7 @@ from github_uploader import (
 )
 from portal_publisher import (
     _build_market_metrics,
+    _next_trading_date,
     _build_performance_detail,
     build_portal_bundle,
     publish_portal_data,
@@ -440,6 +441,42 @@ class TestPortalDashboardFields(unittest.TestCase):
         self.assertEqual(perf["payoff_ratio"], 1.5)
         empty = _build_performance_detail([], {})
         self.assertEqual(empty, {"max_drawdown_pct": None, "payoff_ratio": None, "equity_curve": []})
+
+
+class TestWarRoomPortalFields(unittest.TestCase):
+    def test_next_trading_date_uses_lake_then_estimates_weekday(self) -> None:
+        dates = ["2026-12-04", "2026-12-07"]
+        self.assertEqual(_next_trading_date("2026-12-03", dates), ("2026-12-04", False))
+        self.assertEqual(_next_trading_date("2026-12-04", dates), ("2026-12-07", False))
+        # 最新一日（週五）尚無後續資料：推估下週一
+        self.assertEqual(_next_trading_date("2026-12-11", dates), ("2026-12-14", True))
+
+    def test_market_metrics_carry_ma_direction_only_when_present(self) -> None:
+        base = {"benchmark": "TAIEX", "close": 36814.0, "MA17": 39245.0, "MA45": 42813.0}
+        new = _build_market_metrics({**base, "ma17_up": False, "ma45_down": True}, None)
+        self.assertIs(new["ma17_up"], False)
+        self.assertIs(new["ma45_down"], True)
+        old = _build_market_metrics(base, None)
+        self.assertIsNone(old["ma17_up"])
+        self.assertIsNone(old["ma45_down"])
+
+    def test_bundle_has_date_lights_and_applies_to_date(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "daily").mkdir()
+            (root / "daily" / "2026-12-11_market_regime.json").write_text(
+                json.dumps({"light": "🔴紅燈", "benchmark": "TAIEX", "close": 36814.0}), encoding="utf-8"
+            )
+            bundle = build_portal_bundle(
+                {"market_lake_db_path": str(root / "no_lake.sqlite3")},
+                output_root=root,
+                audit_db_path=root / "no_audit.db",
+                web_index_path=root / "no_index.html",
+            )
+            day = bundle["daily_payloads"]["2026-12-11"]
+            self.assertEqual(day["applies_to_date"], "2026-12-14")
+            self.assertTrue(day["applies_to_estimated"])
+            self.assertEqual(bundle["manifest"]["date_lights"], {"2026-12-11": "r"})
 
 
 class TestStep4WebPortalAndDiscordHeader(unittest.TestCase):

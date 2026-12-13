@@ -7,6 +7,12 @@
 ## [v7.3.0] - 2026-12-13
 戰情總部改版（個股優先），分步驟上線。
 
+### ✨ 步驟 3 — 轉燈條件、適用日、價格階梯與績效說明
+- **大盤燈號（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：`evaluate_market_regime()` 回傳值新增 `ma17_up`、`ma45_down`。
+- **發布資料（[`services/portal_publisher.py`](/services/portal_publisher.py)）**：`market_overview.metrics` 帶入均線方向；每日 JSON 新增 `applies_to_date`／`applies_to_estimated`（資料湖有後續交易日時直接採用，最新一日以下一個平日推估）；`manifest.json` 新增 `date_lights`。
+- **公開頁（[`web/index.html`](/web/index.html)）**：日期選單燈號圓點、轉燈條件、均線價格階梯、倉位兩層說明；績效分「近 30 日／週統計／各策略」，指標附 ⓘ 說明，累計曲線加 Y 軸刻度與點擊提示。舊日期缺欄位時略過轉燈條件。
+- **測試**：[`tests/test_v62_step3_portal_publisher.py`](/tests/test_v62_step3_portal_publisher.py)、[`tests/test_finmind_stock_scanner.py`](/tests/test_finmind_stock_scanner.py)。
+
 ### ✨ 步驟 2 — 公開頁單一清單 × 個股詳情
 - **單一清單（[`web/index.html`](/web/index.html)）**：原本四個並列分頁改為「全部／各策略」篩選標籤，依「嚴選 → 等待審計 → 觀察 → 避開」分組，組內先策略、再分數；避開預設收合（手機上有嚴選時觀察也收合），0 檔嚴選另有說明列。
 - **個股詳情**：≥1024px 左清單右詳情；768–1023px 於清單內展開；手機全螢幕詳情。分頁為計畫／AI 理由／對答案／K 線財報（電腦版嵌入），上一檔／下一檔、左右滑、手機長按價位複製。

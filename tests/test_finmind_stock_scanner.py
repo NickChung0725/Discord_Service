@@ -933,6 +933,8 @@ class ReboundAndMarketRegimeTests(unittest.TestCase):
         )
         res_g = evaluate_market_regime(green_df, "0050")
         self.assertEqual(res_g["light"], "🟢綠燈")
+        self.assertTrue(res_g["ma17_up"])
+        self.assertFalse(res_g["ma45_down"])
 
         # Yellow light: close < MA17 but >= MA45
         yellow_df = pd.DataFrame(
@@ -953,6 +955,7 @@ class ReboundAndMarketRegimeTests(unittest.TestCase):
         )
         res_r = evaluate_market_regime(red_df, "0050")
         self.assertEqual(res_r["light"], "🔴紅燈")
+        self.assertTrue(res_r["ma45_down"])
 
     def test_build_rebound_watchlist_rows_matches_09_schema(self) -> None:
         from finmind_stock_scanner import (

@@ -13,15 +13,17 @@ SASD v6.2.0 Step 3：
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 import json
 import logging
 import os
 from pathlib import Path
 import re
+import sqlite3
 import sys
 import time
 from typing import Any
@@ -68,6 +70,8 @@ DEFAULT_RETENTION_TRADING_DAYS = 30
 MANUAL_QUERIES_FILENAME = "manual_stock_ai_queries.json"
 LOCK_FILENAME = "portal_publish.lock"
 WEB_INDEX_REL_PATH = Path("web") / "index.html"
+DEFAULT_LAKE_DB_REL_PATH = Path("data") / "market_lake.sqlite3"
+_LIGHT_CODES = (("🔴", "r"), ("🟡", "y"), ("🟢", "g"))
 
 _DATE_PREFIX_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})_")
 _MANUAL_QUERY_STRATEGY_ID = "manual_stock_ai"
@@ -519,6 +523,9 @@ def _build_market_metrics(
         "ma45": _safe_float(regime.get("MA45")),
         "ma117": _safe_float(regime.get("MA117")),
         "ma189": _safe_float(regime.get("MA189")),
+        # 燈號判定用的均線方向；舊版大盤檔沒有這兩欄，維持 None 讓前端略過轉燈條件
+        "ma17_up": regime.get("ma17_up") if isinstance(regime.get("ma17_up"), bool) else None,
+        "ma45_down": regime.get("ma45_down") if isinstance(regime.get("ma45_down"), bool) else None,
         "margin_date": str(margin.get("date") or ""),
         "margin_total_yi": _safe_float(margin.get("total_margin_yi")),
         "margin_chg_1d_yi": _safe_float(margin.get("margin_chg_1d_yi")),
@@ -1122,6 +1129,39 @@ def _discover_available_dates(
     return sorted_dates[: max(1, int(retention_trading_days))]
 
 
+def _load_trading_dates(lake_path: Path, after: str) -> list[str]:
+    """本地資料湖中晚於 `after` 的交易日（遞增）；資料湖不存在或無法讀取時回傳空清單。"""
+    if not after or not lake_path.is_file():
+        return []
+    try:
+        with closing(sqlite3.connect(lake_path)) as conn:
+            rows = conn.execute(
+                "SELECT DISTINCT date FROM daily_bars WHERE date > ? ORDER BY date", (after,)
+            ).fetchall()
+    except sqlite3.Error as exc:
+        logger.warning("讀取交易日失敗 (%s): %s", lake_path, exc)
+        return []
+    return [str(r[0])[:10] for r in rows]
+
+
+def _next_trading_date(signal_date: str, trading_dates: Sequence[str]) -> tuple[str, bool]:
+    """盤後資料適用的下一個交易日。
+
+    回傳 `(日期, 是否推估)`：資料湖已有後續交易日時直接採用；最新一日尚無後續資料，
+    以下一個平日推估（未扣除國定假日），由前端標示「預計」。
+    """
+    idx = bisect_right(trading_dates, signal_date)
+    if idx < len(trading_dates):
+        return trading_dates[idx], False
+    try:
+        probe = date.fromisoformat(signal_date) + timedelta(days=1)
+    except ValueError:
+        return "", True
+    while probe.weekday() >= 5:
+        probe += timedelta(days=1)
+    return probe.isoformat(), True
+
+
 def build_portal_bundle(
     config: Mapping[str, object] | None = None,
     *,
@@ -1166,6 +1206,10 @@ def build_portal_bundle(
     )
     taxonomy_lookup = _load_taxonomy_lookup(state_dir, cfg)
     manual_queries = _load_manual_queries(state_dir)
+
+    lake_path = Path(str(cfg.get("market_lake_db_path") or DEFAULT_LAKE_DB_REL_PATH))
+    trading_dates = _load_trading_dates(lake_path, keep_dates[-1] if keep_dates else "")
+    date_lights: dict[str, str] = {}
 
     files_to_publish: dict[str, bytes] = {}
     daily_payloads: dict[str, dict[str, Any]] = {}
@@ -1337,8 +1381,11 @@ def build_portal_bundle(
             if bench_close:
                 benchmark_closes[dt_s] = bench_close
 
+        applies_to, applies_estimated = _next_trading_date(dt_s, trading_dates)
         day_payload = {
             "date": dt_s,
+            "applies_to_date": applies_to,
+            "applies_to_estimated": applies_estimated,
             "last_verified_date": verified_date_str,
             "market_overview": _extract_market_overview(
                 regime_data,
@@ -1349,6 +1396,10 @@ def build_portal_bundle(
             "strategies": strategies_for_day,
         }
         daily_payloads[dt_s] = day_payload
+        light_text = str(day_payload["market_overview"].get("light") or "")
+        light_code = next((code for icon, code in _LIGHT_CODES if icon in light_text), "")
+        if light_code:
+            date_lights[dt_s] = light_code
         files_to_publish[f"data/daily/{dt_s}.json"] = json.dumps(
             day_payload, ensure_ascii=False, indent=2, default=str
         ).encode("utf-8")
@@ -1385,6 +1436,7 @@ def build_portal_bundle(
     manifest_payload = {
         "updated_at": updated_at,
         "available_dates": keep_dates,
+        "date_lights": date_lights,
         "strategies_catalog": strategies_catalog,
         "rolling_30d_summary": {
             "settled_trades": rolling_stats["settled_trades"],
