@@ -4,6 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>台股 AI 量化戰情總部</title>
+  <meta name="description" content="台股 AI 量化戰情總部｜每日盤後大盤燈號、AI 嚴選個股與價位計畫，附近 30 日績效回測" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="台股 AI 量化戰情總部" />
+  <meta property="og:description" content="台股 AI 量化戰情總部｜每日盤後大盤燈號、AI 嚴選個股與價位計畫，附近 30 日績效回測" />
   <style>
     :root {
       --bg: #f4f6fa; --card: #ffffff; --line: #e3e8ef; --tx: #1f2937; --mut: #5f6b7a;
@@ -26,10 +30,31 @@
     .scroll { overflow-x: auto; }
     .grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 14px; }
 
-    /* 頁首 */
-    .top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-    .upd { color: var(--mut); font-size: 12px; }
-    .date { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    /* 固定頁首：日期、情境標籤、搜尋與主要分頁 */
+    .appbar { position: sticky; top: 0; z-index: 50; background: var(--card); border-bottom: 1px solid var(--line); }
+    .appbar-row { max-width: 980px; margin: 0 auto; padding: 8px 16px; display: flex; gap: 8px; align-items: center; min-height: 56px; }
+    .appbar h1 { margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .date { display: flex; gap: 6px; align-items: center; }
+    .appbar .ctrl-btn, .appbar .ctrl-select, .ctx-chip { min-height: 44px; }
+    .appbar .ctrl-btn { min-width: 44px; }
+    .ctx-chip { border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; background: var(--soft); color: var(--tx); font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .ctx-chip.r { background: #fee2e2; border-color: var(--red); color: #991b1b; }
+    .ctx-chip.y { background: #fef3c7; border-color: #d97706; color: #92400e; }
+    .ctx-chip.g { background: #dcfce7; border-color: #16a34a; color: #166534; }
+    .main-tabs { max-width: 980px; margin: 0 auto; padding: 0 16px; display: flex; gap: 4px; }
+    .main-tabs button { background: none; border: 0; border-bottom: 3px solid transparent; min-height: 44px; padding: 8px 18px; font-weight: 600; color: var(--mut); cursor: pointer; }
+    .main-tabs button[aria-selected="true"] { color: var(--blu); border-bottom-color: var(--blu); }
+    .ctx-backdrop { position: fixed; inset: 0; z-index: 60; background: rgba(15,23,42,.35); }
+    .ctx-panel { position: fixed; z-index: 70; top: 64px; right: max(16px, calc((100vw - 980px) / 2 + 16px)); width: min(440px, calc(100vw - 32px)); max-height: 75vh; overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 12px 32px rgba(20,30,50,.22); }
+    .ctx-panel ul { margin: 8px 0; padding-left: 18px; }
+    .ctx-panel li { margin: 4px 0; }
+    .ctx-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+    .defense { border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; font-weight: 700; font-size: 14px; background: var(--soft); color: var(--tx); }
+    .defense.r { background: #fee2e2; color: #991b1b; }
+    .defense.y { background: #fef3c7; color: #92400e; }
+    .perf-line { display: block; width: 100%; min-height: 44px; margin-bottom: 8px; padding: 6px 12px; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 8px; color: var(--tx); cursor: pointer; font-variant-numeric: tabular-nums; }
+    .disclaimer-line { color: var(--mut); font-size: 12.5px; margin: 0 0 8px; }
+    .link-btn { background: none; border: 0; padding: 10px 4px; color: var(--blu); cursor: pointer; }
     .ctrl-btn, .ctrl-select, .btn-link, .tabs button, .search-input { background: #fff; color: var(--tx); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; text-decoration: none; display: inline-block; cursor: pointer; }
     .ctrl-select { font-weight: 700; padding: 6px 8px; }
     .ctrl-btn:hover:not(:disabled), .btn-link:hover, .tabs button:hover { border-color: var(--blu); }
@@ -38,12 +63,12 @@
     :focus-visible { outline: 2px solid var(--blu); outline-offset: 1px; }
 
     /* 搜尋 */
-    .search-wrap { position: relative; margin-bottom: 14px; }
+    .search-wrap { position: relative; max-width: 980px; margin: 0 auto; padding: 0 16px 8px; }
     .search-input { width: 100%; padding: 8px 36px 8px 12px; cursor: text; }
     .search-input::-webkit-search-cancel-button { display: none; }
-    .search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--mut); padding: 4px 8px; cursor: pointer; display: none; }
+    .search-clear { position: absolute; right: 22px; top: 7px; background: none; border: 0; color: var(--mut); padding: 4px 8px; cursor: pointer; display: none; }
     .search-clear.visible { display: block; }
-    .search-results { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 70vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20,30,50,.18); z-index: 60; display: none; }
+    .search-results { position: absolute; top: calc(100% - 2px); left: 16px; right: 16px; max-height: 70vh; overflow-y: auto; background: #fff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(20,30,50,.18); z-index: 60; display: none; }
     .search-results.open { display: block; }
     .search-item { padding: 12px 14px; border-bottom: 1px solid var(--line); }
     .search-item:last-child { border-bottom: 0; }
@@ -133,9 +158,24 @@
     footer { color: var(--mut); font-size: 12px; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 20px; }
     footer p { margin: 6px 0; }
     @media (max-width: 767px) {
+      body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+      .appbar h1, .appbar .wide-only { display: none; }
+      .appbar-row { padding: 6px 8px; gap: 6px; }
+      .appbar .ctrl-btn { padding: 4px 8px; }
+      .date { flex: 1; min-width: 0; }
+      .date .ctrl-select { flex: 1; min-width: 0; font-size: 14px; padding: 4px; }
+      .ctx-chip { padding: 4px 8px; font-size: 13px; }
+      .ctx-word { display: none; }
+      .main-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; padding: 0 0 env(safe-area-inset-bottom); background: var(--card); border-top: 1px solid var(--line); gap: 0; }
+      .main-tabs button { flex: 1; min-height: 56px; border-bottom: 0; border-top: 3px solid transparent; }
+      .main-tabs button[aria-selected="true"] { border-top-color: var(--blu); }
+      .ctx-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
       .grid2 { grid-template-columns: minmax(0,1fr); gap: 0; }
       .grid2.stats-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; }
-      .tabs button { width: 100%; text-align: left; }
+      .tabs { flex-wrap: nowrap; overflow-x: auto; }
+      .tabs button { flex: none; white-space: nowrap; min-height: 44px; }
+      .wrap { padding: 10px; }
+      .card { padding: 12px; }
       .pick .grid2 { gap: 14px; }
       .action-links { width: 100%; }
       .btn-link { flex: 1 1 auto; text-align: center; }
@@ -144,33 +184,59 @@
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <header class="top">
+  <header class="appbar">
+    <div class="appbar-row">
       <h1>🌐 台股 AI 量化戰情總部</h1>
       <div class="date">
-        <button id="prevDateBtn" class="ctrl-btn" type="button">◀ 前一交易日</button>
+        <button id="prevDateBtn" class="ctrl-btn" type="button" title="前一交易日" aria-label="前一交易日">◀</button>
         <select id="dateSelect" class="ctrl-select num" aria-label="選擇交易日期"></select>
-        <button id="nextDateBtn" class="ctrl-btn" type="button">後一交易日 ▶</button>
-        <button id="latestDateBtn" class="ctrl-btn" type="button" title="回到最新交易日">今日</button>
-        <button id="refreshBtn" class="ctrl-btn" type="button" title="重新整理（跳過快取）" aria-label="重新整理">🔄</button>
+        <button id="nextDateBtn" class="ctrl-btn" type="button" title="後一交易日" aria-label="後一交易日">▶</button>
+        <button id="latestDateBtn" class="ctrl-btn wide-only" type="button" title="回到最新交易日">今日</button>
+        <button id="refreshBtn" class="ctrl-btn wide-only" type="button" title="重新整理（跳過快取）" aria-label="重新整理">🔄</button>
       </div>
-      <div class="upd"><span id="updatedAtLabel">載入中...</span><span id="modelLabel"></span></div>
-    </header>
-
-    <div class="search-wrap">
+      <button id="ctxBtn" class="ctx-chip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPanel">載入中</button>
+      <button id="searchToggleBtn" class="ctrl-btn" type="button" aria-expanded="false" aria-controls="searchWrap" aria-label="搜尋個股">🔍</button>
+    </div>
+    <div class="search-wrap" id="searchWrap" hidden>
       <input id="stockSearchInput" class="search-input" type="search" autocomplete="off" aria-label="搜尋個股" placeholder="🔍 搜尋近 30 天上榜與 /stock_ai 查詢股：代號或股名" />
       <button id="searchClearBtn" class="search-clear" type="button" aria-label="清除搜尋">✕</button>
       <div id="searchResults" class="search-results"></div>
     </div>
+    <nav class="main-tabs" role="tablist" aria-label="主要分頁">
+      <button type="button" role="tab" id="tab-stocks" data-tab="stocks" aria-controls="panel-stocks" aria-selected="true">個股</button>
+      <button type="button" role="tab" id="tab-market" data-tab="market" aria-controls="panel-market" aria-selected="false" tabindex="-1">盤勢</button>
+      <button type="button" role="tab" id="tab-perf" data-tab="perf" aria-controls="panel-perf" aria-selected="false" tabindex="-1">績效</button>
+      <button type="button" role="tab" id="tab-method" data-tab="method" aria-controls="panel-method" aria-selected="false" tabindex="-1">方法</button>
+    </nav>
+    <div id="ctxBackdrop" class="ctx-backdrop" hidden></div>
+    <div id="ctxPanel" class="ctx-panel" role="dialog" aria-label="今日盤勢摘要" hidden></div>
+  </header>
 
+  <div class="wrap">
     <main>
-      <section class="card hero" id="heroCard" aria-label="今日結論"></section>
+      <div id="panel-stocks" role="tabpanel" aria-labelledby="tab-stocks">
+        <div id="defenseLine" hidden></div>
+        <button id="perfLine" class="perf-line" type="button" data-goto-tab="perf" hidden></button>
+        <section class="card" aria-label="今日名單">
+          <div class="tabs" id="strategyTabs" role="group" aria-label="名單篩選"></div>
+          <div id="mainContent"><div class="state-box">⏳ 正在讀取戰情資料...</div></div>
+        </section>
+        <p class="disclaimer-line">⚠️ 本頁由 AI 依規則自動產生，僅供研究參考，不構成投資建議。<button type="button" class="link-btn" data-goto-tab="method">完整聲明 ›</button></p>
+      </div>
 
-      <div class="grid2">
+      <div id="panel-market" role="tabpanel" aria-labelledby="tab-market" hidden>
+        <section class="card hero" id="heroCard" aria-label="今日結論"></section>
         <section class="card">
           <h2>🚦 大盤環境儀表</h2>
           <div id="marketDashboard"></div>
         </section>
+        <section class="card">
+          <h2>🗂️ 資料來源</h2>
+          <div id="transparency"></div>
+        </section>
+      </div>
+
+      <div id="panel-perf" role="tabpanel" aria-labelledby="tab-perf" hidden>
         <section class="card">
           <h2>📈 近 30 日已結算績效</h2>
           <div id="rollingStats"></div>
@@ -179,15 +245,9 @@
         </section>
       </div>
 
-      <section class="card">
-        <h2>🎯 今日名單</h2>
-        <div class="tabs" id="strategyTabs" role="group" aria-label="名單分頁"></div>
-        <div id="mainContent"><div class="state-box">⏳ 正在讀取戰情資料...</div></div>
-      </section>
-
-      <section class="card">
-        <h2>🔎 方法與資料透明度</h2>
-        <div id="transparency"></div>
+      <div id="panel-method" role="tabpanel" aria-labelledby="tab-method" hidden>
+        <section class="card">
+          <h2>🔎 方法與資料透明度</h2>
         <details>
           <summary>📐 查看進入 AI 篩選的量化漏斗與完整公式</summary>
           <p class="note">所有候選股皆須依序通過「四級價位流動性護欄 → 策略量化公式 → 財務與籌碼硬性排雷」才會進入 AI 投資委員會深度審計（寧缺勿濫、保護零股進出不滑價）。</p>
@@ -267,11 +327,16 @@
           <p>淘汰區錯殺率：被列為避開的標的中，追蹤期內未觸停損，且達停利目標或最高漲幅 ≥ 8% 的比例。</p>
           <p>限制：名單由 AI 模型依規則產生，樣本數少時統計意義有限。</p>
         </details>
-      </section>
+        </section>
+        <section class="card">
+          <h2>⚠️ 免責聲明</h2>
+          <p>本頁內容由 AI 模型依規則自動產生，僅供研究與資訊參考，不構成任何投資建議或買賣邀約。過去績效不代表未來表現，投資有風險，請自行評估並承擔損益。</p>
+        </section>
+      </div>
     </main>
 
     <footer>
-      <p>⚠️ <b>免責聲明：</b>本頁內容由 AI 模型依規則自動產生，僅供研究與資訊參考，不構成任何投資建議或買賣邀約。過去績效不代表未來表現，投資有風險，請自行評估並承擔損益。</p>
+      <p><span id="updatedAtLabel">載入中...</span><span id="modelLabel"></span></p>
       <p>© 台股 AI 量化戰情總部</p>
     </footer>
   </div>
@@ -314,6 +379,7 @@
         dailyCache: new Map(),
         currentDate: null,
         currentStrategyId: null,
+        tab: "stocks",
       };
 
       const el = {
@@ -330,6 +396,14 @@
         heroCard: document.getElementById("heroCard"),
         marketDashboard: document.getElementById("marketDashboard"),
         transparency: document.getElementById("transparency"),
+        ctxBtn: document.getElementById("ctxBtn"),
+        ctxPanel: document.getElementById("ctxPanel"),
+        ctxBackdrop: document.getElementById("ctxBackdrop"),
+        defenseLine: document.getElementById("defenseLine"),
+        perfLine: document.getElementById("perfLine"),
+        searchWrap: document.getElementById("searchWrap"),
+        searchToggleBtn: document.getElementById("searchToggleBtn"),
+        mainTabs: [...document.querySelectorAll(".main-tabs [role=tab]")],
         rollingStats: document.getElementById("rollingStats"),
         toggleAuditBtn: document.getElementById("toggleAuditBtn"),
         auditSummaryPanel: document.getElementById("auditSummaryPanel"),
@@ -634,8 +708,7 @@
         const dates = (state.manifest && state.manifest.available_dates) || [];
         el.dateSelect.innerHTML = dates.map((d, idx) => {
           const weekday = "日一二三四五六"[new Date(`${d}T00:00:00Z`).getUTCDay()];
-          const suffix = `（${weekday}）${idx === 0 ? "最新" : ""}`;
-          return `<option value="${escapeHtml(d)}">${escapeHtml(d)} ${suffix}</option>`;
+          return `<option value="${escapeHtml(d)}">${escapeHtml(d.slice(5).replace("-", "/"))}（${weekday}）${idx === 0 ? "最新" : ""}</option>`;
         }).join("");
       }
 
@@ -648,7 +721,19 @@
         el.latestDateBtn.disabled = idx <= 0;
       }
 
-      function renderMarketOverview(daily) {
+      const LIGHT_META = {
+        r: { icon: "🔴", word: "防守" },
+        y: { icon: "🟡", word: "保守" },
+        g: { icon: "🟢", word: "正常" },
+        "": { icon: "⚪", word: "燈號未知" },
+      };
+      const shortDate = (d) => {
+        const s = String(d || "");
+        return s.length === 10 ? `${s.slice(5).replace("-", "/")}（${"日一二三四五六"[new Date(`${s}T00:00:00Z`).getUTCDay()]}）` : s;
+      };
+
+      // 燈號、倉位、最需注意與一句話：情境標籤、防守提示與盤勢分頁共用同一份計算
+      function marketContext(daily) {
         const mo = (daily && daily.market_overview) || {};
         const m = mo.metrics || {};
         const light = mo.light || "⚪ 尚無大盤資料";
@@ -668,10 +753,130 @@
         else if (below.length) alert = `大盤跌破 ${below.join("／")}`;
         else if (fnCnt) alert = `${fnCnt} 檔錯殺飆股待檢討`;
 
-        const lightHead = light.split("(")[0].trim();
-        const lightTail = (light.match(/\(([^)]*)\)/) || [])[1] || "";
         const exp = hasNum(mo.recommended_exposure_pct) ? `${mo.recommended_exposure_pct}%` : "未提供";
         const comment = (ready.find((s) => s.strategy_comment) || {}).strategy_comment || "";
+        return { mo, m, light, tone, exp, hasExp: hasNum(mo.recommended_exposure_pct), alert, comment, ready, pickCnt, candCnt, watchCnt };
+      }
+
+      function renderContext(daily) {
+        const c = marketContext(daily);
+        const meta = LIGHT_META[c.tone];
+        const isLatest = daily.date === ((state.manifest && state.manifest.available_dates) || [])[0];
+        const expShort = c.hasExp ? `≤${c.exp}` : "未提供";
+        el.ctxBtn.className = `ctx-chip ${c.tone}`;
+        el.ctxBtn.innerHTML = `${meta.icon} <span class="ctx-word">${meta.word} · 倉位 </span>${escapeHtml(expShort)} ▾`;
+        el.ctxBtn.setAttribute("aria-label", `${meta.word}，總倉位上限 ${c.exp}，開啟盤勢摘要`);
+
+        const items = [];
+        if (hasNum(c.m.close)) {
+          items.push(`加權指數 ${fmtInt(c.m.close)}${hasNum(c.m.change_pct) ? `（${chgHtml(c.m.change_pct, 2)}）` : ""}`);
+        }
+        items.push(`最需注意：${escapeHtml(c.alert)}`);
+        const margin = String(c.m.margin_regime || "");
+        if (margin && margin !== c.alert) items.push(escapeHtml(margin));
+        if (c.comment) items.push(`一句話：${escapeHtml(firstSentence(c.comment))}`);
+        const base = c.m.base_exposure ? `（大盤規則基準 ${escapeHtml(String(c.m.base_exposure).replace("<=", "≤"))}）` : "";
+        el.ctxPanel.innerHTML = `
+          <div class="defense ${c.tone}">${meta.icon} ${meta.word}｜總倉位 ${c.hasExp ? `≤ ${escapeHtml(c.exp)}` : "未提供"}${base}</div>
+          <div class="note">資料日期 ${escapeHtml(shortDate(daily.date))} 收盤</div>
+          <ul>${items.map((t) => `<li>${t}</li>`).join("")}</ul>
+          <div class="ctx-actions">
+            ${isLatest ? "" : `<button type="button" class="ctrl-btn" data-ctx-latest>回到最新交易日</button>`}
+            <button type="button" class="ctrl-btn" data-ctx-refresh>🔄 重新整理</button>
+            <button type="button" class="ctrl-btn" data-goto-tab="market">看完整盤勢 ›</button>
+          </div>`;
+
+        // 非綠燈日固定顯示防守提示，不可收合
+        el.defenseLine.hidden = c.tone === "g";
+        el.defenseLine.className = `defense ${c.tone}`;
+        const day = c.tone === "" ? "大盤燈號資料不足" : `${meta.word}日`;
+        el.defenseLine.textContent = `${meta.icon} ${day}：${c.hasExp ? `總倉位 ≤ ${c.exp}，以下權重已依此上限計算` : "請自行控制總倉位"}`;
+      }
+
+      function renderPerfLine() {
+        const s = (state.manifest && state.manifest.rolling_30d_summary) || {};
+        const settled = s.settled_trades ?? 0;
+        el.perfLine.hidden = false;
+        el.perfLine.textContent = settled
+          ? `📈 近 30 日：勝率 ${fmtPct(s.win_rate_pct, 1)}｜獲利因子 ${hasNum(s.profit_factor) ? Number(s.profit_factor).toFixed(2) : "N/A"}${settled < 30 ? `（樣本 ${settled} 筆）` : ""} ›`
+          : "📈 近 30 日：尚無已結算紀錄 ›";
+      }
+
+      function setCtxOpen(open) {
+        el.ctxPanel.hidden = !open;
+        el.ctxBackdrop.hidden = !open;
+        el.ctxBtn.setAttribute("aria-expanded", String(open));
+      }
+
+      const TAB_NAMES = ["stocks", "market", "perf", "method"];
+      const tabFromHash = () => {
+        const h = window.location.hash.slice(1);
+        return TAB_NAMES.includes(h) ? h : "stocks";
+      };
+
+      function setTab(name, { syncUrl = true } = {}) {
+        state.tab = name;
+        el.mainTabs.forEach((btn) => {
+          const on = btn.dataset.tab === name;
+          btn.setAttribute("aria-selected", String(on));
+          btn.tabIndex = on ? 0 : -1;
+          document.getElementById(`panel-${btn.dataset.tab}`).hidden = !on;
+        });
+        if (syncUrl) {
+          const url = new URL(window.location.href);
+          url.hash = name === "stocks" ? "" : name;
+          window.history.replaceState(window.history.state, "", url.toString());
+        }
+        window.scrollTo(0, 0);
+      }
+
+      el.mainTabs.forEach((btn, i) => {
+        btn.addEventListener("click", () => setTab(btn.dataset.tab));
+        btn.addEventListener("keydown", (evt) => {
+          const step = evt.key === "ArrowRight" ? 1 : evt.key === "ArrowLeft" ? -1 : 0;
+          if (!step) return;
+          evt.preventDefault();
+          evt.stopPropagation();
+          const next = el.mainTabs[(i + step + el.mainTabs.length) % el.mainTabs.length];
+          setTab(next.dataset.tab);
+          next.focus();
+        });
+      });
+      window.addEventListener("hashchange", () => setTab(tabFromHash(), { syncUrl: false }));
+      document.addEventListener("click", (evt) => {
+        const go = evt.target.closest("[data-goto-tab]");
+        if (go) {
+          setCtxOpen(false);
+          setTab(go.dataset.gotoTab);
+          return;
+        }
+        if (evt.target.closest("[data-ctx-latest]")) {
+          setCtxOpen(false);
+          el.latestDateBtn.click();
+        } else if (evt.target.closest("[data-ctx-refresh]")) {
+          setCtxOpen(false);
+          el.refreshBtn.click();
+        }
+      });
+      el.ctxBtn.addEventListener("click", () => setCtxOpen(el.ctxPanel.hidden));
+      el.ctxBackdrop.addEventListener("click", () => setCtxOpen(false));
+      document.addEventListener("keydown", (evt) => {
+        if (evt.key === "Escape" && !el.ctxPanel.hidden) {
+          setCtxOpen(false);
+          el.ctxBtn.focus();
+        }
+      });
+      el.searchToggleBtn.addEventListener("click", () => {
+        const open = el.searchWrap.hidden;
+        el.searchWrap.hidden = !open;
+        el.searchToggleBtn.setAttribute("aria-expanded", String(open));
+        if (open) el.searchInput.focus();
+      });
+
+      function renderMarketOverview(daily) {
+        const { mo, m, light, tone, exp, alert, comment, ready, pickCnt, candCnt, watchCnt } = marketContext(daily);
+        const lightHead = light.split("(")[0].trim();
+        const lightTail = (light.match(/\(([^)]*)\)/) || [])[1] || "";
         const models = [...new Set(ready.map((s) => s.ai_model).filter(Boolean))];
         el.modelLabel.textContent = models.length ? `｜模型：${models.join("、")}` : "";
         el.heroCard.className = `card hero ${tone}`;
@@ -760,7 +965,14 @@
           ${hasRange ? `<div class="legend"><span style="color:#94a3b8">■</span><span>T+1 後實際走過區間</span></div>` : ""}`;
       }
 
-      function renderTopPickCard(pick, dailyDate, lastVerifiedDate, strategyLabel = "") {
+      function renderTopPickCard(pick, daily, strategyLabel = "") {
+        const dailyDate = daily.date;
+        const lastVerifiedDate = daily.last_verified_date;
+        const ctx = marketContext(daily);
+        const isLatest = daily.date === ((state.manifest && state.manifest.available_dates) || [])[0];
+        const weightNote = ctx.tone !== "g" && ctx.hasExp && hasNum(pick.allocation_weight_pct)
+          ? `<div class="defense ${ctx.tone}" style="margin:8px 0 0">⚖️ 建議權重 ${escapeHtml(pick.allocation_weight_pct)}%（佔波段資金；${isLatest ? "今日" : "當日"}全部合計 ≤ ${escapeHtml(ctx.exp)}）</div>`
+          : "";
         const plan = pick.predicted_plan || {};
         const verify = pick.actual_verification || { is_pending: true, trading_days_elapsed: 0 };
         const details = pick.details || {};
@@ -815,6 +1027,7 @@
                 <span class="chip">🗓️ T+${isT0 ? 0 : escapeHtml(verify.trading_days_elapsed)}</span>
               </div>
             </div>
+            ${weightNote}
             ${stateHtml}
             ${bullShort || invalidShort ? `<div class="reason">
               ${bullShort ? `<div>💡 <b>進場理由：</b>${escapeHtml(bullShort)}</div>` : ""}
@@ -962,8 +1175,8 @@
         const picks = strat.top_picks || [];
         const empty = picks.length ? "" : `<div class="state warn">🛡️ 今日大盤防禦空手觀望（0 檔嚴選）</div>`;
         const comment = strat.strategy_comment
-          ? `<div class="reason">📝 ${escapeHtml(strat.strategy_comment)}<div class="note">深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔${strat.ai_model ? `｜決策模型 ${escapeHtml(strat.ai_model)}` : ""}</div></div>` : "";
-        el.mainContent.innerHTML = empty + comment + picks.map((p) => renderTopPickCard(p, daily.date, daily.last_verified_date, strat.tab_name || STRATEGY_LABEL_FALLBACK[strat.id] || "")).join("");
+          ? `<details><summary>📝 盤後策略總評</summary><p>${escapeHtml(strat.strategy_comment)}</p><p class="note">深度分析 ${escapeHtml(strat.analyzed_count ?? 0)} 檔${strat.ai_model ? `｜決策模型 ${escapeHtml(strat.ai_model)}` : ""}</p></details>` : "";
+        el.mainContent.innerHTML = empty + picks.map((p) => renderTopPickCard(p, daily, strat.tab_name || STRATEGY_LABEL_FALLBACK[strat.id] || "")).join("") + comment;
       }
 
       el.strategyTabs.addEventListener("click", (evt) => {
@@ -988,18 +1201,21 @@
           window.history.replaceState({}, "", url.toString());
         } catch (_) {}
 
+        setCtxOpen(false);
         let daily = state.dailyCache.get(dateStr);
         if (!daily) {
           el.mainContent.innerHTML = `<div class="state-box">⏳ 正在載入 ${escapeHtml(dateStr)} 戰情資料...</div>`;
           try {
             daily = await fetchJson(`data/daily/${encodeURIComponent(dateStr)}.json`);
             state.dailyCache.set(dateStr, daily);
+            if (state.currentDate !== dateStr) return; // 已切到別的日期
           } catch (err) {
             el.mainContent.innerHTML = `<div class="state-box">❌ 無法載入 ${escapeHtml(dateStr)} 資料：${escapeHtml(err.message)}</div>`;
             return;
           }
         }
         renderMarketOverview(daily);
+        renderContext(daily);
         renderStrategyView(daily);
       }
 
@@ -1076,6 +1292,7 @@
         const dates = (state.manifest && state.manifest.available_dates) || [];
         if (dt && dates.includes(dt)) {
           el.searchResults.classList.remove("open");
+          setTab("stocks");
           loadDate(dt, st);
         }
       });
@@ -1118,6 +1335,7 @@
           el.updatedAtLabel.textContent = manifest.updated_at ? `資料更新：${manifest.updated_at}` : "";
           populateDateSelect();
           renderRollingStats();
+          renderPerfLine();
           if (el.auditSummaryPanel.classList.contains("open")) {
             renderAuditSummaryPanel();
           }
@@ -1144,6 +1362,7 @@
         }
       }
 
+      setTab(tabFromHash(), { syncUrl: false });
       initPortal();
     })();
   </script>
