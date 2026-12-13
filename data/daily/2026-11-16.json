@@ -54,6 +54,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 70.35,
@@ -72,7 +73,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
             "war_room": "charts/1326_fund.html"
-          }
+          },
+          "signal_id": "20261116-1326"
         },
         {
           "stock_id": "3617",
@@ -85,6 +87,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 242.0,
+            "price_date": "",
             "period_low": 223.5,
             "period_high": 270.5,
             "effective_entry_price": 264.31,
@@ -103,7 +106,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3617/technical-chart",
             "war_room": "charts/3617_fund.html"
-          }
+          },
+          "signal_id": "20261116-3617"
         },
         {
           "stock_id": "1709",
@@ -116,6 +120,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 49.35,
@@ -134,7 +139,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1709/technical-chart",
             "war_room": "charts/1709_fund.html"
-          }
+          },
+          "signal_id": "20261116-1709"
         },
         {
           "stock_id": "6446",
@@ -147,6 +153,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 1220.0,
+            "price_date": "",
             "period_low": 1045.0,
             "period_high": 1325.0,
             "effective_entry_price": 1286.4,
@@ -165,7 +172,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6446/technical-chart",
             "war_room": "charts/6446_fund.html"
-          }
+          },
+          "signal_id": "20261116-6446"
         },
         {
           "stock_id": "3443",
@@ -178,6 +186,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 7009.87,
@@ -196,7 +205,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3443/technical-chart",
             "war_room": "charts/3443_fund.html"
-          }
+          },
+          "signal_id": "20261116-3443"
         },
         {
           "stock_id": "2881",
@@ -209,6 +219,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 151.75,
@@ -227,7 +238,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2881/technical-chart",
             "war_room": "charts/2881_fund.html"
-          }
+          },
+          "signal_id": "20261116-2881"
         },
         {
           "stock_id": "2885",
@@ -240,6 +252,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 69.04,
@@ -258,7 +271,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
             "war_room": "charts/2885_fund.html"
-          }
+          },
+          "signal_id": "20261116-2885"
         },
         {
           "stock_id": "2034",
@@ -271,6 +285,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 21.65,
+            "price_date": "",
             "period_low": 19.6,
             "period_high": 23.5,
             "effective_entry_price": 22.86,
@@ -289,7 +304,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2034/technical-chart",
             "war_room": "charts/2034_fund.html"
-          }
+          },
+          "signal_id": "20261116-2034"
         },
         {
           "stock_id": "2221",
@@ -302,6 +318,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 154.27,
@@ -320,7 +337,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2221/technical-chart",
             "war_room": "charts/2221_fund.html"
-          }
+          },
+          "signal_id": "20261116-2221"
         },
         {
           "stock_id": "3374",
@@ -333,6 +351,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 423.1,
@@ -351,7 +370,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3374/technical-chart",
             "war_room": "charts/3374_fund.html"
-          }
+          },
+          "signal_id": "20261116-3374"
         },
         {
           "stock_id": "3105",
@@ -364,6 +384,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": null,
+            "price_date": "",
             "period_low": null,
             "period_high": null,
             "effective_entry_price": 463.81,
@@ -382,7 +403,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3105/technical-chart",
             "war_room": "charts/3105_fund.html"
-          }
+          },
+          "signal_id": "20261116-3105"
         }
       ],
       "pending_candidates": []
@@ -419,6 +441,7 @@
             "chase_limit": 2600.0,
             "weighted_avg_entry": 2740.0,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": null,
               "text": ""
@@ -446,7 +469,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261116-3017"
         }
       ],
       "watchlist": [],
@@ -464,7 +488,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2340/technical-chart",
             "war_room": "charts/2340_fund.html"
-          }
+          },
+          "signal_id": "20261116-2340"
         },
         {
           "stock_id": "3055",
@@ -479,7 +504,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3055/technical-chart",
             "war_room": "charts/3055_fund.html"
-          }
+          },
+          "signal_id": "20261116-3055"
         },
         {
           "stock_id": "2454",
@@ -494,7 +520,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2454/technical-chart",
             "war_room": "charts/2454_fund.html"
-          }
+          },
+          "signal_id": "20261116-2454"
         },
         {
           "stock_id": "6756",
@@ -509,7 +536,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6756/technical-chart",
             "war_room": "charts/6756_fund.html"
-          }
+          },
+          "signal_id": "20261116-6756"
         },
         {
           "stock_id": "1326",
@@ -524,7 +552,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
             "war_room": "charts/1326_fund.html"
-          }
+          },
+          "signal_id": "20261116-1326-2"
         },
         {
           "stock_id": "4961",
@@ -539,7 +568,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/4961/technical-chart",
             "war_room": "charts/4961_fund.html"
-          }
+          },
+          "signal_id": "20261116-4961"
         },
         {
           "stock_id": "6715",
@@ -554,7 +584,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6715/technical-chart",
             "war_room": "charts/6715_fund.html"
-          }
+          },
+          "signal_id": "20261116-6715"
         },
         {
           "stock_id": "2302",
@@ -569,7 +600,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2302/technical-chart",
             "war_room": "charts/2302_fund.html"
-          }
+          },
+          "signal_id": "20261116-2302"
         },
         {
           "stock_id": "6245",
@@ -584,7 +616,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6245/technical-chart",
             "war_room": "charts/6245_fund.html"
-          }
+          },
+          "signal_id": "20261116-6245"
         },
         {
           "stock_id": "2464",
@@ -599,7 +632,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2464/technical-chart",
             "war_room": "charts/2464_fund.html"
-          }
+          },
+          "signal_id": "20261116-2464"
         },
         {
           "stock_id": "3311",
@@ -614,7 +648,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3311/technical-chart",
             "war_room": "charts/3311_fund.html"
-          }
+          },
+          "signal_id": "20261116-3311"
         }
       ],
       "pending_candidates": []

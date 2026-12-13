@@ -61,6 +61,7 @@
             "chase_limit": 265.0,
             "weighted_avg_entry": 255.85,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 263.5,
               "text": "【第1批 30% 試單】262.00~263.50元；對齊MA3(264)下方、下檔大量區#2上緣(262.5)與0.236回檔(263.5)，待量縮止穩且日K9修正不破50進場。"
@@ -82,6 +83,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 251.5,
+            "price_date": "",
             "period_low": 250.0,
             "period_high": 266.5,
             "effective_entry_price": 260.51,
@@ -90,7 +92,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2批(70%) (均價 260.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 251.5)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 5 日，最近收盤 251.5)",
             "mfe_pct": 2.3,
             "mae_pct": -4.03,
             "pain_badge": "📉 最大套牢 -4.0% / 最高浮盈 +2.3%",
@@ -104,7 +106,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-2603"
         },
         {
           "rank": 2,
@@ -126,6 +129,7 @@
             "chase_limit": 199.0,
             "weighted_avg_entry": 188.0,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 197.0,
               "text": "【第1批 30% 試單】193.50~197.00元；對齊12/04爆量紅K低點(193.5)、全區POC(197)、MA3(195.3)及4%殖利率保護價(195)，須量縮至千張下且融資止增。"
@@ -147,6 +151,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 183.0,
+            "price_date": "",
             "period_low": 178.0,
             "period_high": 208.0,
             "effective_entry_price": 188.94,
@@ -155,7 +160,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2+3批(100%) (均價 188.9)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 183.0)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 5 日，最近收盤 183.0)",
             "mfe_pct": 10.09,
             "mae_pct": -5.79,
             "pain_badge": "📉 最大套牢 -5.8% / 最高浮盈 +10.1%",
@@ -169,7 +174,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-2480"
         }
       ],
       "watchlist": [
@@ -184,6 +190,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 145.0,
+            "price_date": "",
             "period_low": 137.0,
             "period_high": 158.0,
             "effective_entry_price": null,
@@ -202,7 +209,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3029/technical-chart",
             "war_room": "charts/3029_fund.html"
-          }
+          },
+          "signal_id": "20261204-3029"
         },
         {
           "stock_id": "2323",
@@ -215,6 +223,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 10.45,
+            "price_date": "",
             "period_low": 10.25,
             "period_high": 11.25,
             "effective_entry_price": 11.29,
@@ -233,7 +242,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2323/technical-chart",
             "war_room": "charts/2323_fund.html"
-          }
+          },
+          "signal_id": "20261204-2323"
         }
       ],
       "avoid": [
@@ -248,6 +258,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 44.35,
+            "price_date": "",
             "period_low": 44.1,
             "period_high": 55.7,
             "effective_entry_price": 55.58,
@@ -266,7 +277,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6112/technical-chart",
             "war_room": "charts/6112_fund.html"
-          }
+          },
+          "signal_id": "20261204-6112"
         }
       ],
       "pending_candidates": []
@@ -303,6 +315,7 @@
             "chase_limit": 83.5,
             "weighted_avg_entry": 80.85,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 83.0,
               "text": "【第1批 30% 試單】82.00~83.00元｜對齊17MA(82.79)與Support POC#1(82.10~83.60)，須見日K縮量守穩82元且MACD維持紅柱收斂止穩。"
@@ -324,6 +337,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 87.9,
+            "price_date": "",
             "period_low": 84.0,
             "period_high": 90.8,
             "effective_entry_price": null,
@@ -346,7 +360,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-2006"
         },
         {
           "rank": 2,
@@ -368,6 +383,7 @@
             "chase_limit": 91.5,
             "weighted_avg_entry": 86.8,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 91.0,
               "text": "【第1批 30% 試單】90.00~91.00元｜對齊117MA(90.84)、0.618回檔(90.20)與Support POC#1(89.10~91.10)，須守住117MA且MACD維持紅柱或KD不死叉急墜。"
@@ -389,6 +405,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 89.4,
+            "price_date": "",
             "period_low": 87.0,
             "period_high": 93.7,
             "effective_entry_price": 91.45,
@@ -397,7 +414,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1批(30%) (均價 91.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 89.4)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 5 日，最近收盤 89.4)",
             "mfe_pct": 2.46,
             "mae_pct": -4.87,
             "pain_badge": "📉 最大套牢 -4.9% / 最高浮盈 +2.5%",
@@ -411,7 +428,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-2637"
         },
         {
           "rank": 3,
@@ -433,6 +451,7 @@
             "chase_limit": 173.0,
             "weighted_avg_entry": 165.75,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 172.5,
               "text": "【第1批 30% 試單】171.00~172.50元｜對齊117MA(171.51)、0.618回檔(172.50)與Support POC#1(169.5~174.5)，須量縮守穩且KD不急挫。"
@@ -454,6 +473,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 178.0,
+            "price_date": "",
             "period_low": 168.5,
             "period_high": 188.0,
             "effective_entry_price": 173.36,
@@ -476,7 +496,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-4961"
         },
         {
           "rank": 4,
@@ -498,6 +519,7 @@
             "chase_limit": 82.5,
             "weighted_avg_entry": 80.5,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 82.5,
               "text": "【第1批 30% 試單】81.50~82.50元｜對齊117MA(81.37)與VAL(81.70)，須待土洋賣壓竭盡、KD低檔金叉且RSI止跌回升再議。"
@@ -519,6 +541,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 77.5,
+            "price_date": "",
             "period_low": 75.8,
             "period_high": 89.6,
             "effective_entry_price": 80.9,
@@ -527,7 +550,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2+3批(100%) (均價 80.9)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 77.5)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 5 日，最近收盤 77.5)",
             "mfe_pct": 5.56,
             "mae_pct": -6.3,
             "pain_badge": "📉 最大套牢 -6.3% / 最高浮盈 +5.6%",
@@ -541,7 +564,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-6505"
         },
         {
           "rank": 5,
@@ -563,6 +587,7 @@
             "chase_limit": 775.0,
             "weighted_avg_entry": 762.3,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 775.0,
               "text": "【第1批 30% 試單】765.00~775.00元｜對齊Support POC#1(766~789)下緣，須待美股科技恐慌鈍化、投信停賣且KD低檔止穩。"
@@ -584,6 +609,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 750.0,
+            "price_date": "",
             "period_low": 717.0,
             "period_high": 783.0,
             "effective_entry_price": 762.79,
@@ -592,7 +618,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2+3批(100%) (均價 762.8)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 750.0)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 5 日，最近收盤 750.0)",
             "mfe_pct": 2.65,
             "mae_pct": -6.0,
             "pain_badge": "📉 最大套牢 -6.0% / 最高浮盈 +2.6%",
@@ -606,7 +632,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261204-2357"
         }
       ],
       "watchlist": [
@@ -621,6 +648,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 105.0,
+            "price_date": "",
             "period_low": 101.5,
             "period_high": 106.5,
             "effective_entry_price": null,
@@ -639,7 +667,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/4904/technical-chart",
             "war_room": "charts/4904_fund.html"
-          }
+          },
+          "signal_id": "20261204-4904"
         },
         {
           "stock_id": "2885",
@@ -652,6 +681,7 @@
             "is_settled": false,
             "trading_days_elapsed": 5,
             "latest_close": 59.4,
+            "price_date": "",
             "period_low": 58.8,
             "period_high": 63.3,
             "effective_entry_price": 62.1,
@@ -660,7 +690,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中低接區間 (均價 62.1)",
-            "outcome_badge": "⏳ 持有觀察中 (第 5 日，現價 59.4)",
+            "outcome_badge": "⏳ 觀察追蹤中 (第 5 日，最近收盤 59.4)",
             "mfe_pct": 1.93,
             "mae_pct": -5.31,
             "pain_badge": "📉 最大套牢 -5.3% / 最高浮盈 +1.9%",
@@ -670,7 +700,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2885/technical-chart",
             "war_room": "charts/2885_fund.html"
-          }
+          },
+          "signal_id": "20261204-2885"
         },
         {
           "stock_id": "2305",
@@ -683,6 +714,7 @@
             "is_settled": true,
             "trading_days_elapsed": 4,
             "latest_close": 33.7,
+            "price_date": "",
             "period_low": 30.1,
             "period_high": 34.2,
             "effective_entry_price": 32.66,
@@ -701,7 +733,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2305/technical-chart",
             "war_room": "charts/2305_fund.html"
-          }
+          },
+          "signal_id": "20261204-2305"
         }
       ],
       "avoid": [
@@ -716,6 +749,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 57.5,
+            "price_date": "",
             "period_low": 57.5,
             "period_high": 64.2,
             "effective_entry_price": 64.12,
@@ -734,7 +768,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
             "war_room": "charts/1326_fund.html"
-          }
+          },
+          "signal_id": "20261204-1326"
         },
         {
           "stock_id": "3543",
@@ -747,6 +782,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 39.85,
+            "price_date": "",
             "period_low": 39.85,
             "period_high": 44.4,
             "effective_entry_price": 44.62,
@@ -765,7 +801,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3543/technical-chart",
             "war_room": "charts/3543_fund.html"
-          }
+          },
+          "signal_id": "20261204-3543"
         },
         {
           "stock_id": "1301",
@@ -778,6 +815,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 56.0,
+            "price_date": "",
             "period_low": 55.5,
             "period_high": 62.9,
             "effective_entry_price": 62.41,
@@ -796,7 +834,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1301/technical-chart",
             "war_room": "charts/1301_fund.html"
-          }
+          },
+          "signal_id": "20261204-1301"
         },
         {
           "stock_id": "1709",
@@ -809,6 +848,7 @@
             "is_settled": true,
             "trading_days_elapsed": 5,
             "latest_close": 35.75,
+            "price_date": "",
             "period_low": 35.75,
             "period_high": 40.15,
             "effective_entry_price": 39.8,
@@ -827,7 +867,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1709/technical-chart",
             "war_room": "charts/1709_fund.html"
-          }
+          },
+          "signal_id": "20261204-1709"
         }
       ],
       "pending_candidates": []

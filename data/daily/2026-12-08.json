@@ -76,6 +76,7 @@
                 "text": "精準掛於MA45(787.91元)與外資60日成本789元，緊貼10-01爆量紅K低點785元，防大盤震盪急殺加碼。"
               }
             ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
             "tier1": {
               "price": 803.0,
               "text": "【第1批 50% 拉回限價】803.00元（靠攏投信20日成本802元與12-08開盤價，位處795~807元大量支撐區(佔60日量23.4%)，量縮回測不破承接底倉。）"
@@ -97,6 +98,7 @@
             "is_settled": false,
             "trading_days_elapsed": 3,
             "latest_close": 785.0,
+            "price_date": "",
             "period_low": 781.0,
             "period_high": 843.0,
             "effective_entry_price": 799.48,
@@ -105,7 +107,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2批(100%) (均價 799.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 3 日，現價 785.0)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 3 日，最近收盤 785.0)",
             "mfe_pct": 2.32,
             "mae_pct": -2.31,
             "pain_badge": "📉 最大套牢 -2.3% / 最高浮盈 +2.3%",
@@ -119,7 +121,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261208-3293"
         }
       ],
       "watchlist": [],
@@ -173,6 +176,7 @@
                 "text": "防範大盤紅燈系統性破線洗盤，掛於12/07法人大買低點(101.5元)與12/01前低左腳(101.0元)附近承接。"
               }
             ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
             "tier1": {
               "price": 103.0,
               "text": "【第1批 50% 拉回限價】103.00元（回測60日籌碼區下緣VAL(103.5元)與102.5~103.5元大量支撐區，量縮不破且見下影線承接時建倉防踏空。）"
@@ -194,6 +198,7 @@
             "is_settled": false,
             "trading_days_elapsed": 3,
             "latest_close": 105.0,
+            "price_date": "",
             "period_low": 103.5,
             "period_high": 106.5,
             "effective_entry_price": null,
@@ -201,8 +206,8 @@
             "filled_tiers_text": "",
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
-            "entry_result_badge": "⏳ 掛單觀察中 (第 3 日，期間最低 103.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 3 日，現價 105.0)",
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 3 日，期間最低 103.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 3 日，最近收盤 105.0)",
             "mfe_pct": null,
             "mae_pct": null,
             "pain_badge": "",
@@ -216,7 +221,9 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261208-4904",
+          "promoted_from_date": "2026-12-04"
         }
       ],
       "watchlist": [],

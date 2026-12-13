@@ -61,6 +61,7 @@
             "chase_limit": 187.5,
             "weighted_avg_entry": 179.85,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 187.5,
               "text": "【第1批 30% 試單】184.50~187.50元；對齊MA3(187.5)、11/25爆量紅K低點(187.0)、全區POC(185.0)與0.236回檔(184.5)，待量縮止穩且日KD修正不破50觸發。"
@@ -82,6 +83,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 201.0,
+            "price_date": "",
             "period_low": 188.0,
             "period_high": 202.5,
             "effective_entry_price": null,
@@ -104,7 +106,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261125-2597"
         }
       ],
       "watchlist": [],
@@ -120,6 +123,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 75.0,
+            "price_date": "",
             "period_low": 69.7,
             "period_high": 87.5,
             "effective_entry_price": 70.25,
@@ -138,7 +142,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3714/technical-chart",
             "war_room": "charts/3714_fund.html"
-          }
+          },
+          "signal_id": "20261125-3714"
         }
       ],
       "pending_candidates": []
@@ -175,6 +180,7 @@
             "chase_limit": 80.5,
             "weighted_avg_entry": 79.35,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 80.5,
               "text": "【第1批 30% 試單】79.80~80.50元，對齊117MA(79.86)、下檔POC#1上緣(80.50)與11/25低點(80.20)，待回測守穩且KD金叉、MACD綠柱續縮試單。"
@@ -196,6 +202,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 85.6,
+            "price_date": "",
             "period_low": 81.1,
             "period_high": 86.3,
             "effective_entry_price": null,
@@ -218,7 +225,9 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261125-2006",
+          "promoted_from_date": "2026-11-24"
         },
         {
           "rank": 2,
@@ -240,6 +249,7 @@
             "chase_limit": 87.5,
             "weighted_avg_entry": 85.04,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 87.5,
               "text": "【第1批 30% 試單】86.20~87.50元，對齊0.786回檔(86.20)、4%殖利率鐵底(87.50)與11/25低點(86.80)，待回測缺口止穩且KD金叉、MACD綠柱收斂試單。"
@@ -261,6 +271,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 90.0,
+            "price_date": "",
             "period_low": 87.9,
             "period_high": 94.5,
             "effective_entry_price": null,
@@ -283,7 +294,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261125-2637"
         },
         {
           "rank": 3,
@@ -305,6 +317,7 @@
             "chase_limit": 99.9,
             "weighted_avg_entry": 97.17,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 99.9,
               "text": "【第1批 30% 試單】98.50~99.90元，對齊117MA(99.93)與0.786回檔(99.60)，需見大盤急殺測試不破且KD維持金叉、MACD綠柱續縮。"
@@ -326,6 +339,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 103.0,
+            "price_date": "",
             "period_low": 96.8,
             "period_high": 108.0,
             "effective_entry_price": 99.19,
@@ -348,7 +362,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261125-2615"
         },
         {
           "rank": 4,
@@ -370,6 +385,7 @@
             "chase_limit": 530.0,
             "weighted_avg_entry": 521.6,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 530.0,
               "text": "【第1批 30% 試單】522~530元，對齊189MA(521.37)、下檔POC#1下緣(529)與11/25低點(531)，需待開低後KD續金叉且MACD綠柱未再擴大才試單。"
@@ -391,6 +407,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 673.0,
+            "price_date": "",
             "period_low": 567.0,
             "period_high": 701.0,
             "effective_entry_price": null,
@@ -413,7 +430,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261125-2395"
         }
       ],
       "watchlist": [
@@ -428,6 +446,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 249.5,
+            "price_date": "",
             "period_low": 235.0,
             "period_high": 300.5,
             "effective_entry_price": null,
@@ -446,7 +465,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6933/technical-chart",
             "war_room": "charts/6933_fund.html"
-          }
+          },
+          "signal_id": "20261125-6933"
         }
       ],
       "avoid": [
@@ -461,6 +481,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 686.0,
+            "price_date": "",
             "period_low": 666.0,
             "period_high": 903.0,
             "effective_entry_price": 759.78,
@@ -479,7 +500,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3406/technical-chart",
             "war_room": "charts/3406_fund.html"
-          }
+          },
+          "signal_id": "20261125-3406"
         }
       ],
       "pending_candidates": []

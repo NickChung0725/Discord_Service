@@ -76,6 +76,7 @@
                 "text": "回測45MA(788.5元)、下檔最大量支撐區#1(784~796元)及10/01爆量紅K防守低點(785元)，遇大盤震盪急殺時承接剩餘50%。"
               }
             ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
             "tier1": {
               "price": 803.0,
               "text": "【第1批 50% 拉回限價】803.00元（回測投信20日VWAP(803元)、0.236回檔(799元)上方及下檔大量區#2中軸，量縮守穩800元關卡即建立50%防踏空底倉。）"
@@ -97,6 +98,7 @@
             "is_settled": false,
             "trading_days_elapsed": 2,
             "latest_close": 785.0,
+            "price_date": "",
             "period_low": 781.0,
             "period_high": 843.0,
             "effective_entry_price": 799.48,
@@ -105,7 +107,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2批(100%) (均價 799.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 2 日，現價 785.0)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 2 日，最近收盤 785.0)",
             "mfe_pct": 2.32,
             "mae_pct": -2.31,
             "pain_badge": "📉 最大套牢 -2.3% / 最高浮盈 +2.3%",
@@ -119,7 +121,8 @@
             "sl_basis": "跌破117MA(756.25元)、布林下軌(751.42元)及11/20低點(749元)結構防線。",
             "tp1_basis": "參考Python測幅889元、前瞻PE約18.1x及4%殖利率保護價900元前整數關卡。",
             "overnight_contract": "屬低Beta遊戲股，非VIX飆破30或台指期夜盤重挫逾3%引發系統性流動性踩踏，不宜因費半下跌誤殺；若出現極端情境則降檔觀望。"
-          }
+          },
+          "signal_id": "20261209-3293"
         }
       ],
       "watchlist": [],
@@ -166,6 +169,7 @@
                 "text": "貼近189MA年線(45.08)與12/09開盤承接價(45.10)單點掛接，須維持量縮止穩且不破44.10前低。"
               }
             ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
             "tier1": {
               "price": 45.1,
               "text": "【第1批 100% 拉回限價】45.10元（貼近189MA年線(45.08)與12/09開盤承接價(45.10)單點掛接，須維持量縮止穩且不破44.10前低。）"
@@ -187,6 +191,7 @@
             "is_settled": false,
             "trading_days_elapsed": 2,
             "latest_close": 46.75,
+            "price_date": "",
             "period_low": 45.2,
             "period_high": 47.15,
             "effective_entry_price": null,
@@ -194,8 +199,8 @@
             "filled_tiers_text": "",
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
-            "entry_result_badge": "⏳ 掛單觀察中 (第 2 日，期間最低 45.2)",
-            "outcome_badge": "⏳ 持有觀察中 (第 2 日，現價 46.8)",
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 2 日，期間最低 45.2)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 2 日，最近收盤 46.8)",
             "mfe_pct": null,
             "mae_pct": null,
             "pain_badge": "",
@@ -209,7 +214,8 @@
             "sl_basis": "跌破12/09長下影低點(44.10)、布林下軌(43.74)及4%殖利率鐵底(43.75)確認反彈失敗",
             "tp1_basis": "對齊117MA(49.11)與下彎17MA交會反壓，亦低於60日POC(49.45)，到價先減碼50%移保本",
             "overnight_contract": "若美股金融股重挫逾3%或台指期夜盤暴跌逾2.5%引發系統性斷頭，盤前轉觀望取消掛單。"
-          }
+          },
+          "signal_id": "20261209-2886"
         }
       ],
       "watchlist": [],

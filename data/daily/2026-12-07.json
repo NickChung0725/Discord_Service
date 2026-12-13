@@ -61,6 +61,7 @@
             "chase_limit": 802.0,
             "weighted_avg_entry": 779.4,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 795.0,
               "text": "【第1批 30% 試單】789.00~795.00元（均價792）；對齊17MA(791.4)、外資20/60日成本(789)與下檔大量區#1(783~795)，量縮止穩且日KD守50觸發。"
@@ -82,6 +83,7 @@
             "is_settled": false,
             "trading_days_elapsed": 4,
             "latest_close": 785.0,
+            "price_date": "",
             "period_low": 781.0,
             "period_high": 843.0,
             "effective_entry_price": 792.08,
@@ -90,7 +92,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1+2批(70%) (均價 792.1)",
-            "outcome_badge": "⏳ 持有觀察中 (第 4 日，現價 785.0)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 4 日，最近收盤 785.0)",
             "mfe_pct": 6.43,
             "mae_pct": -1.4,
             "pain_badge": "🟢 買點極準 (最大套牢僅 -1.4%)",
@@ -104,7 +106,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261207-3293"
         }
       ],
       "watchlist": [],

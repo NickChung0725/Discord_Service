@@ -54,6 +54,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 77.9,
+            "price_date": "",
             "period_low": 66.3,
             "period_high": 87.5,
             "effective_entry_price": 75.78,
@@ -72,7 +73,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3714/technical-chart",
             "war_room": "charts/3714_fund.html"
-          }
+          },
+          "signal_id": "20261123-3714"
         }
       ],
       "pending_candidates": []
@@ -109,6 +111,7 @@
             "chase_limit": 80.0,
             "weighted_avg_entry": 77.94,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 79.3,
               "text": "【第1批 30% 試單】78.50~79.30元；117MA(79.6)右腳支撐區，待日KD低檔金叉(K9>D9)且MACD綠柱連縮觸發。"
@@ -130,6 +133,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 84.0,
+            "price_date": "",
             "period_low": 80.2,
             "period_high": 85.9,
             "effective_entry_price": null,
@@ -152,7 +156,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261123-2006"
         },
         {
           "rank": 2,
@@ -174,6 +179,7 @@
             "chase_limit": 78.0,
             "weighted_avg_entry": 74.35,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 77.5,
               "text": "【第1批 30% 試單】75.50~77.50元；嚴禁追漲停，待拉回POC#1上緣(77.8)與右腳止穩、KD金叉且MACD綠柱連縮。"
@@ -195,6 +201,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 98.1,
+            "price_date": "",
             "period_low": 78.5,
             "period_high": 111.5,
             "effective_entry_price": null,
@@ -217,7 +224,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261123-6834"
         }
       ],
       "watchlist": [],

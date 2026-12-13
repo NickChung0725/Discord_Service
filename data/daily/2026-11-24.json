@@ -61,6 +61,7 @@
             "chase_limit": 184.0,
             "weighted_avg_entry": 177.9,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 183.5,
               "text": "【第1批 30% 試單】180.50~183.50元（中值182.00）；鎖定MA3(181.33)、60日POC(181.00)、0.236回檔(183.50)與11/24紅K低點上緣，待量縮止穩且K9修正不破50觸發。"
@@ -82,6 +83,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 199.5,
+            "price_date": "",
             "period_low": 187.0,
             "period_high": 202.5,
             "effective_entry_price": null,
@@ -104,7 +106,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-2597"
         }
       ],
       "watchlist": [],
@@ -120,6 +123,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 77.1,
+            "price_date": "",
             "period_low": 66.3,
             "period_high": 87.5,
             "effective_entry_price": 70.55,
@@ -138,7 +142,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3714/technical-chart",
             "war_room": "charts/3714_fund.html"
-          }
+          },
+          "signal_id": "20261124-3714"
         }
       ],
       "pending_candidates": []
@@ -175,6 +180,7 @@
             "chase_limit": 356.0,
             "weighted_avg_entry": 347.2,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 355.0,
               "text": "【第1批 30% 試單】351.00~355.00元（均353.00），對齊11/24突破缺口(353.50~355.50)與POC#1上緣(351.00)，搭配KD金叉與MACD綠柱收斂限價試單。"
@@ -196,6 +202,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 382.0,
+            "price_date": "",
             "period_low": 343.0,
             "period_high": 385.0,
             "effective_entry_price": 352.47,
@@ -218,7 +225,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-6491"
         },
         {
           "rank": 2,
@@ -240,6 +248,7 @@
             "chase_limit": 158.5,
             "weighted_avg_entry": 152.3,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 158.5,
               "text": "【第1批 30% 試單】156.50~158.50元（均157.50），對應189MA(157.41)與下檔POC#1下緣(157.50)回測缺口，待KD守穩金叉與MACD綠柱續縮承接。"
@@ -261,6 +270,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 159.0,
+            "price_date": "",
             "period_low": 148.0,
             "period_high": 172.0,
             "effective_entry_price": 154.7,
@@ -283,7 +293,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-3231"
         },
         {
           "rank": 3,
@@ -305,6 +316,7 @@
             "chase_limit": 92.0,
             "weighted_avg_entry": 84.7,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 92.0,
               "text": "【第1批 30% 試單】89.00~92.00元（均90.50），對齊11/24缺口回測與POC#1上緣89.50，須待美股止穩、日量回溫至3000張且KD守穩金叉方可考量。"
@@ -326,6 +338,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 93.2,
+            "price_date": "",
             "period_low": 84.6,
             "period_high": 111.5,
             "effective_entry_price": 87.62,
@@ -348,7 +361,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-3624"
         },
         {
           "rank": 4,
@@ -370,6 +384,7 @@
             "chase_limit": 67.1,
             "weighted_avg_entry": 62.68,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 67.1,
               "text": "【第1批 30% 試單】65.50~67.10元（均66.30），對齊189MA(67.22)下緣與缺口上緣(66.20)，因KD未金叉且無投信護盤，暫緩進場。"
@@ -391,6 +406,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 61.0,
+            "price_date": "",
             "period_low": 56.3,
             "period_high": 66.2,
             "effective_entry_price": 63.8,
@@ -413,7 +429,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-3141"
         },
         {
           "rank": 5,
@@ -435,6 +452,7 @@
             "chase_limit": 444.0,
             "weighted_avg_entry": 411.7,
             "tranches": [],
+            "entry_mode": "",
             "tier1": {
               "price": 444.0,
               "text": "【第1批 30% 試單】438.00~444.00元（均441.00），對齊189MA(440.15)與POC#1上緣(444.00)，目前KD未金叉且缺口過大，僅列觀察不可掛單。"
@@ -456,6 +474,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 578.0,
+            "price_date": "",
             "period_low": 404.5,
             "period_high": 612.0,
             "effective_entry_price": 420.31,
@@ -478,7 +497,8 @@
             "sl_basis": "",
             "tp1_basis": "",
             "overnight_contract": ""
-          }
+          },
+          "signal_id": "20261124-3105"
         }
       ],
       "watchlist": [
@@ -493,6 +513,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 84.7,
+            "price_date": "",
             "period_low": 80.2,
             "period_high": 86.3,
             "effective_entry_price": 81.4,
@@ -511,7 +532,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2006/technical-chart",
             "war_room": "charts/2006_fund.html"
-          }
+          },
+          "signal_id": "20261124-2006"
         },
         {
           "stock_id": "3374",
@@ -524,6 +546,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 316.5,
+            "price_date": "",
             "period_low": 303.0,
             "period_high": 399.5,
             "effective_entry_price": 346.72,
@@ -542,7 +565,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3374/technical-chart",
             "war_room": "charts/3374_fund.html"
-          }
+          },
+          "signal_id": "20261124-3374"
         },
         {
           "stock_id": "6245",
@@ -555,6 +579,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 113.0,
+            "price_date": "",
             "period_low": 71.5,
             "period_high": 117.5,
             "effective_entry_price": 77.18,
@@ -573,7 +598,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6245/technical-chart",
             "war_room": "charts/6245_fund.html"
-          }
+          },
+          "signal_id": "20261124-6245"
         }
       ],
       "avoid": [
@@ -590,7 +616,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/7704/technical-chart",
             "war_room": "charts/7704_fund.html"
-          }
+          },
+          "signal_id": "20261124-7704"
         },
         {
           "stock_id": "6933",
@@ -605,7 +632,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6933/technical-chart",
             "war_room": "charts/6933_fund.html"
-          }
+          },
+          "signal_id": "20261124-6933"
         },
         {
           "stock_id": "6756",
@@ -620,7 +648,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6756/technical-chart",
             "war_room": "charts/6756_fund.html"
-          }
+          },
+          "signal_id": "20261124-6756"
         },
         {
           "stock_id": "6526",
@@ -635,7 +664,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6526/technical-chart",
             "war_room": "charts/6526_fund.html"
-          }
+          },
+          "signal_id": "20261124-6526"
         },
         {
           "stock_id": "3055",
@@ -650,7 +680,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3055/technical-chart",
             "war_room": "charts/3055_fund.html"
-          }
+          },
+          "signal_id": "20261124-3055"
         },
         {
           "stock_id": "1326",
@@ -663,6 +694,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 61.8,
+            "price_date": "",
             "period_low": 57.9,
             "period_high": 69.9,
             "effective_entry_price": 62.11,
@@ -681,7 +713,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
             "war_room": "charts/1326_fund.html"
-          }
+          },
+          "signal_id": "20261124-1326"
         },
         {
           "stock_id": "3094",
@@ -694,6 +727,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 35.4,
+            "price_date": "",
             "period_low": 33.45,
             "period_high": 41.3,
             "effective_entry_price": 35.58,
@@ -712,7 +746,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3094/technical-chart",
             "war_room": "charts/3094_fund.html"
-          }
+          },
+          "signal_id": "20261124-3094"
         },
         {
           "stock_id": "2891",
@@ -725,6 +760,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 61.7,
+            "price_date": "",
             "period_low": 60.8,
             "period_high": 70.5,
             "effective_entry_price": 67.94,
@@ -743,7 +779,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2891/technical-chart",
             "war_room": "charts/2891_fund.html"
-          }
+          },
+          "signal_id": "20261124-2891"
         },
         {
           "stock_id": "2851",
@@ -756,6 +793,7 @@
             "is_settled": true,
             "trading_days_elapsed": 10,
             "latest_close": 42.05,
+            "price_date": "",
             "period_low": 39.9,
             "period_high": 43.2,
             "effective_entry_price": 41.81,
@@ -774,7 +812,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2851/technical-chart",
             "war_room": "charts/2851_fund.html"
-          }
+          },
+          "signal_id": "20261124-2851"
         }
       ],
       "pending_candidates": []

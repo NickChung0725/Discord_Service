@@ -76,6 +76,7 @@
                 "text": "掛於12/7波段左腳低點39.70元上方與189MA(39.14)緩衝區，承接盤中破線洗盤之六成主力部位。"
               }
             ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
             "tier1": {
               "price": 40.8,
               "text": "【第1批 40% 拉回限價】40.80元（對齊12/9紅K低點40.80元與12/7收盤40.75元，量縮不破40.5元且尾盤收腳時先建立四成基本倉。）"
@@ -97,6 +98,7 @@
             "is_settled": false,
             "trading_days_elapsed": 1,
             "latest_close": 40.55,
+            "price_date": "",
             "period_low": 40.55,
             "period_high": 41.75,
             "effective_entry_price": 41.0,
@@ -105,7 +107,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中第1批(40%) (均價 41.0)",
-            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 40.5)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 1 日，最近收盤 40.5)",
             "mfe_pct": 1.83,
             "mae_pct": -1.1,
             "pain_badge": "🟢 買點極準 (最大套牢僅 -1.1%)",
@@ -119,7 +121,8 @@
             "sl_basis": "跌破189MA(39.14)與系統結構防線38.95元即宣告反彈失敗",
             "tp1_basis": "對齊60日最大量POC 43.10元(近117MA反壓)，到價先減碼50%移保本",
             "overnight_contract": "若SP500跌逾1.5%且VIX升破22，或EWT跌逾2%伴隨隔夜金融股利空，則降檔觀望。"
-          }
+          },
+          "signal_id": "20261210-2880"
         },
         {
           "rank": 2,
@@ -149,6 +152,7 @@
                 "text": "精準掛於12/1爆量9.6萬張投信大買紅K低點35.35元，限縮量回測不破35.00元且外資未擴大倒貨時單筆承接。"
               }
             ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
             "tier1": {
               "price": 35.35,
               "text": "【第1批 100% 拉回限價】35.35元（精準掛於12/1爆量9.6萬張投信大買紅K低點35.35元，限縮量回測不破35.00元且外資未擴大倒貨時單筆承接。）"
@@ -170,6 +174,7 @@
             "is_settled": false,
             "trading_days_elapsed": 1,
             "latest_close": 35.7,
+            "price_date": "",
             "period_low": 35.45,
             "period_high": 36.45,
             "effective_entry_price": null,
@@ -177,8 +182,8 @@
             "filled_tiers_text": "",
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
-            "entry_result_badge": "⏳ 掛單觀察中 (第 1 日，期間最低 35.5)",
-            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 35.7)",
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 35.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，最近收盤 35.7)",
             "mfe_pct": null,
             "mae_pct": null,
             "pain_badge": "",
@@ -192,7 +197,8 @@
             "sl_basis": "跌破12/9前低35.00元緩衝防線34.45元即宣告投信鎖碼潰敗",
             "tp1_basis": "下移對齊12/3爆量套牢低點37.25元(近POC 37.30與17MA 37.46)，防反壓反殺",
             "overnight_contract": "若SP500跌逾1.5%或EWT跌逾2%引發外資擴大提款，或隔夜11月營收公布疲弱，則轉觀望。"
-          }
+          },
+          "signal_id": "20261210-2892"
         }
       ],
       "watchlist": [
@@ -207,6 +213,7 @@
             "is_settled": false,
             "trading_days_elapsed": 1,
             "latest_close": 39.1,
+            "price_date": "",
             "period_low": 38.8,
             "period_high": 39.7,
             "effective_entry_price": 39.83,
@@ -215,7 +222,7 @@
             "outcome_status": "PENDING",
             "net_return_10d_pct": null,
             "entry_result_badge": "✅ 命中低接區間 (均價 39.8)",
-            "outcome_badge": "⏳ 持有觀察中 (第 1 日，現價 39.1)",
+            "outcome_badge": "⏳ 觀察追蹤中 (第 1 日，最近收盤 39.1)",
             "mfe_pct": 0.0,
             "mae_pct": -2.59,
             "pain_badge": "📉 最大套牢 -2.6% / 最高浮盈 +0.0%",
@@ -225,7 +232,8 @@
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2884/technical-chart",
             "war_room": "charts/2884_fund.html"
-          }
+          },
+          "signal_id": "20261210-2884"
         }
       ],
       "avoid": [],
