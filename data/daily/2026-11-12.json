@@ -1,6 +1,8 @@
 {
   "date": "2026-11-12",
-  "last_verified_date": "2026-12-11",
+  "applies_to_date": "2026-11-13",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-13",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -16,6 +18,8 @@
       "ma45": 46444.94,
       "ma117": 45518.92,
       "ma189": 41834.23,
+      "ma17_up": null,
+      "ma45_down": null,
       "margin_date": "2026-11-12",
       "margin_total_yi": 7129.6,
       "margin_chg_1d_yi": 69.72,
@@ -96,7 +100,10 @@
           "details": {
             "bull_thesis": "2026Q2毛利率94.23%(QoQ+6.36%, YoY+6.73%)、營益率46.03%(QoQ+5.28%, YoY+15.62%)呈三率擴張，TTM EPS達19.89元，ROE 21.41%。單季FCF達20.69億、淨負債比-66.35%現金流充沛。2026-10營收YoY+102.02%高速成長，外資與投信近20日逆勢同買4,805.3張，17MA剛金叉45MA且與電子大盤連動低。",
             "invalidation_rule": "紅燈防禦期高PE(68.63倍)且殖利率僅0.11%易受流動性收縮影響，且11/12投顧喊價新聞見光後留上影線、原點位風報比僅1.68。若收盤跌破60日POC 1297.07元或三大法人連2日賣超逾500張則退場。",
-            "committee_debate": ""
+            "committee_debate": "",
+            "sl_basis": "",
+            "tp1_basis": "",
+            "overnight_contract": ""
           }
         }
       ],

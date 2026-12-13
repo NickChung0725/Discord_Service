@@ -1,6 +1,8 @@
 {
   "date": "2026-11-13",
-  "last_verified_date": "2026-12-11",
+  "applies_to_date": "2026-11-16",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-13",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -16,6 +18,8 @@
       "ma45": 46381.03,
       "ma117": 45519.18,
       "ma189": 41891.75,
+      "ma17_up": null,
+      "ma45_down": null,
       "margin_date": "2026-11-13",
       "margin_total_yi": 7035.52,
       "margin_chg_1d_yi": -94.08,
@@ -96,7 +100,10 @@
           "details": {
             "bull_thesis": "2026Q2毛利率94.23%（YoY+6.73%）、營益率46.03%（YoY+15.62%）呈三率連續擴張，單季FCF達20.69億元且淨負債比-66.35%，現金流極度充沛。2026-10月營收YoY+102.02%續創高，法說報喜帶量長紅表態。近20日外資買2569張、投信買2025張逆勢鎖碼，具低相關防禦價值。",
             "invalidation_rule": "現價距17MA正乖離+10.87%且留長上影線，現價直接買進風報比僅1.66。若帶量長黑跌破60日量POC(1297.07元)且3日內無法站回，或法人連續3日大舉賣超即無條件退場。",
-            "committee_debate": ""
+            "committee_debate": "",
+            "sl_basis": "",
+            "tp1_basis": "",
+            "overnight_contract": ""
           }
         }
       ],

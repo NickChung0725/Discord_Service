@@ -1,6 +1,8 @@
 {
   "date": "2026-11-16",
-  "last_verified_date": "2026-12-11",
+  "applies_to_date": "2026-11-17",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-13",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -16,6 +18,8 @@
       "ma45": 46241.33,
       "ma117": 45497.94,
       "ma189": 41936.74,
+      "ma17_up": null,
+      "ma45_down": null,
       "margin_date": "2026-11-16",
       "margin_total_yi": 7086.19,
       "margin_chg_1d_yi": 0.0,
@@ -438,7 +442,10 @@
           "details": {
             "bull_thesis": "【賣壓歸因】屬大盤系統性修正與外資20日提款8,712張之流動性錯殺，非基本面惡化。2026Q3毛利率33.86%、營益率28.53%三率齊揚，單季FCF達57.83億；2026-10營收YoY+34.35%達Q3之37.4%強勢超前。投信20日逆勢鎖碼7,838張且融資20日減820張，前瞻PE僅18.7x低於同業，具W底右腳反彈價值。",
             "invalidation_rule": "同業站上17MA僅4.5%孤軍深入。If論壇後外資續倒貨且投信單日轉賣>300張（或連3日淨賣超），Then放棄加碼；若帶量灌破前波左腳硬停損2,295元則無條件退場。",
-            "committee_debate": ""
+            "committee_debate": "",
+            "sl_basis": "",
+            "tp1_basis": "",
+            "overnight_contract": ""
           }
         }
       ],

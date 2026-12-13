@@ -1,6 +1,8 @@
 {
   "date": "2026-11-11",
-  "last_verified_date": "2026-12-11",
+  "applies_to_date": "2026-11-12",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-13",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -16,6 +18,8 @@
       "ma45": 46506.4,
       "ma117": 45511.87,
       "ma189": 41777.23,
+      "ma17_up": null,
+      "ma45_down": null,
       "margin_date": "2026-11-11",
       "margin_total_yi": 7059.88,
       "margin_chg_1d_yi": 0.0,
