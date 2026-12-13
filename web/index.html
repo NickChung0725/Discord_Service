@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>台股 AI 量化戰情總部</title>
+  <meta name="color-scheme" content="light dark" />
   <meta name="description" content="台股 AI 量化戰情總部｜每日盤後大盤燈號、AI 嚴選個股與價位計畫，附近 30 日績效回測" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="台股 AI 量化戰情總部" />
@@ -105,7 +106,8 @@
     .kpi-btn small { display: block; color: var(--mut); font-size: 12px; }
     .curve-hit { cursor: pointer; }
     .tag, .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 500; border: 1px solid; }
-    .tag.r, .badge-up { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
+    .tag.r { color: var(--red); border-color: var(--red); }
+    .badge-up { color: #b91c1c; border-color: #fca5a5; background: #fef2f2; }
     .tag.g { color: var(--grn); border-color: var(--grn); }
     .tag.y { color: var(--yel); border-color: var(--yel); }
     .badge-warn { color: #92400e; border-color: #f59e0b; background: #fef3c7; }
@@ -214,8 +216,26 @@
       .action-links { width: 100%; }
       .btn-link { flex: 1 1 auto; text-align: center; }
     }
+    /* 骨架畫面 */
+    .skeleton { display: grid; gap: 8px; }
+    .skeleton i { display: block; height: 62px; border-radius: 10px; background: linear-gradient(90deg, var(--soft) 25%, var(--line) 50%, var(--soft) 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+    @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #0f141b; --card: #171e27; --line: #2b3542; --tx: #e6edf3; --mut: #9aa7b5; --red: #f87171; --grn: #34d399; --yel: #fbbf24; --blu: #60a5fa; --soft: #202a36; }
+      .ctrl-btn, .ctrl-select, .btn-link, .tabs button, .search-input, .search-results, .drawer { background: var(--card); color: var(--tx); }
+      .tabs button.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+      .method-code { background: var(--card); color: #93c5fd; }
+      .hero, .hero.r, .hero.y, .hero.g { background: var(--card); }
+      .state { background: #172338; color: #bfdbfe; }
+      .state.warn, .badge-warn, .defense.y, .ctx-chip.y { background: #3a2c0b; color: #fcd34d; }
+      .state.up, .badge-up, .defense.r, .ctx-chip.r { background: #3b1618; color: #fca5a5; }
+      .ctx-chip.g { background: #0f2e1f; color: #6ee7b7; }
+      .simple-row.fn-miss, .row.fn-miss { background: #2a220f; }
+      .badge-purple { color: #d8b4fe; border-color: #a855f7; }
+      .toast { border: 1px solid var(--line); }
+    }
     @keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
-    @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .detail-pane.open { animation: none; } }
+    @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .detail-pane.open, .skeleton i { animation: none; } }
   </style>
 </head>
 <body>
@@ -229,7 +249,7 @@
         <button id="latestDateBtn" class="ctrl-btn wide-only" type="button" title="回到最新交易日">今日</button>
         <button id="refreshBtn" class="ctrl-btn wide-only" type="button" title="重新整理（跳過快取）" aria-label="重新整理">🔄</button>
       </div>
-      <button id="ctxBtn" class="ctx-chip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPanel">載入中</button>
+      <button id="ctxBtn" class="ctx-chip" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctxPanel">…</button>
       <button id="searchToggleBtn" class="ctrl-btn" type="button" aria-expanded="false" aria-controls="searchWrap" aria-label="搜尋個股">🔍</button>
     </div>
     <div class="search-wrap" id="searchWrap" hidden>
@@ -249,6 +269,7 @@
 
   <div class="wrap">
     <main>
+      <div id="offlineNote" class="defense y" role="status" hidden></div>
       <div id="panel-stocks" role="tabpanel" aria-labelledby="tab-stocks">
         <div id="defenseLine" hidden></div>
         <div id="emptyLine" class="defense" hidden></div>
@@ -256,7 +277,7 @@
         <div class="split" id="detailHome">
           <section class="card" aria-label="今日名單">
             <div class="tabs" id="strategyTabs" role="group" aria-label="名單篩選"></div>
-            <div id="mainContent"><div class="state-box">⏳ 正在讀取戰情資料...</div></div>
+            <div id="mainContent" aria-busy="true"><div class="skeleton" aria-label="正在讀取戰情資料"><i></i><i></i><i></i></div></div>
           </section>
           <section id="detailPane" class="detail-pane" aria-label="個股詳情" hidden></section>
         </div>
@@ -378,7 +399,7 @@
     </main>
 
     <footer>
-      <p><span id="updatedAtLabel">載入中...</span><span id="modelLabel"></span></p>
+      <p><span id="updatedAtLabel"></span><span id="modelLabel"></span></p>
       <p>© 台股 AI 量化戰情總部</p>
     </footer>
   </div>
@@ -429,7 +450,9 @@
         detailTab: "plan",
         collapsed: { watch: null, avoid: null },
         perfView: "30d",
+        staleSources: new Set(), // 目前畫面上仍是上次暫存資料的來源
       };
+      const SKELETON = `<div class="skeleton" aria-label="正在讀取戰情資料"><i></i><i></i><i></i></div>`;
 
       const el = {
         updatedAtLabel: document.getElementById("updatedAtLabel"),
@@ -450,6 +473,7 @@
         detailHome: document.getElementById("detailHome"),
         detailPane: document.getElementById("detailPane"),
         toast: document.getElementById("toast"),
+        offlineNote: document.getElementById("offlineNote"),
         ctxPanel: document.getElementById("ctxPanel"),
         ctxBackdrop: document.getElementById("ctxBackdrop"),
         defenseLine: document.getElementById("defenseLine"),
@@ -491,11 +515,72 @@
         return `${sign}${n.toFixed(digits)}%`;
       }
 
+      // 以 Cache Storage 保留上一次成功讀到的資料，弱網路或離線時先顯示
+      const DATA_CACHE = "portal-data-v1";
+      const SLOW_NETWORK_MS = 600;
+      const cacheKey = (path) => new URL(path, window.location.href).href.split("?")[0];
+
+      async function readCache(path) {
+        try {
+          const hit = await (await window.caches.open(DATA_CACHE)).match(cacheKey(path));
+          return hit ? await hit.json() : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function writeCache(path, response) {
+        try {
+          await (await window.caches.open(DATA_CACHE)).put(cacheKey(path), response);
+        } catch (_) { /* 不支援或空間不足時略過暫存 */ }
+      }
+
+      // 移除已超出保留期間的每日資料
+      async function pruneCache(dates) {
+        try {
+          const cache = await window.caches.open(DATA_CACHE);
+          const keep = new Set(dates.map((d) => cacheKey(`data/daily/${d}.json`)));
+          const stale = (await cache.keys()).filter((req) => req.url.includes("/data/daily/") && !keep.has(req.url));
+          await Promise.all(stale.map((req) => cache.delete(req)));
+        } catch (_) { /* 略過 */ }
+      }
+
       async function fetchJson(path) {
         const sep = path.includes("?") ? "&" : "?";
         const resp = await fetch(`${path}${sep}t=${state.cacheSeed}`, { cache: "no-store" });
         if (!resp.ok) throw new Error(`HTTP ${resp.status} (${path})`);
-        return resp.json();
+        const copy = resp.clone();
+        const data = await resp.json();
+        writeCache(path, copy);
+        return data;
+      }
+
+      // 網路超過門檻仍未回應時先交出上次資料（onStale）；請求失敗則以上次資料作為結果
+      async function fetchWithCache(path, onStale) {
+        let settled = false;
+        const request = fetchJson(path).finally(() => { settled = true; });
+        const timer = setTimeout(async () => {
+          const cached = await readCache(path);
+          if (cached && !settled && onStale) onStale(cached);
+        }, SLOW_NETWORK_MS);
+        try {
+          return { data: await request, stale: false };
+        } catch (err) {
+          const cached = await readCache(path);
+          if (cached) return { data: cached, stale: true };
+          throw err;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      function markStale(source, stale) {
+        if (stale) state.staleSources.add(source);
+        else state.staleSources.delete(source);
+        const on = state.staleSources.size > 0;
+        el.offlineNote.hidden = !on;
+        const updated = (state.manifest && state.manifest.updated_at) || "";
+        el.offlineNote.textContent = on ? `📴 離線資料：目前顯示上次讀取的內容${updated ? `（更新於 ${updated}）` : ""}` : "";
       }
 
       function wantgooUrl(stockId) {
@@ -736,7 +821,7 @@
         const step = 270 / (points.length - 1);
         return `
           <svg viewBox="0 0 320 118" width="100%" role="img" aria-label="累計損益 ${fmtChg(last.cum_return_pct)}">
-            ${ticks.map((v) => `<line x1="42" x2="312" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v === 0 ? "#94a3b8" : "#e3e8ef"}"/>
+            ${ticks.map((v) => `<line x1="42" x2="312" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" style="stroke:${v === 0 ? "var(--mut)" : "var(--line)"}"/>
               <text x="38" y="${(y(v) + 3).toFixed(1)}" text-anchor="end" style="font-size:9px">${v > 0 ? "+" : ""}${v.toFixed(v === 0 ? 0 : 1)}%</text>`).join("")}
             ${bench.length > 1 ? `<polyline fill="none" stroke="#8b96a5" stroke-width="1.5" stroke-dasharray="4 3" points="${line("benchmark_pct")}"/>` : ""}
             <polyline fill="none" stroke="#2563eb" stroke-width="2" points="${line("cum_return_pct")}"/>
@@ -1010,8 +1095,8 @@
         const rows = [...known.map(([name, v]) => ({ name, v: Number(v) })), { name: "收盤", v: close }].sort((a, b) => b.v - a.v);
         const missing = mas.filter(([, v]) => !hasNum(v)).map(([name]) => name);
         return `
-          <svg viewBox="0 0 320 ${58 + Math.max(lanes.length, 1) * 13}" width="100%" style="max-width:640px;display:block" role="img" aria-label="收盤與均線相對位置">
-            <line x1="12" x2="308" y1="34" y2="34" stroke="#cbd5e1" stroke-width="3"/>
+          <svg viewBox="0 0 320 ${58 + Math.max(lanes.length, 1) * 13}" width="100%" style="max-width:420px;display:block" role="img" aria-label="收盤與均線相對位置">
+            <line x1="12" x2="308" y1="34" y2="34" style="stroke:var(--line)" stroke-width="3"/>
             ${marks.map((p) => `<line x1="${p.px.toFixed(1)}" x2="${p.px.toFixed(1)}" y1="27" y2="${42 + p.lane * 13}" stroke="#64748b"/>
               <text x="${p.px.toFixed(1)}" y="${53 + p.lane * 13}" text-anchor="middle" style="font-size:10px">${p.name}</text>`).join("")}
             <circle cx="${x(close).toFixed(1)}" cy="34" r="6" fill="#2563eb"/>
@@ -1087,7 +1172,7 @@
           ["第1批", (plan.tier1 || {}).price, "#4f8cff"], ["第2批", (plan.tier2 || {}).price, "#4f8cff"], ["第3批", (plan.tier3 || {}).price, "#4f8cff"],
           ["SL", plan.stop_loss, "#d97706"],
         ];
-        if (hasNum(verify.latest_close)) pts.push(["現價", current, "#111827"]);
+        if (hasNum(verify.latest_close)) pts.push(["現價", current, "var(--tx)"]);
         const list = pts.filter(([, v]) => hasNum(v) && Number(v) > 0)
           .map(([label, v, color]) => ({ label, v: Number(v), color })).sort((a, b) => b.v - a.v);
         if (list.length < 2) return "";
@@ -1102,12 +1187,12 @@
         const mid = hasRange ? Math.min(Math.max((y(low) + y(high)) / 2, 20), 236) : 0;
         return `
           <svg class="price-ruler" viewBox="0 0 300 260" role="img" aria-label="價位尺規">
-            <line x1="90" y1="14" x2="90" y2="246" stroke="#dbe2ec" stroke-width="3"/>
+            <line x1="90" y1="14" x2="90" y2="246" style="stroke:var(--line)" stroke-width="3"/>
             ${hasRange ? `<rect x="84" y="${y(high).toFixed(1)}" width="12" height="${Math.max(y(low) - y(high), 3).toFixed(1)}" rx="3" fill="#94a3b8" opacity=".55"/>
-              <text x="0" y="${mid.toFixed(1)}" style="fill:#475569;font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:#475569;font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
+              <text x="0" y="${mid.toFixed(1)}" style="fill:var(--mut);font-size:11px">實際</text><text x="0" y="${(mid + 14).toFixed(1)}" style="fill:var(--mut);font-size:11px">${fmtNum(low, 1)}–${fmtNum(high, 1)}</text>` : ""}
             ${list.map((p) => `
-              <line x1="94" y1="${y(p.v).toFixed(1)}" x2="108" y2="${p.ly.toFixed(1)}" stroke="${p.color}" opacity=".6"/>
-              <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label === "現價" ? 5 : 4}" fill="${p.color}"/>
+              <line x1="94" y1="${y(p.v).toFixed(1)}" x2="108" y2="${p.ly.toFixed(1)}" style="stroke:${p.color}" opacity=".6"/>
+              <circle cx="90" cy="${y(p.v).toFixed(1)}" r="${p.label === "現價" ? 5 : 4}" style="fill:${p.color}"/>
               <text x="112" y="${(p.ly + 4).toFixed(1)}" ${p.label === "現價" ? 'style="font-weight:700"' : ""}>${p.label} ${fmtNum(p.v, 1)}</text>`).join("")}
           </svg>
           ${hasRange ? `<div class="legend"><span style="color:#94a3b8">■</span><span>T+1 後實際走過區間</span></div>` : ""}`;
@@ -1686,19 +1771,33 @@
         } catch (_) {}
 
         setCtxOpen(false);
-        let daily = state.dailyCache.get(dateStr);
-        if (!daily) {
-          parkDetail();
-          el.mainContent.innerHTML = `<div class="state-box">⏳ 正在載入 ${escapeHtml(dateStr)} 戰情資料...</div>`;
-          try {
-            daily = await fetchJson(`data/daily/${encodeURIComponent(dateStr)}.json`);
-            state.dailyCache.set(dateStr, daily);
-            if (state.currentDate !== dateStr) return; // 已切到別的日期
-          } catch (err) {
-            el.mainContent.innerHTML = `<div class="state-box">❌ 無法載入 ${escapeHtml(dateStr)} 資料：${escapeHtml(err.message)}</div>`;
-            return;
-          }
+        const cached = state.dailyCache.get(dateStr);
+        if (cached) {
+          markStale("daily", false);
+          showDaily(cached);
+          return;
         }
+        parkDetail();
+        el.mainContent.innerHTML = SKELETON;
+        try {
+          const result = await fetchWithCache(`data/daily/${encodeURIComponent(dateStr)}.json`, (old) => {
+            if (state.currentDate !== dateStr) return;
+            markStale("daily", true);
+            showDaily(old);
+            state.dailyCache.set(dateStr, old); // 讓列表互動在等待期間可用
+          });
+          if (!result.stale) state.dailyCache.set(dateStr, result.data);
+          if (state.currentDate !== dateStr) return; // 已切到別的日期
+          if (result.stale) state.dailyCache.set(dateStr, result.data);
+          markStale("daily", result.stale);
+          showDaily(result.data);
+        } catch (err) {
+          el.mainContent.innerHTML = `<div class="state-box">❌ 無法載入 ${escapeHtml(dateStr)} 資料：${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      function showDaily(daily) {
+        el.mainContent.removeAttribute("aria-busy");
         renderMarketOverview(daily);
         renderContext(daily);
         // 同一檔若在這一天也有，繼續停在它身上
@@ -1834,42 +1933,66 @@
         initPortal(state.currentDate);
       });
 
+      let deepLinkReady = false;
+
+      function applyManifest(manifest, auditSummary) {
+        state.manifest = manifest;
+        state.auditSummary = auditSummary;
+        el.updatedAtLabel.textContent = manifest.updated_at ? `資料更新：${manifest.updated_at}` : "";
+        populateDateSelect();
+        renderPerf();
+        renderPerfLine();
+      }
+
+      // 依網址（或指定日期）決定要顯示哪一天；沒有指定時跟著最新交易日
+      async function openFromManifest(targetDate) {
+        const dates = state.manifest.available_dates || [];
+        if (!dates.length) {
+          el.mainContent.innerHTML = `<div class="state-box">📭 目前尚無任何選股資料，將於每日盤後排程完成後自動更新。</div>`;
+          return;
+        }
+        const params = new URLSearchParams(window.location.search);
+        const wanted = targetDate || params.get("date");
+        const strategyParam = params.get("s");
+        if (strategyParam && !deepLinkReady) state.filter = STRATEGY_ALIASES[strategyParam] || strategyParam;
+        const sid = stockFromHash();
+        if (sid && !deepLinkReady) {
+          // 從深層連結直接進入時先補一筆清單頁，返回鍵才會回清單而不是離開網頁
+          if ((window.history.state || {}).view !== "detail") {
+            const detailUrl = window.location.href;
+            window.history.replaceState({ view: "list" }, "", urlWithHash(""));
+            window.history.pushState({ view: "detail" }, "", detailUrl);
+          }
+          state.pinned = true;
+        }
+        const first = !deepLinkReady;
+        deepLinkReady = true;
+        await loadDate(wanted && dates.includes(wanted) ? wanted : dates[0]);
+        if (first && sid && state.pinned) focusDetailTitle();
+      }
+
       async function initPortal(targetDateOverride = null) {
+        const requested = targetDateOverride || new URLSearchParams(window.location.search).get("date");
+        let shownFromCache = null;
         try {
-          const [manifest, auditSummary] = await Promise.all([
-            fetchJson("data/manifest.json"),
-            fetchJson("data/audit_summary.json").catch(() => null),
-          ]);
-          state.manifest = manifest;
-          state.auditSummary = auditSummary;
-          el.updatedAtLabel.textContent = manifest.updated_at ? `資料更新：${manifest.updated_at}` : "";
-          populateDateSelect();
-          renderPerf();
-          renderPerfLine();
-
-          const dates = manifest.available_dates || [];
-          if (!dates.length) {
-            el.mainContent.innerHTML = `<div class="state-box">📭 目前尚無任何選股資料，將於每日盤後排程完成後自動更新。</div>`;
-            return;
-          }
-
-          const params = new URLSearchParams(window.location.search);
-          const urlDate = targetDateOverride || params.get("date");
-          const initialDate = urlDate && dates.includes(urlDate) ? urlDate : dates[0];
-          const strategyParam = params.get("s");
-          if (strategyParam) state.filter = STRATEGY_ALIASES[strategyParam] || strategyParam;
-          const sid = stockFromHash();
-          if (sid) {
-            // 從深層連結直接進入時先補一筆清單頁，返回鍵才會回清單而不是離開網頁
-            if ((window.history.state || {}).view !== "detail") {
-              const detailUrl = window.location.href;
-              window.history.replaceState({ view: "list" }, "", urlWithHash(""));
-              window.history.pushState({ view: "detail" }, "", detailUrl);
-            }
-            state.pinned = true;
-          }
-          await loadDate(initialDate);
-          if (sid && state.pinned) focusDetailTitle();
+          const auditRequest = fetchWithCache("data/audit_summary.json").then((r) => r.data).catch(() => null);
+          const result = await fetchWithCache("data/manifest.json", async (old) => {
+            // 弱網路：先用上次的資料把畫面排出來
+            applyManifest(old, await readCache("data/audit_summary.json"));
+            markStale("manifest", true);
+            shownFromCache = openFromManifest(requested);
+          });
+          const auditSummary = await auditRequest;
+          await shownFromCache;
+          const viewing = shownFromCache ? state.currentDate : null;
+          const previousLatest = shownFromCache ? ((state.manifest.available_dates || [])[0] || null) : null;
+          if (!result.stale) state.dailyCache.clear();
+          applyManifest(result.data, auditSummary);
+          markStale("manifest", result.stale);
+          // 暫存畫面停在舊的最新日且網址原本沒指定日期時，跟著跳到新的最新日
+          const followLatest = !requested && viewing === previousLatest;
+          await openFromManifest(shownFromCache ? (followLatest ? result.data.available_dates[0] : viewing) : targetDateOverride);
+          if (!result.stale) pruneCache(result.data.available_dates || []);
         } catch (err) {
           el.updatedAtLabel.textContent = "載入失敗";
           el.mainContent.innerHTML = `
