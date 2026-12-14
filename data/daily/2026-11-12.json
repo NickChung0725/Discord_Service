@@ -4,29 +4,12 @@
   "applies_to_estimated": false,
   "last_verified_date": "2026-12-14",
   "market_overview": {
-    "light": "🔴紅燈 (空頭防禦警戒)",
-    "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 50,
-    "summary": "🔴紅燈｜TAIEX 收盤 43,091.87（17MA 44,407.75／45MA 46,444.94／117MA 45,518.92／189MA 41,834.23）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 大盤融資 7,129.6 億（單日 +69.7 億 / 5日 -749.0 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "light": "⚪ 尚無大盤資料",
+    "regime_state": "",
+    "recommended_exposure_pct": null,
+    "summary": "",
     "us_market": "",
-    "metrics": {
-      "benchmark": "TAIEX",
-      "close": 43091.87,
-      "change_pct": -2.63,
-      "change_base_date": "2026-11-11",
-      "ma17": 44407.75,
-      "ma45": 46444.94,
-      "ma117": 45518.92,
-      "ma189": 41834.23,
-      "ma17_up": null,
-      "ma45_down": null,
-      "margin_date": "2026-11-12",
-      "margin_total_yi": 7129.6,
-      "margin_chg_1d_yi": 69.72,
-      "margin_chg_5d_yi": -749.05,
-      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
-      "base_exposure": "35% ~ 50%"
-    }
+    "metrics": null
   },
   "strategies": [
     {
@@ -34,24 +17,83 @@
       "tab_name": "🔥 右側順勢強勢股",
       "status": "READY",
       "status_badge": "",
-      "total_candidates": 7,
-      "analyzed_count": 7,
-      "ai_model": "gemini-4-argon",
-      "strategy_comment": "加權跌破45MA(46,444.94)收43,091.87呈空頭防禦，櫃買與大盤5日融資斷頭大減749億（單日+69.7億），外資期現貨操作保守。紅燈關閉右側追高，總持倉嚴控35%~50%，僅取1檔三率擴張、現金流充沛且法人逆勢買超之真龍頭拉回低接。",
+      "total_candidates": 6,
+      "analyzed_count": 6,
+      "ai_model": "",
+      "strategy_comment": "",
       "recommended_exposure_pct": null,
       "has_false_negative_alert": false,
       "top_picks": [
         {
           "rank": 1,
+          "stock_id": "2618",
+          "stock_name": "長榮航",
+          "sector": "航空客貨運",
+          "score": 0,
+          "outlook_verdict": "A_TIER_PULLBACK",
+          "allocation_weight_pct": null,
+          "tactical_type": "STYLE_B_PULLBACK_LIMIT",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
+            "war_room": "charts/2618_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 46.9,
+            "chase_limit": 48.09,
+            "weighted_avg_entry": 46.9,
+            "entry_mode": "",
+            "tier1": {
+              "price": 46.9,
+              "text": "第1批 (46.9)"
+            },
+            "tier2": {
+              "price": null,
+              "text": ""
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 51.37,
+            "tp2": null,
+            "stop_loss": 43.46
+          },
+          "actual_verification": {
+            "is_pending": false,
+            "is_settled": true,
+            "trading_days_elapsed": 10,
+            "latest_close": 46.05,
+            "price_date": "",
+            "period_low": 43.3,
+            "period_high": 48.95,
+            "effective_entry_price": 47.13,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "STOP_LOSS_HIT",
+            "net_return_10d_pct": -7.79,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 47.1)",
+            "outcome_badge": "🛑 觸及硬停損 (報酬 -7.79%)",
+            "mfe_pct": 3.86,
+            "mae_pct": -8.13,
+            "pain_badge": "📉 最大套牢 -8.1% / 最高浮盈 +3.9%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
+          },
+          "details": {
+            "bull_thesis": "",
+            "invalidation_rule": ""
+          },
+          "signal_id": "20261112-2618"
+        },
+        {
+          "rank": 2,
           "stock_id": "6446",
           "stock_name": "藥華藥",
           "sector": "新藥開發與生物製藥",
-          "score": 88,
-          "outlook_verdict": "無資料",
+          "score": 0,
+          "outlook_verdict": "A_TIER_PULLBACK",
           "allocation_weight_pct": null,
-          "tactical_type": "🎯 短中期波段 (5~20日)（依附 17MA 1,232.65元 與 45MA 1,223.44元）",
-          "execution_playbook": "STYLE_B_PULLBACK_LIMIT",
-          "execution_playbook_label": "",
+          "tactical_type": "STYLE_B_PULLBACK_LIMIT",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6446/technical-chart",
             "war_room": "charts/6446_fund.html"
@@ -60,11 +102,10 @@
             "close_at_pick": 1365.0,
             "chase_limit": 1412.77,
             "weighted_avg_entry": 1365.0,
-            "tranches": [],
             "entry_mode": "",
             "tier1": {
-              "price": null,
-              "text": ""
+              "price": 1365.0,
+              "text": "第1批 (1365.0)"
             },
             "tier2": {
               "price": null,
@@ -75,7 +116,7 @@
               "text": ""
             },
             "tp1": 1615.71,
-            "tp2": 1750.0,
+            "tp2": null,
             "stop_loss": 1215.93
           },
           "actual_verification": {
@@ -100,139 +141,19 @@
             "is_false_negative_miss": false
           },
           "details": {
-            "bull_thesis": "2026Q2毛利率94.23%(QoQ+6.36%, YoY+6.73%)、營益率46.03%(QoQ+5.28%, YoY+15.62%)呈三率擴張，TTM EPS達19.89元，ROE 21.41%。單季FCF達20.69億、淨負債比-66.35%現金流充沛。2026-10營收YoY+102.02%高速成長，外資與投信近20日逆勢同買4,805.3張，17MA剛金叉45MA且與電子大盤連動低。",
-            "invalidation_rule": "紅燈防禦期高PE(68.63倍)且殖利率僅0.11%易受流動性收縮影響，且11/12投顧喊價新聞見光後留上影線、原點位風報比僅1.68。若收盤跌破60日POC 1297.07元或三大法人連2日賣超逾500張則退場。",
-            "committee_debate": "",
-            "sl_basis": "",
-            "tp1_basis": "",
-            "overnight_contract": ""
+            "bull_thesis": "",
+            "invalidation_rule": ""
           },
           "signal_id": "20261112-6446"
         }
       ],
-      "watchlist": [
-        {
-          "stock_id": "2618",
-          "stock_name": "長榮航",
-          "sector": "航空客貨運",
-          "reason": "2026Q2單季FCF 97.77億、合約負債347.16億，外資20日狂買160,557.3張且融資減2,345張呈法人鎖碼；惟2026Q2毛利率14.13%(QoQ-12.09%)與營益率8.44%(QoQ-10.20%)雙降，加上大盤紅燈Style B配額僅1檔且原風報比1.3偏低，待拉回44.15~45.0元區間觀察。",
-          "close_at_pick": 46.9,
-          "actual_verification": {
-            "is_pending": false,
-            "is_settled": true,
-            "trading_days_elapsed": 10,
-            "latest_close": 46.05,
-            "price_date": "",
-            "period_low": 43.3,
-            "period_high": 48.95,
-            "effective_entry_price": 47.13,
-            "entry_fill_status": "FILLED_T1",
-            "filled_tiers_text": "",
-            "outcome_status": "STOP_LOSS_HIT",
-            "net_return_10d_pct": -7.79,
-            "entry_result_badge": "✅ T+1 進場成交 (均價 47.1)",
-            "outcome_badge": "🛑 觸及硬停損 (報酬 -7.79%)",
-            "mfe_pct": 3.86,
-            "mae_pct": -8.13,
-            "pain_badge": "📉 最大套牢 -8.1% / 最高浮盈 +3.9%",
-            "is_whipsawed": false,
-            "is_false_negative_miss": false
-          },
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
-            "war_room": "charts/2618_fund.html"
-          },
-          "signal_id": "20261112-2618"
-        }
-      ],
+      "watchlist": [],
       "avoid": [
-        {
-          "stock_id": "1326",
-          "stock_name": "台化",
-          "sector": "石化塑膠-基礎化學品與塑膠原料",
-          "reason": "【Stage 0 硬性攔截】最近一季本業虧損（營益率 -1.01%）且合約負債 0.00 億 < 1 億，無訂單保護",
-          "close_at_pick": 71.2,
-          "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
-          },
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/1326/technical-chart",
-            "war_room": "charts/1326_fund.html"
-          },
-          "signal_id": "20261112-1326"
-        },
-        {
-          "stock_id": "3617",
-          "stock_name": "碩天",
-          "sector": "不斷電系統與電源設備",
-          "reason": "【紅藍軍審計 REJECT_TRAP】大盤處於 RED_DEFENSIVE 空頭防禦態勢（右側突破配額上限為 0 檔），逆勢追價極易遭遇系統性殺盤補跌",
-          "close_at_pick": 268.5,
-          "actual_verification": {
-            "is_pending": false,
-            "is_settled": true,
-            "trading_days_elapsed": 10,
-            "latest_close": 241.5,
-            "price_date": "",
-            "period_low": 223.5,
-            "period_high": 279.5,
-            "effective_entry_price": 275.37,
-            "entry_fill_status": "FILLED_T1",
-            "filled_tiers_text": "",
-            "outcome_status": "STOP_LOSS_HIT",
-            "net_return_10d_pct": -11.84,
-            "entry_result_badge": "✅ T+1 進場成交 (均價 275.4)",
-            "outcome_badge": "🛡️ 成功避開下跌 (-10.1%)",
-            "mfe_pct": 1.5,
-            "mae_pct": -18.84,
-            "pain_badge": "📉 最大套牢 -18.8% / 最高浮盈 +1.5%",
-            "is_whipsawed": false,
-            "is_false_negative_miss": false
-          },
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/3617/technical-chart",
-            "war_room": "charts/3617_fund.html"
-          },
-          "signal_id": "20261112-3617"
-        },
-        {
-          "stock_id": "3443",
-          "stock_name": "創意",
-          "sector": "矽智財與ASIC設計服務",
-          "reason": "【紅藍軍審計 REJECT_TRAP】大盤處於 RED_DEFENSIVE 空頭防禦態勢（右側追高配額上限 0 檔），高價千金股與半導體權值股（如相關係數 0.6437 之日月光投控）高度連動，極易受大盤系統性賣壓拖累",
-          "close_at_pick": 7860.0,
-          "actual_verification": {
-            "is_pending": false,
-            "is_settled": true,
-            "trading_days_elapsed": 10,
-            "latest_close": null,
-            "price_date": "",
-            "period_low": null,
-            "period_high": null,
-            "effective_entry_price": 8688.22,
-            "entry_fill_status": "FILLED_T1",
-            "filled_tiers_text": "",
-            "outcome_status": "STOP_LOSS_HIT",
-            "net_return_10d_pct": -16.63,
-            "entry_result_badge": "✅ T+1 進場成交 (均價 8688.2)",
-            "outcome_badge": "⏳ 追蹤中 (第 10 日)",
-            "mfe_pct": 0.0,
-            "mae_pct": -19.72,
-            "pain_badge": "📉 最大套牢 -19.7% / 最高浮盈 +0.0%",
-            "is_whipsawed": false,
-            "is_false_negative_miss": false
-          },
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/3443/technical-chart",
-            "war_room": "charts/3443_fund.html"
-          },
-          "signal_id": "20261112-3443"
-        },
         {
           "stock_id": "3029",
           "stock_name": "零壹",
           "sector": "資訊服務與資安代理",
-          "reason": "【紅藍軍審計 REJECT_TRAP】大盤處於 RED_DEFENSIVE 空頭防禦態勢，右側突破配額為 0，逆勢追高風險極大",
+          "reason": "【REJECT_TRAP】系統審計排除",
           "close_at_pick": 131.0,
           "actual_verification": {
             "is_pending": false,
@@ -262,10 +183,76 @@
           "signal_id": "20261112-3029"
         },
         {
+          "stock_id": "3443",
+          "stock_name": "創意",
+          "sector": "矽智財與ASIC設計服務",
+          "reason": "【REJECT_TRAP】系統審計排除",
+          "close_at_pick": 7860.0,
+          "actual_verification": {
+            "is_pending": false,
+            "is_settled": true,
+            "trading_days_elapsed": 10,
+            "latest_close": null,
+            "price_date": "",
+            "period_low": null,
+            "period_high": null,
+            "effective_entry_price": 8688.22,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "STOP_LOSS_HIT",
+            "net_return_10d_pct": -16.63,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 8688.2)",
+            "outcome_badge": "⏳ 追蹤中 (第 10 日)",
+            "mfe_pct": 0.0,
+            "mae_pct": -19.72,
+            "pain_badge": "📉 最大套牢 -19.7% / 最高浮盈 +0.0%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3443/technical-chart",
+            "war_room": "charts/3443_fund.html"
+          },
+          "signal_id": "20261112-3443"
+        },
+        {
+          "stock_id": "3617",
+          "stock_name": "碩天",
+          "sector": "不斷電系統與電源設備",
+          "reason": "【REJECT_TRAP】系統審計排除",
+          "close_at_pick": 268.5,
+          "actual_verification": {
+            "is_pending": false,
+            "is_settled": true,
+            "trading_days_elapsed": 10,
+            "latest_close": 241.5,
+            "price_date": "",
+            "period_low": 223.5,
+            "period_high": 279.5,
+            "effective_entry_price": 275.37,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "STOP_LOSS_HIT",
+            "net_return_10d_pct": -11.84,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 275.4)",
+            "outcome_badge": "🛡️ 成功避開下跌 (-10.1%)",
+            "mfe_pct": 1.5,
+            "mae_pct": -18.84,
+            "pain_badge": "📉 最大套牢 -18.8% / 最高浮盈 +1.5%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
+          },
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3617/technical-chart",
+            "war_room": "charts/3617_fund.html"
+          },
+          "signal_id": "20261112-3617"
+        },
+        {
           "stock_id": "6715",
           "stock_name": "嘉基",
           "sector": "高速傳輸線與連接器",
-          "reason": "【紅藍軍審計 REJECT_TRAP】大盤處於 RED_DEFENSIVE 空頭防禦態勢，右側突破配額為 0 檔，且 Style B 配額僅限 1 檔（已由籌碼更明確的 2618 取得）",
+          "reason": "【REJECT_TRAP】系統審計排除",
           "close_at_pick": 458.5,
           "actual_verification": {
             "is_pending": false,
