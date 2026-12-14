@@ -854,7 +854,11 @@ def load_local_technical_context(
     market_regime: dict[str, Any] = {"light": "🟡黃燈", "summary": "無本地大盤紅綠燈快取"}
     if regime_path.is_file():
         try:
-            market_regime = json.loads(regime_path.read_text(encoding="utf-8"))
+            loaded_regime = json.loads(regime_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_regime, dict):
+                market_regime = loaded_regime
+                if isinstance(market_regime.get("summary"), str) and "💳 大盤融資 " in market_regime["summary"]:
+                    market_regime["summary"] = market_regime["summary"].replace("💳 大盤融資 ", "💳 上市櫃總融資 ")
         except Exception:  # noqa: BLE001
             pass
 

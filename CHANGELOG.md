@@ -4,6 +4,14 @@
 
 ---
 
+## [v7.4.1] - 2026-12-14
+早晨作戰大盤融資摘要文案正名。
+
+### 🔧 優化與修正
+- **上市櫃總融資用語對齊（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`tests/test_margin_features.py`](/tests/test_margin_features.py)）**：將 `evaluate_market_regime()` 與 `build_market_structure_summary_lines()` 中指稱「上市＋上櫃合計」的 fallback 文案 `大盤融資` 改為 `上市櫃總融資`，並於 `fetch_or_load_market_regime()` 與 `load_local_technical_context()` 載入舊快取時自動正規化 `💳 大盤融資 ` ➔ `💳 上市櫃總融資 `，避免與純上市融資混淆。
+
+---
+
 ## [v7.4.0] - 2026-12-13
 公開與私人戰情總部：訊號模擬追蹤的資訊透明度改版。
 

@@ -42,6 +42,8 @@ class TestMarginFeatures(unittest.TestCase):
         self.assertEqual(regime_1["recommended_max_exposure_pct"], "<= 25%")
         self.assertLessEqual(regime_1["recommended_top_picks_cap"], 2)
         self.assertIn("🚨 散戶凹單未洗清", regime_1["summary"])
+        self.assertIn("💳 上市櫃總融資", regime_1["summary"])
+        self.assertNotIn("💳 大盤融資", regime_1["summary"])
 
         # 情境 2: 指數下跌且融資單日大減 45 億（斷頭宣洩）-> ⚡ 融資斷頭宣洩
         margin_info_2 = {
@@ -79,6 +81,21 @@ class TestMarginFeatures(unittest.TestCase):
         self.assertEqual(regime_4["margin_regime"], "🟢 籌碼健康")
         self.assertEqual(regime_4["recommended_max_exposure_pct"], "70% ~ 80%")
         self.assertEqual(regime_4["recommended_top_picks_cap"], 5)
+
+        # 情境 5: 同時提供上市與上櫃融資時，摘要採拆分格式
+        margin_info_5 = {
+            "twse_margin_yi": 4238.2,
+            "tpex_margin_yi": 1316.6,
+            "twse_chg_1d_yi": -95.8,
+            "tpex_chg_1d_yi": -26.2,
+            "total_margin_yi": 5554.8,
+            "margin_chg_1d_yi": -122.0,
+            "margin_chg_5d_yi": -151.3,
+        }
+        regime_5 = evaluate_market_regime(df_bench_up, benchmark_label="TAIEX", margin_info=margin_info_5)
+        self.assertIn("💳 上市融資 4,238.2 億", regime_5["summary"])
+        self.assertIn("上櫃融資 1,316.6 億", regime_5["summary"])
+        self.assertIn("兩市合計 5,554.8 億", regime_5["summary"])
 
     def test_fetch_market_margin_snapshot(self):
         # 測試 TWSE / TPEx 解析與歷史計算
@@ -485,6 +502,71 @@ class TestMarginFeatures(unittest.TestCase):
         assert tdcc_info is not None
         self.assertAlmostEqual(tdcc_info["major_holder_2w_diff"], 2.5)
         self.assertAlmostEqual(tdcc_info["total_shareholders_chg_pct"], -7.0)
+
+    def test_margin_total_label_fallback_and_cache_normalization(self):
+        import tempfile
+        from finmind_stock_scanner import build_market_daily_trend_block
+        from taishin_portfolio_service import load_local_technical_context
+
+        dates = pd.bdate_range("2026-07-01", periods=60)
+        closes = [38000.0 - i * 10.0 for i in range(60)]
+        df = pd.DataFrame(
+            {
+                "stock_id": ["TAIEX"] * 60,
+                "date": dates.strftime("%Y-%m-%d"),
+                "open": closes,
+                "max": [c + 100.0 for c in closes],
+                "min": [c - 100.0 for c in closes],
+                "close": closes,
+                "Trading_Volume": [10_000_000_000] * 60,
+                "Trading_money": [600_000_000_000.0] * 60,
+            }
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            daily_dir = root / "daily"
+            daily_dir.mkdir(parents=True, exist_ok=True)
+            last_dt = dates[-1].strftime("%Y-%m-%d")
+
+            # 1) 結構卡僅有 total_margin_yi 時應顯示「上市櫃總融資」
+            mpath = root / "margin.json"
+            mpath.write_text(
+                json.dumps(
+                    {
+                        last_dt: {
+                            "date": last_dt,
+                            "total_margin_yi": 5554.8,
+                            "margin_chg_1d_yi": -122.0,
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            blk = build_market_daily_trend_block(df, benchmark_id="TAIEX", margin_history_path=mpath, days=5)
+            self.assertIn("上市櫃總融資 5,554.8 億", blk)
+            self.assertNotIn("大盤融資", blk)
+
+            # 2) 舊快取含「💳 大盤融資 」時，fetch_or_load_market_regime 與 load_local_tech_and_regime 應正規化
+            as_of_d = date.fromisoformat(last_dt)
+            legacy_regime = {
+                "light": "🔴紅燈",
+                "MA189": 42548.77,
+                "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+                "margin_info": {"date": last_dt, "total_margin_yi": 5554.8},
+                "regime_quota": {"regime_state": "RED_DEFENSIVE"},
+                "summary": "🔴紅燈｜TAIEX 收盤 36,814.39｜💳 大盤融資 5,554.8 億（單日 -122.0 億）",
+            }
+            (daily_dir / f"{last_dt}_market_regime.json").write_text(
+                json.dumps(legacy_regime, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            loaded_scanner = fetch_or_load_market_regime(daily_directory=daily_dir, as_of=as_of_d)
+            self.assertIn("💳 上市櫃總融資 5,554.8 億", str(loaded_scanner.get("summary") or ""))
+            self.assertNotIn("💳 大盤融資 ", str(loaded_scanner.get("summary") or ""))
+
+            _, loaded_taishin = load_local_technical_context(reports_dir=root, as_of=as_of_d)
+            self.assertIn("💳 上市櫃總融資 5,554.8 億", str(loaded_taishin.get("summary") or ""))
+            self.assertNotIn("💳 大盤融資 ", str(loaded_taishin.get("summary") or ""))
 
 
 if __name__ == "__main__":

@@ -1628,7 +1628,7 @@ def build_market_structure_summary_lines(
         if not m_parts and _parse_optional_float(m_latest.get("total_margin_yi")) is not None:
             tot_v = float(m_latest["total_margin_yi"])
             tot_1d = _parse_optional_float(m_latest.get("margin_chg_1d_yi"))
-            m_parts.append(f"大盤融資 {tot_v:,.1f} 億" + (f"（單日 {tot_1d:+.1f}億）" if tot_1d is not None else ""))
+            m_parts.append(f"上市櫃總融資 {tot_v:,.1f} 億" + (f"（單日 {tot_1d:+.1f}億）" if tot_1d is not None else ""))
 
     if isinstance(futures_info, Mapping) and futures_info.get("signed_net_oi") is not None:
         s_oi = float(futures_info["signed_net_oi"])
@@ -3694,7 +3694,7 @@ def evaluate_market_regime(
             )
         else:
             summary += (
-                f"｜💳 大盤融資 {total_yi:,.1f} 億"
+                f"｜💳 上市櫃總融資 {total_yi:,.1f} 億"
                 f"（{stale_prefix}單日 {chg_1d:+.1f} 億 / 5日 {chg_5d:+.1f} 億｜{margin_regime}）"
                 f"｜🛡️ 建議總持倉上限：{recommended_max_exposure_pct}"
             )
@@ -3899,6 +3899,8 @@ def fetch_or_load_market_regime(
                                 )
                         except Exception:  # noqa: BLE001
                             pass
+                    if isinstance(cached.get("summary"), str) and "💳 大盤融資 " in cached["summary"]:
+                        cached["summary"] = cached["summary"].replace("💳 大盤融資 ", "💳 上市櫃總融資 ")
                     return cached
         except Exception:
             pass
