@@ -1,8 +1,8 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.4.0 (訊號模擬追蹤資訊透明度)
-* **最後更新日期**：2026-12-13
+* **版本**：v7.4.2 (大盤中長期結構卡新增近 120 日計算／近 5 轉折截斷 ZigZag 與道氏結構判定)
+* **最後更新日期**：2026-12-14
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
 ---
@@ -501,6 +501,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.4.2** | 2026-12-14 | **大盤中長期結構卡新增近 120 日計算／近 5 轉折截斷 ZigZag 與道氏結構判定**：<br/>1. **演算法與防呆**：`finmind_stock_scanner.py` 新增 `compute_market_zigzag_structure()` 與 `format_market_zigzag_lines()`，採「120 交易日計算、輸出截斷最近 5 個已確認轉折＋末段未確認極值」策略，搭配自適應門檻 `min(12%, max(4%, 2.5 × ATR14 / Close))`、Outside Bar 延至次日確認防呆與低價基準（`< 1,000`）兩位小數精度保留。<br/>2. **道氏 5 態與背離判讀**：自動標註 `HH+HL` / `LH+LL` / `LH+HL` / `HH+LL` / 轉折不足降級、翻多／轉空頸線、破底警戒線、即時收盤或盤中越線感知（區分收盤跌破與盤中破底翻）與 5% 量縮／`±2.0` RSI 背離。<br/>3. **ADR（大盤做、個股不做 × 單點注入）**：串入 `build_market_structure_summary_lines()`，僅 +2 行且零額外 API 同步供給夜間研究總監／紅軍／CIO 與晨間終審官；個股卡維持 POC／爆量紅 K／VWAP 精密支撐不導入 ZigZag。 | `finmind_stock_scanner.py`<br>`tests/test_market_zigzag.py` |
 | **v7.4.0** | 2026-12-13 | **訊號模擬追蹤資訊透明度**：公開頁常駐模擬聲明與狀態詞調整；`manifest.json` 新增 `active_signals`；每日 JSON 新增 `signal_id`、`promoted_from_date`、`predicted_plan.entry_mode`、`actual_verification.price_date`；`strategies_catalog` 新增 `name`（固定策略名稱，不含代號與版本號）；`signal_audit_log` 新增 `latest_price_date`。ADR：統計維持「獨立訊號筆數」不去重；系統無分數門檻，前端不呈現門檻或級距。私人戰情中心比照呈現，`opportunity_pool` 新增 `promoted_from_date`。 | `services/portal_publisher.py`<br>`services/my_stock_publisher.py`<br>`quant/signal_audit_service.py`<br>`web/index.html`<br>`web/private/index.html` |
 | **v7.3.0** | 2026-12-13 | **戰情總部個股優先改版**：<br/>1. **公開頁版面**：分「個股／盤勢／績效／方法」四分頁；個股為單一分組清單＋詳情（電腦左右分欄、手機全螢幕），`#stock=` 深層連結、`&s=` 策略篩選、返回鍵以 `history` 狀態處理。顏色統一紅漲綠跌，警戒用琥珀色。<br/>2. **資料結構**：`evaluate_market_regime()` 與 `market_overview.metrics` 新增 `ma17_up`／`ma45_down`（布林；舊資料為 `null`，前端略過轉燈條件）；每日 JSON 新增 `applies_to_date`／`applies_to_estimated`；`manifest.json` 新增 `date_lights`（`{日期: "r"|"y"|"g"}`）。<br/>3. **ADR**：適用日優先取本地資料湖的下一個交易日；最新一日尚無後續資料，以下一個平日推估並標記 `applies_to_estimated`（專案無未來休市行事曆，前端顯示「預計」）。分享預覽採固定站台簡介，不做每日動態預覽（避開 Pages 部署延遲與 Discord 快取）。<br/>4. **私人頁版面**：以「今日要動作」為首屏（指標卡縮成摘要條、行動佇列新增「新星可進場」組、盤勢與 0050 獨立畫面、手機底部分頁行動／持股／新星／更多）；抽屜支援上一檔／下一檔與返回鍵，`history` 僅記抽屜開啟狀態、不含股票代號。曝險百分比缺分母，不在前端推算。<br/>5. **公開頁韌性**：深色模式跟隨系統、骨架畫面；以 Cache Storage（非 `localStorage`）保留上次的 `manifest.json`／`audit_summary.json`／每日 JSON，網路超過 600ms 或請求失敗時先顯示並標示「離線資料」，超出保留期間的每日資料自動清除。 | `web/index.html`<br>`web/private/index.html`<br>`services/portal_publisher.py`<br>`finmind_stock_scanner.py`<br>`tests/test_v62_step3_portal_publisher.py` |
 | **v7.2.2** | 2026-12-11 | **公開戰情總部盤中複核包**：嚴選卡新增「📋 複製盤中複核包」，以夜間原定計畫＋固定「只准減、不准加」提問範本供外部對話 AI 搭配盤中截圖複核（ADR：不新增盤中報價來源與系統 AI 呼叫；盤前終審結論因可能含個人資金脈絡不進公開 JSON，由使用者手動補貼）；`portal_publisher.py` 於 `details` 新增 `sl_basis`／`tp1_basis`／`overnight_contract`。 | `web/index.html`<br>`services/portal_publisher.py`<br>`tests/test_exposure_caps_and_overnight_contract.py` |

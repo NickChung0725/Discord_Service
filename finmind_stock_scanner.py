@@ -1532,6 +1532,396 @@ def build_strategic_tech_and_chip_package(
     }
 
 
+def _format_twd_turnover(money_twd: float | None) -> str:
+    """將成交金額（元）格式化為精簡台股單位（兆 / 億），無效或不足 1 億回傳空字串。"""
+    val = _parse_optional_float(money_twd)
+    if val is None or val <= 0:
+        return ""
+    if val >= 1e12:
+        return f"{val / 1e12:.2f}兆"
+    if val >= 1e8:
+        return f"{val / 1e8:,.0f}億"
+    return ""
+
+
+def _fmt_zigzag_price(price: float) -> str:
+    """大盤點位 (>= 1000) 取整數千分位；低價基準如 0050 (< 1000) 保留兩位小數。"""
+    return f"{price:,.0f}" if abs(price) >= 1000.0 else f"{price:,.2f}"
+
+
+def compute_market_zigzag_structure(
+    norm: pd.DataFrame | None,
+    *,
+    window: int = 120,
+    min_threshold: float = 0.04,
+    max_threshold: float = 0.12,
+    atr_mult: float = 2.5,
+) -> dict[str, Any] | None:
+    """以確定性雙狀態機計算近 window 日大盤 ZigZag 波段轉折、道氏結構、頸線與量價／RSI 背離。"""
+    if norm is None or norm.empty:
+        return None
+
+    frame = norm.copy()
+    rename: dict[str, str] = {}
+    if "high" not in frame.columns and "max" in frame.columns:
+        rename["max"] = "high"
+    if "low" not in frame.columns and "min" in frame.columns:
+        rename["min"] = "low"
+    if rename:
+        frame = frame.rename(columns=rename)
+
+    if not {"date", "high", "low", "close"}.issubset(frame.columns):
+        return None
+
+    frame["date"] = pd.to_datetime(frame["date"], errors="coerce")
+    for col in ("high", "low", "close"):
+        frame[col] = pd.to_numeric(frame[col], errors="coerce")
+    frame = (
+        frame.dropna(subset=["date", "high", "low", "close"])
+        .sort_values("date")
+        .drop_duplicates(subset=["date"], keep="last")
+        .reset_index(drop=True)
+    )
+    if len(frame) < 5:
+        return None
+
+    if "RSI14" not in frame.columns or pd.to_numeric(frame["RSI14"], errors="coerce").isna().all():
+        delta = frame["close"].diff()
+        gain = delta.clip(lower=0.0)
+        loss = (-delta).clip(lower=0.0)
+        avg_gain = gain.ewm(alpha=1.0 / 14.0, min_periods=1, adjust=False).mean()
+        avg_loss = loss.ewm(alpha=1.0 / 14.0, min_periods=1, adjust=False).mean()
+        rs = avg_gain / avg_loss.replace(0.0, float("nan"))
+        frame["RSI14"] = (100.0 - (100.0 / (1.0 + rs))).fillna(50.0).clip(0.0, 100.0).round(2)
+
+    atr14 = compute_atr(frame, 14)
+    latest_close = float(frame.iloc[-1]["close"])
+    if atr14 is not None and atr14 > 0 and latest_close > 0:
+        raw_th = atr_mult * (atr14 / latest_close)
+        threshold = min(max_threshold, max(min_threshold, raw_th))
+    else:
+        threshold = 0.05
+
+    w = frame.tail(window).reset_index(drop=True)
+    range_high = float(w["high"].max())
+    range_low = float(w["low"].min())
+
+    has_money = "Trading_money" in w.columns
+    has_rsi = "RSI14" in w.columns
+
+    def _make_pt(kind: str, idx: int) -> dict[str, Any]:
+        row = w.iloc[idx]
+        price = float(row["high"] if kind == "H" else row["low"])
+        money_val = _parse_optional_float(row["Trading_money"]) if has_money else None
+        rsi_val = _parse_optional_float(row["RSI14"]) if has_rsi else None
+        return {
+            "type": kind,
+            "idx": int(idx),
+            "date": row["date"].strftime("%m/%d"),
+            "price": price,
+            "money": money_val,
+            "rsi": rsi_val,
+        }
+
+    pivots: list[dict[str, Any]] = []
+    hi_idx = 0
+    lo_idx = 0
+    hi_val = float(w.iloc[0]["high"])
+    lo_val = float(w.iloc[0]["low"])
+    mode: str | None = None
+    start_i = 1
+
+    # 初始化階段：以既有波段高低點為基準，偵測首段達門檻之反轉並確立狀態機方向（避免單日寬幅 K 棒自我觸發）
+    for i in range(1, len(w)):
+        h = float(w.iloc[i]["high"])
+        l = float(w.iloc[i]["low"])
+        drop_from_hi = (hi_val - l) / hi_val if hi_val > 0 else 0.0
+        rise_from_lo = (h - lo_val) / lo_val if lo_val > 0 else 0.0
+        if drop_from_hi >= threshold and rise_from_lo >= threshold:
+            if hi_idx <= lo_idx:
+                pivots.append(_make_pt("H", hi_idx))
+                mode = "find_L"
+                lo_idx, lo_val = i, l
+            else:
+                pivots.append(_make_pt("L", lo_idx))
+                mode = "find_H"
+                hi_idx, hi_val = i, h
+            start_i = i + 1
+            break
+        if drop_from_hi >= threshold:
+            pivots.append(_make_pt("H", hi_idx))
+            mode = "find_L"
+            lo_idx, lo_val = i, l
+            start_i = i + 1
+            break
+        if rise_from_lo >= threshold:
+            pivots.append(_make_pt("L", lo_idx))
+            mode = "find_H"
+            hi_idx, hi_val = i, h
+            start_i = i + 1
+            break
+        if h > hi_val:
+            hi_val, hi_idx = h, i
+        if l < lo_val:
+            lo_val, lo_idx = l, i
+
+    pending: dict[str, Any] | None = None
+    if mode is not None:
+        # 主迴圈採 if/elif，確保單日寬幅反轉棒 (Outside Bar) 僅更新極值並延至次日確認轉折
+        for i in range(start_i, len(w)):
+            h = float(w.iloc[i]["high"])
+            l = float(w.iloc[i]["low"])
+            if mode == "find_L":
+                if l < lo_val:
+                    lo_val, lo_idx = l, i
+                elif lo_val > 0 and (h - lo_val) / lo_val >= threshold:
+                    pivots.append(_make_pt("L", lo_idx))
+                    mode = "find_H"
+                    hi_idx, hi_val = i, h
+            else:
+                if h > hi_val:
+                    hi_val, hi_idx = h, i
+                elif hi_val > 0 and (hi_val - l) / hi_val >= threshold:
+                    pivots.append(_make_pt("H", hi_idx))
+                    mode = "find_L"
+                    lo_idx, lo_val = i, l
+        pending = _make_pt("L", lo_idx) if mode == "find_L" else _make_pt("H", hi_idx)
+
+    confirmed_highs = [p for p in pivots if p["type"] == "H"]
+    confirmed_lows = [p for p in pivots if p["type"] == "L"]
+    last_h = confirmed_highs[-1] if confirmed_highs else None
+    last_l = confirmed_lows[-1] if confirmed_lows else None
+
+    if len(confirmed_highs) >= 2 and len(confirmed_lows) >= 2:
+        hh = confirmed_highs[-1]["price"] > confirmed_highs[-2]["price"]
+        hl = confirmed_lows[-1]["price"] > confirmed_lows[-2]["price"]
+        if hh and hl:
+            dow_label = "多頭上升結構 (HH + HL)"
+            trend_bias = "BULL"
+        elif (not hh) and (not hl):
+            dow_label = "空頭下降結構 (LH + LL)"
+            trend_bias = "BEAR"
+        elif (not hh) and hl:
+            dow_label = "收斂整理結構 (LH + HL)"
+            trend_bias = "CONSOLIDATE"
+        else:
+            dow_label = "擴張震盪結構 (HH + LL)"
+            trend_bias = "BROADEN"
+    else:
+        trend_bias = "INSUFFICIENT"
+        if not pivots:
+            dow_label = "低波動區間盤整（波幅未達轉折門檻）"
+        elif len(pivots) == 1:
+            dow_label = (
+                "單邊上升波段（尚無雙頭雙腳）"
+                if pivots[0]["type"] == "L"
+                else "單邊下跌波段（尚無雙頭雙腳）"
+            )
+        else:
+            dow_label = "區間過渡波段（尚無雙頭雙腳）"
+
+    key_levels: list[str] = []
+    if pending is not None and pending["type"] == "H" and last_h is not None and trend_bias != "BULL":
+        if latest_close > last_h["price"]:
+            key_levels.append(f"已站上翻多頸線 {_fmt_zigzag_price(last_h['price'])}（多頭翻轉中）")
+            if last_l is not None:
+                key_levels.append(f"破底警戒線：{_fmt_zigzag_price(last_l['price'])}")
+        elif pending["price"] > last_h["price"]:
+            key_levels.append(f"翻多頸線：{_fmt_zigzag_price(last_h['price'])}（盤中曾突破）")
+            if last_l is not None:
+                key_levels.append(f"破底警戒線：{_fmt_zigzag_price(last_l['price'])}")
+    elif pending is not None and pending["type"] == "L" and last_l is not None and (
+        latest_close < last_l["price"] or pending["price"] < last_l["price"]
+    ):
+        if last_h is not None:
+            h_lbl = "前高壓力" if trend_bias == "BULL" else "結構翻多頸線"
+            key_levels.append(f"{h_lbl}：{_fmt_zigzag_price(last_h['price'])}")
+        if latest_close < last_l["price"]:
+            if trend_bias == "BULL":
+                key_levels.append(f"⚠️ 已跌破結構轉空頸線 {_fmt_zigzag_price(last_l['price'])}（多頭結構遭破壞）")
+            else:
+                key_levels.append(f"⚠️ 已跌破前低警戒線 {_fmt_zigzag_price(last_l['price'])}（展開新跌段）")
+        else:
+            l_lbl = "結構轉空頸線" if trend_bias == "BULL" else "破底警戒線"
+            key_levels.append(f"{l_lbl}：{_fmt_zigzag_price(last_l['price'])}（盤中曾刺破，收盤站回）")
+
+    if not key_levels:
+        if trend_bias == "BULL" and last_h is not None and last_l is not None:
+            key_levels.append(f"前高壓力：{_fmt_zigzag_price(last_h['price'])}")
+            key_levels.append(f"結構轉空頸線：{_fmt_zigzag_price(last_l['price'])}")
+        elif trend_bias in ("BEAR", "CONSOLIDATE", "BROADEN") and last_h is not None and last_l is not None:
+            key_levels.append(f"結構翻多頸線：{_fmt_zigzag_price(last_h['price'])}")
+            key_levels.append(f"破底警戒線：{_fmt_zigzag_price(last_l['price'])}")
+        else:
+            if last_h is not None:
+                key_levels.append(f"波段高點壓力：{_fmt_zigzag_price(last_h['price'])}")
+            if last_l is not None:
+                key_levels.append(f"波段起漲支撐：{_fmt_zigzag_price(last_l['price'])}")
+            if not key_levels:
+                key_levels.append(f"區間高點：{_fmt_zigzag_price(range_high)}")
+                key_levels.append(f"區間低點：{_fmt_zigzag_price(range_low)}")
+
+    divergence_note = ""
+    if len(confirmed_lows) >= 2:
+        l1, l2 = confirmed_lows[-2], confirmed_lows[-1]
+        if l2["price"] < l1["price"]:
+            vol_shrink = (
+                l1["money"] is not None
+                and l2["money"] is not None
+                and l1["money"] > 0
+                and l2["money"] > 0
+                and l2["money"] <= l1["money"] * 0.95
+            )
+            rsi_bull_div = (
+                l1["rsi"] is not None
+                and l2["rsi"] is not None
+                and l2["rsi"] >= l1["rsi"] + 2.0
+            )
+            if vol_shrink and rsi_bull_div:
+                divergence_note = "兩腳呈現殺盤量縮＋RSI 底背離"
+            elif rsi_bull_div:
+                divergence_note = "兩腳呈現 RSI 底背離"
+            elif vol_shrink:
+                divergence_note = "兩腳呈現殺盤量縮"
+
+    if (
+        not divergence_note
+        and len(confirmed_highs) >= 2
+        and (trend_bias == "BULL" or (pending is not None and pending["type"] == "H"))
+    ):
+        h1, h2 = confirmed_highs[-2], confirmed_highs[-1]
+        if h2["price"] > h1["price"]:
+            top_vol_shrink = (
+                h1["money"] is not None
+                and h2["money"] is not None
+                and h1["money"] > 0
+                and h2["money"] > 0
+                and h2["money"] <= h1["money"] * 0.95
+            )
+            rsi_bear_div = (
+                h1["rsi"] is not None
+                and h2["rsi"] is not None
+                and h2["rsi"] <= h1["rsi"] - 2.0
+            )
+            if top_vol_shrink and rsi_bear_div:
+                divergence_note = "兩頭呈現漲勢量縮＋RSI 頂背離"
+            elif rsi_bear_div:
+                divergence_note = "兩頭呈現 RSI 頂背離"
+            elif top_vol_shrink:
+                divergence_note = "兩頭呈現漲勢量縮"
+
+    return {
+        "window": int(window),
+        "actual_bars": len(w),
+        "threshold": float(threshold),
+        "atr14": float(atr14) if atr14 is not None else None,
+        "latest_close": latest_close,
+        "range_high": range_high,
+        "range_low": range_low,
+        "pivots": pivots,
+        "pending": pending,
+        "confirmed_highs": confirmed_highs,
+        "confirmed_lows": confirmed_lows,
+        "dow_label": dow_label,
+        "trend_bias": trend_bias,
+        "key_levels": key_levels,
+        "divergence_note": divergence_note,
+    }
+
+
+def format_market_zigzag_lines(
+    norm: pd.DataFrame | None,
+    *,
+    window: int = 120,
+    min_threshold: float = 0.04,
+    max_threshold: float = 0.12,
+    atr_mult: float = 2.5,
+    max_display_pivots: int = 5,
+) -> list[str]:
+    """將大盤近 window 日（預設 120 日計算、輸出截斷最近 5 個已確認轉折＋進行中末段）ZigZag 與道氏結構濃縮為 2 行。"""
+    struct = compute_market_zigzag_structure(
+        norm,
+        window=window,
+        min_threshold=min_threshold,
+        max_threshold=max_threshold,
+        atr_mult=atr_mult,
+    )
+    if not struct:
+        return []
+
+    pivots: list[dict[str, Any]] = struct["pivots"]
+    pending: dict[str, Any] | None = struct["pending"]
+    divergence_note: str = struct["divergence_note"]
+    last_h = struct["confirmed_highs"][-1] if struct["confirmed_highs"] else None
+    last_l = struct["confirmed_lows"][-1] if struct["confirmed_lows"] else None
+
+    truncated = len(pivots) > max_display_pivots
+    shown = pivots[-max_display_pivots:] if truncated else pivots
+
+    shown_highs = [p for p in shown if p["type"] == "H"]
+    use_peak_top = (
+        bool(shown)
+        and shown[0]["type"] == "H"
+        and len(shown_highs) >= 2
+        and shown[0]["price"] == max(p["price"] for p in shown_highs)
+    )
+    include_peak_meta = "頂背離" in divergence_note or "漲勢量縮" in divergence_note
+
+    def _fmt_meta(pt: Mapping[str, Any], include_vol_rsi: bool) -> str:
+        meta = [str(pt["date"])]
+        if include_vol_rsi:
+            m_str = _format_twd_turnover(pt.get("money"))
+            if m_str:
+                meta.append(m_str)
+            if pt.get("rsi") is not None:
+                meta.append(f"RSI {float(pt['rsi']):.1f}")
+        return ", ".join(meta)
+
+    chain_parts: list[str] = []
+    h_num = 0
+    l_num = 0
+    for idx, pt in enumerate(shown):
+        if pt["type"] == "H":
+            if idx == 0 and use_peak_top:
+                lbl = "頂"
+            else:
+                h_num += 1
+                lbl = f"頭{h_num}"
+            meta_txt = _fmt_meta(pt, include_vol_rsi=include_peak_meta)
+        else:
+            l_num += 1
+            lbl = f"腳{l_num}"
+            meta_txt = _fmt_meta(pt, include_vol_rsi=True)
+        chain_parts.append(f"{lbl} {_fmt_zigzag_price(pt['price'])} ({meta_txt})")
+
+    if pending is not None:
+        if pending["type"] == "L":
+            pend_action = (
+                "現正下探新低"
+                if (last_l is not None and pending["price"] < last_l["price"])
+                else "現正回測右腳"
+            )
+        else:
+            pend_action = (
+                "現正上攻新高"
+                if (last_h is not None and pending["price"] > last_h["price"])
+                else "現正反彈推升"
+            )
+        pend_meta = _fmt_meta(pending, include_vol_rsi=True)
+        chain_parts.append(f"{pend_action} {_fmt_zigzag_price(pending['price'])} ({pend_meta}，未確認)")
+    else:
+        chain_parts.append(
+            f"區間窄幅震盪 {_fmt_zigzag_price(struct['range_low'])}~{_fmt_zigzag_price(struct['range_high'])}（未達轉折門檻）"
+        )
+
+    chain_str = ("… ➔ " if truncated else "") + " ➔ ".join(chain_parts)
+    line_zigzag = f"- **📈 近 {struct['window']} 日波段轉折結構 (ZigZag {struct['threshold'] * 100:.1f}%)**：{chain_str}"
+
+    div_suffix = f"（{divergence_note}）" if divergence_note else ""
+    line_dow = f"- **🧭 道氏結構判定**：{struct['dow_label']}｜{'｜'.join(struct['key_levels'])}{div_suffix}"
+    return [line_zigzag, line_dow]
+
+
 def build_market_structure_summary_lines(
     norm: pd.DataFrame,
     *,
@@ -1539,7 +1929,7 @@ def build_market_structure_summary_lines(
     breadth_snapshot: Mapping[str, Any] | None = None,
     futures_info: Mapping[str, Any] | None = None,
 ) -> list[str]:
-    """組裝 4 行『大盤中長期結構卡』（60/120 日波段座標、均線破線天數與量能比、上市櫃融資／外資期貨、全市場寬度）。"""
+    """組裝『大盤中長期結構卡』（60/120 日波段座標、均線破線天數與量能比、上市櫃融資／外資期貨、全市場寬度及近 120 日計算／近 5 轉折截斷 ZigZag 與道氏結構）。"""
     if norm is None or norm.empty:
         return []
     latest = norm.iloc[-1]
@@ -1656,6 +2046,7 @@ def build_market_structure_summary_lines(
     out = [line1, line2, line3]
     if line4:
         out.append(line4)
+    out.extend(format_market_zigzag_lines(norm))
     return out
 
 
@@ -1668,7 +2059,7 @@ def build_market_daily_trend_block(
     breadth_snapshot: Mapping[str, Any] | None = None,
     futures_info: Mapping[str, Any] | None = None,
 ) -> str:
-    """SASD v6.1：組裝台股大盤基準近 10 日「4行中長期結構卡 ＋ 收盤/均線/KD/RSI/MACD/上市櫃拆分融資」逐日趨勢表。"""
+    """SASD v6.1：組裝台股大盤基準近 10 日「中長期結構卡（含近 120 日計算／近 5 轉折截斷 ZigZag 與道氏結構 2 行）＋ 收盤/均線/KD/RSI/MACD/上市櫃拆分融資」逐日趨勢表。"""
     margin_map: dict[str, dict[str, object]] = {}
     if margin_history_path.is_file():
         try:

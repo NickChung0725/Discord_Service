@@ -4,6 +4,17 @@
 
 ---
 
+## [v7.4.2] - 2026-12-14
+台股大盤中長期結構卡升級：新增近 120 日計算／近 5 轉折截斷自適應 ZigZag 波段轉折與道氏結構判定（僅 +2 行）。
+
+### ✨ 新增功能
+- **大盤自適應 ZigZag 波段轉折與道氏結構判定（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`tests/test_market_zigzag.py`](/tests/test_market_zigzag.py)）**：
+  - 新增 `_format_twd_turnover()`、`_fmt_zigzag_price()`、`compute_market_zigzag_structure()` 與 `format_market_zigzag_lines()`，採「**計算拉長（近 120 交易日）、輸出截斷（最近 5 個已確認轉折＋進行中末段）**」策略，以 `min(12%, max(4%, 2.5 × ATR14 / Close))` 自適應門檻過濾劇烈洗盤雜訊且防單日寬幅反轉棒（Outside Bar）同日雙切換。
+  - 明確區分已鎖定波段轉折（含關鍵腳位成交額與 RSI）與末段「未確認」進行中極值，自動判定道氏 5 態（多頭 `HH+HL`、空頭 `LH+LL`、收斂整理 `LH+HL`、擴張震盪 `HH+LL`、轉折不足降級）、翻多／轉空頸線與破底警戒線、即時越線感知（區分收盤跌破與盤中破底翻）及量縮／RSI 背離偵測。
+  - 直接串入 `build_market_structure_summary_lines()`，僅增加 2 行文字即零額外 API 同步賦能產業研究總監、獨立紅軍風控官、CIO 與盤前終審官（個股資料卡維持現有 POC／爆量紅 K／VWAP 規格不加 ZigZag）。
+
+---
+
 ## [v7.4.1] - 2026-12-14
 早晨作戰大盤融資摘要文案正名。
 
