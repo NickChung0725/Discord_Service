@@ -1,6 +1,7 @@
 {
-  "updated_at": "2026-12-13 22:36:25",
+  "updated_at": "2026-12-14 19:07:18",
   "available_dates": [
+    "2026-12-14",
     "2026-12-11",
     "2026-12-10",
     "2026-12-09",
@@ -26,6 +27,7 @@
     "2026-11-11"
   ],
   "date_lights": {
+    "2026-12-14": "r",
     "2026-12-11": "r",
     "2026-12-10": "r",
     "2026-12-09": "r",
@@ -71,14 +73,14 @@
       "strategy_id": "rebound_2200",
       "stock_id": "2884",
       "stock_name": "玉山金",
-      "status": "WAITING",
-      "status_label": "模擬掛單未觸發",
-      "entry_price": 38.1,
+      "status": "HOLDING",
+      "status_label": "模擬持有追蹤中",
+      "entry_price": 38.29,
       "stop_loss": 35.9,
       "tp1": 41.0,
-      "latest_close": null,
-      "price_date": "",
-      "trading_days_elapsed": 0
+      "latest_close": 38.25,
+      "price_date": "12/14",
+      "trading_days_elapsed": 1
     },
     {
       "signal_id": "20261210-2880",
@@ -91,9 +93,9 @@
       "entry_price": 41.0,
       "stop_loss": 38.95,
       "tp1": 43.1,
-      "latest_close": 40.55,
-      "price_date": "",
-      "trading_days_elapsed": 1
+      "latest_close": 41.75,
+      "price_date": "12/14",
+      "trading_days_elapsed": 2
     },
     {
       "signal_id": "20261210-2892",
@@ -101,14 +103,14 @@
       "strategy_id": "rebound_2200",
       "stock_id": "2892",
       "stock_name": "第一金",
-      "status": "WAITING",
-      "status_label": "模擬掛單未觸發",
-      "entry_price": 35.35,
+      "status": "HOLDING",
+      "status_label": "模擬持有追蹤中",
+      "entry_price": 35.53,
       "stop_loss": 34.45,
       "tp1": 37.25,
-      "latest_close": 35.7,
-      "price_date": "",
-      "trading_days_elapsed": 1
+      "latest_close": 35.5,
+      "price_date": "12/14",
+      "trading_days_elapsed": 2
     },
     {
       "signal_id": "20261209-2886",
@@ -121,9 +123,9 @@
       "entry_price": 45.1,
       "stop_loss": 43.5,
       "tp1": 49.1,
-      "latest_close": 46.75,
-      "price_date": "",
-      "trading_days_elapsed": 2
+      "latest_close": 47.1,
+      "price_date": "12/14",
+      "trading_days_elapsed": 3
     },
     {
       "signal_id": "20261209-3293",
@@ -137,7 +139,7 @@
       "stop_loss": 748.0,
       "tp1": 890.0,
       "latest_close": 785.0,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 2
     },
     {
@@ -152,7 +154,7 @@
       "stop_loss": 749.0,
       "tp1": 885.0,
       "latest_close": 785.0,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 3
     },
     {
@@ -166,9 +168,9 @@
       "entry_price": 103.0,
       "stop_loss": 99.5,
       "tp1": 108.0,
-      "latest_close": 105.0,
-      "price_date": "",
-      "trading_days_elapsed": 3
+      "latest_close": 107.0,
+      "price_date": "12/14",
+      "trading_days_elapsed": 4
     },
     {
       "signal_id": "20261207-3293",
@@ -182,7 +184,7 @@
       "stop_loss": 730.0,
       "tp1": 860.0,
       "latest_close": 785.0,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 4
     },
     {
@@ -196,9 +198,9 @@
       "entry_price": 762.79,
       "stop_loss": 716.0,
       "tp1": 813.0,
-      "latest_close": 750.0,
-      "price_date": "",
-      "trading_days_elapsed": 5
+      "latest_close": 742.0,
+      "price_date": "12/14",
+      "trading_days_elapsed": 6
     },
     {
       "signal_id": "20261204-2480",
@@ -211,9 +213,9 @@
       "entry_price": 188.94,
       "stop_loss": 170.0,
       "tp1": 213.0,
-      "latest_close": 183.0,
-      "price_date": "",
-      "trading_days_elapsed": 5
+      "latest_close": 188.0,
+      "price_date": "12/14",
+      "trading_days_elapsed": 6
     },
     {
       "signal_id": "20261204-2603",
@@ -227,8 +229,8 @@
       "stop_loss": 239.0,
       "tp1": 285.0,
       "latest_close": 251.5,
-      "price_date": "",
-      "trading_days_elapsed": 5
+      "price_date": "12/14",
+      "trading_days_elapsed": 6
     },
     {
       "signal_id": "20261204-2637",
@@ -241,24 +243,9 @@
       "entry_price": 91.45,
       "stop_loss": 80.5,
       "tp1": 96.2,
-      "latest_close": 89.4,
-      "price_date": "",
-      "trading_days_elapsed": 5
-    },
-    {
-      "signal_id": "20261204-6505",
-      "signal_date": "2026-12-04",
-      "strategy_id": "rebound_2200",
-      "stock_id": "6505",
-      "stock_name": "台塑化",
-      "status": "HOLDING",
-      "status_label": "模擬持有追蹤中",
-      "entry_price": 80.9,
-      "stop_loss": 75.5,
-      "tp1": 86.7,
-      "latest_close": 77.5,
-      "price_date": "",
-      "trading_days_elapsed": 5
+      "latest_close": 88.8,
+      "price_date": "12/14",
+      "trading_days_elapsed": 6
     },
     {
       "signal_id": "20261203-2480",
@@ -271,9 +258,9 @@
       "entry_price": 187.43,
       "stop_loss": 165.0,
       "tp1": 218.5,
-      "latest_close": 183.0,
-      "price_date": "",
-      "trading_days_elapsed": 6
+      "latest_close": 188.0,
+      "price_date": "12/14",
+      "trading_days_elapsed": 7
     },
     {
       "signal_id": "20261203-2603",
@@ -287,8 +274,8 @@
       "stop_loss": 229.5,
       "tp1": 298.0,
       "latest_close": 251.5,
-      "price_date": "",
-      "trading_days_elapsed": 6
+      "price_date": "12/14",
+      "trading_days_elapsed": 7
     },
     {
       "signal_id": "20261203-3293",
@@ -302,7 +289,7 @@
       "stop_loss": 720.0,
       "tp1": 887.0,
       "latest_close": 785.0,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 6
     },
     {
@@ -317,22 +304,7 @@
       "stop_loss": 725.0,
       "tp1": 892.0,
       "latest_close": 785.0,
-      "price_date": "",
-      "trading_days_elapsed": 7
-    },
-    {
-      "signal_id": "20261202-6505",
-      "signal_date": "2026-12-02",
-      "strategy_id": "rebound_2200",
-      "stock_id": "6505",
-      "stock_name": "台塑化",
-      "status": "HOLDING",
-      "status_label": "模擬持有追蹤中",
-      "entry_price": 83.41,
-      "stop_loss": 74.5,
-      "tp1": 87.0,
-      "latest_close": 77.5,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 7
     },
     {
@@ -346,9 +318,9 @@
       "entry_price": 77.08,
       "stop_loss": 71.8,
       "tp1": 83.0,
-      "latest_close": 78.4,
-      "price_date": "",
-      "trading_days_elapsed": 8
+      "latest_close": 78.5,
+      "price_date": "12/14",
+      "trading_days_elapsed": 9
     },
     {
       "signal_id": "20261201-2207",
@@ -361,9 +333,9 @@
       "entry_price": 520.88,
       "stop_loss": 485.0,
       "tp1": 554.0,
-      "latest_close": 540.0,
-      "price_date": "",
-      "trading_days_elapsed": 8
+      "latest_close": 537.0,
+      "price_date": "12/14",
+      "trading_days_elapsed": 9
     },
     {
       "signal_id": "20261201-4770",
@@ -376,53 +348,8 @@
       "entry_price": 243.21,
       "stop_loss": 200.0,
       "tp1": 266.0,
-      "latest_close": 247.0,
-      "price_date": "",
-      "trading_days_elapsed": 8
-    },
-    {
-      "signal_id": "20261130-1216",
-      "signal_date": "2026-11-30",
-      "strategy_id": "alignment_2130",
-      "stock_id": "1216",
-      "stock_name": "統一",
-      "status": "HOLDING",
-      "status_label": "模擬持有追蹤中",
-      "entry_price": 76.6,
-      "stop_loss": 72.0,
-      "tp1": 83.0,
-      "latest_close": 78.4,
-      "price_date": "",
-      "trading_days_elapsed": 9
-    },
-    {
-      "signal_id": "20261130-2207",
-      "signal_date": "2026-11-30",
-      "strategy_id": "alignment_2130",
-      "stock_id": "2207",
-      "stock_name": "和泰車",
-      "status": "HOLDING",
-      "status_label": "模擬持有追蹤中",
-      "entry_price": 538.58,
-      "stop_loss": 498.0,
-      "tp1": 605.0,
-      "latest_close": 540.0,
-      "price_date": "",
-      "trading_days_elapsed": 9
-    },
-    {
-      "signal_id": "20261130-2603",
-      "signal_date": "2026-11-30",
-      "strategy_id": "alignment_2130",
-      "stock_id": "2603",
-      "stock_name": "長榮",
-      "status": "HOLDING",
-      "status_label": "模擬持有追蹤中",
-      "entry_price": 252.25,
-      "stop_loss": 225.0,
-      "tp1": 274.5,
-      "latest_close": 251.5,
-      "price_date": "",
+      "latest_close": 240.5,
+      "price_date": "12/14",
       "trading_days_elapsed": 9
     },
     {
@@ -437,66 +364,66 @@
       "stop_loss": 730.0,
       "tp1": 850.0,
       "latest_close": 785.0,
-      "price_date": "",
+      "price_date": "12/11",
       "trading_days_elapsed": 9
     }
   ],
   "rolling_30d_summary": {
-    "settled_trades": 59,
-    "win_rate_pct": 61.0,
-    "profit_factor": 1.16,
-    "false_negative_rate_pct": 21.8,
-    "max_drawdown_pct": 2.03,
-    "payoff_ratio": 0.74,
+    "settled_trades": 64,
+    "win_rate_pct": 57.8,
+    "profit_factor": 1.07,
+    "false_negative_rate_pct": 21.6,
+    "max_drawdown_pct": 1.87,
+    "payoff_ratio": 0.78,
     "equity_curve": [
       {
         "date": "2026-11-12",
-        "cum_return_pct": -0.34,
+        "cum_return_pct": -0.31,
         "benchmark_pct": 0.0
       },
       {
         "date": "2026-11-13",
-        "cum_return_pct": -0.85,
+        "cum_return_pct": -0.78,
         "benchmark_pct": 1.35
       },
       {
         "date": "2026-11-16",
-        "cum_return_pct": -1.0,
+        "cum_return_pct": -0.92,
         "benchmark_pct": -4.76
       },
       {
         "date": "2026-11-17",
-        "cum_return_pct": -1.72,
+        "cum_return_pct": -1.58,
         "benchmark_pct": -6.96
       },
       {
         "date": "2026-11-18",
-        "cum_return_pct": -2.03,
+        "cum_return_pct": -1.87,
         "benchmark_pct": -6.72
       },
       {
         "date": "2026-11-19",
-        "cum_return_pct": -1.83,
+        "cum_return_pct": -1.68,
         "benchmark_pct": -10.83
       },
       {
         "date": "2026-11-20",
-        "cum_return_pct": -1.66,
+        "cum_return_pct": -1.53,
         "benchmark_pct": -16.38
       },
       {
         "date": "2026-11-24",
-        "cum_return_pct": -0.93,
+        "cum_return_pct": -0.85,
         "benchmark_pct": -6.89
       },
       {
         "date": "2026-11-25",
-        "cum_return_pct": -0.8,
+        "cum_return_pct": -0.74,
         "benchmark_pct": -11.36
       },
       {
         "date": "2026-11-26",
-        "cum_return_pct": -0.12,
+        "cum_return_pct": -0.11,
         "benchmark_pct": -9.14
       },
       {
@@ -506,27 +433,27 @@
       },
       {
         "date": "2026-11-30",
-        "cum_return_pct": 0.06,
+        "cum_return_pct": 0.08,
         "benchmark_pct": -4.58
       },
       {
         "date": "2026-12-01",
-        "cum_return_pct": 0.34,
+        "cum_return_pct": 0.35,
         "benchmark_pct": -3.6
       },
       {
         "date": "2026-12-02",
-        "cum_return_pct": 0.72,
+        "cum_return_pct": 0.53,
         "benchmark_pct": -4.27
       },
       {
         "date": "2026-12-03",
-        "cum_return_pct": 0.46,
+        "cum_return_pct": 0.29,
         "benchmark_pct": -2.43
       },
       {
         "date": "2026-12-04",
-        "cum_return_pct": 0.52,
+        "cum_return_pct": 0.24,
         "benchmark_pct": -4.94
       }
     ]
@@ -1739,6 +1666,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/2886/technical-chart",
       "war_room_url": "charts/2886_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-14",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-09",
           "strategy_id": "rebound_2200",

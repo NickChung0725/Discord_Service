@@ -1,0 +1,62 @@
+{
+  "date": "2026-12-14",
+  "applies_to_date": "2026-12-15",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-14",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 37,028.17（17MA 39,162.36／45MA 42,528.55／117MA 44,477.08／189MA 42,571.29）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,238.2 億 單日 -95.8 億 / 上櫃融資 1,316.6 億 單日 -26.2 億（截至 12/11，兩市合計 5,554.8 億｜單日 -122.0 億 / 5日 -151.3 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 37028.17,
+      "change_pct": 0.58,
+      "change_base_date": "2026-12-11",
+      "ma17": 39162.36,
+      "ma45": 42528.55,
+      "ma117": 44477.08,
+      "ma189": 42571.29,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-11",
+      "margin_total_yi": 5554.82,
+      "margin_chg_1d_yi": -121.99,
+      "margin_chg_5d_yi": -151.32,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2886",
+          "stock_name": "兆豐金",
+          "sector": "大型綜合金控與商業銀行",
+          "close": 47.1,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.49x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2886/technical-chart",
+            "war_room": "charts/2886_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

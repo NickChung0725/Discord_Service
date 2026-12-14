@@ -1,8 +1,8 @@
 {
   "date": "2026-12-11",
   "applies_to_date": "2026-12-14",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-13",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-14",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -94,8 +94,25 @@
             "stop_loss": 35.9
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 38.25,
+            "price_date": "12/14",
+            "period_low": 38.0,
+            "period_high": 38.9,
+            "effective_entry_price": 38.29,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "第1批(50%)",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ 命中第1批(50%) (均價 38.3)",
+            "outcome_badge": "⏳ 模擬持有追蹤中 (第 1 日，12/14 收盤 38.2)",
+            "mfe_pct": 1.59,
+            "mae_pct": -0.76,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -0.8%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業獲利與ROE穩健擴張、配息政策明確，惟短期受外資大賣與10月營收轉弱壓抑，宜待量縮回測189MA支撐或帶量轉強後再行波段布局。｜2026Q3 ROE達12.91%呈穩步擴張；金融業單季OCF波動大(2026Q3為1040.25億元)，整體獲利含金量高且配息穩定，定性為充沛正現金流。｜籌碼底氣：2025年現金殖利率3.58%(1.40元)；2026-W50外資近20日大賣10.3萬張、投信5日轉買2,115張，融資維持率159.60%無斷頭風險，屬籌碼雙退清洗浮額。｜技術與支撐定位：近20日於11/23急殺測37.50元長下影後，在38.00至40.50元量縮橫盤築底，近4日量能萎縮至20MA量半數附近。K9/D9低檔金叉、MACD柱翻紅至+0.114，大盤重挫日僅跌1.51%，近5日超額報酬+8.37%、Beta僅0.30具強韌防禦性。籌碼面外資20日賣超逾10萬張尚未止血，融資處區間95%高水位，但投信連4買且400張大戶佔74.8%，下檔189MA(37.36元)斜率向上有撐。",
