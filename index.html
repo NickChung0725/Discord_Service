@@ -319,7 +319,7 @@
           <section class="card" aria-label="本次分析標的">
             <div id="customList"></div>
           </section>
-          <section id="customDetailPane" class="detail-pane" aria-label="自選個股詳情"></section>
+          <section id="customDetailPane" class="detail-pane" aria-label="自選個股詳情" hidden></section>
         </div>
         <p class="disclaimer-line">⚠️ 本頁為使用者主動點名標的之研究診斷紀錄，不計入每日策略榜單與績效統計，僅供研究參考。</p>
       </div>
@@ -510,6 +510,7 @@
         customCache: new Map(),
         currentCustomRunId: null,
         selectedCustomStockId: null,
+        customPinned: false,
         customDetailTab: "plan",
       };
       const SKELETON = `<div class="skeleton" aria-label="正在讀取戰情資料"><i></i><i></i><i></i></div>`;
@@ -1104,7 +1105,11 @@
           }
           window.history.replaceState(window.history.state, "", url.toString());
         }
-        document.body.classList.toggle("detail-open", name === "stocks" && state.pinned && window.matchMedia("(max-width: 767px)").matches);
+        const isPhone = window.matchMedia("(max-width: 767px)").matches;
+        document.body.classList.toggle(
+          "detail-open",
+          isPhone && ((name === "stocks" && state.pinned) || (name === "custom" && state.customPinned))
+        );
         if (name === "custom" && state.customIndex === null) loadCustomIndex();
         window.scrollTo(0, 0);
       }
@@ -1821,6 +1826,8 @@
       [WIDE_MQ, PHONE_MQ].forEach((mq) => mq.addEventListener("change", () => {
         const daily = currentDaily();
         if (daily) renderStocks(daily);
+        const customRun = state.currentCustomRunId ? state.customCache.get(state.currentCustomRunId) : null;
+        if (customRun) renderCustomRun(customRun);
       }));
 
       document.addEventListener("keydown", (evt) => {
@@ -1829,6 +1836,7 @@
         if (evt.key === "Escape") {
           if (el.searchResults.classList.contains("open")) el.searchResults.classList.remove("open");
           else if (state.pinned && state.tab === "stocks") closeDetail();
+          else if (state.customPinned && state.tab === "custom") closeCustomDetail();
           return;
         }
         if (evt.target.closest("input, select, textarea")) return;
@@ -2190,6 +2198,17 @@
           </div>`;
       }
 
+      function closeCustomDetail() {
+        state.customPinned = false;
+        const runData = state.currentCustomRunId ? state.customCache.get(state.currentCustomRunId) : null;
+        if (runData) renderCustomRun(runData);
+        else {
+          el.customDetailPane.hidden = true;
+          el.customDetailPane.classList.remove("open");
+          document.body.classList.remove("detail-open");
+        }
+      }
+
       function renderCustomDetail(runData) {
         const sid = state.selectedCustomStockId;
         const allItems = [
@@ -2197,9 +2216,17 @@
           ...(runData.watchlist || []).map((d) => ({ cat: "watch", data: d })),
           ...(runData.avoid || []).map((d) => ({ cat: "avoid", data: d })),
         ];
-        const hit = allItems.find((x) => String(x.data.stock_id) === String(sid)) || allItems[0];
-        if (!hit) {
-          el.customDetailPane.innerHTML = `<div class="state-box">本次分析沒有可顯示的標的詳情。</div>`;
+        const hitIdx = sid ? allItems.findIndex((x) => String(x.data.stock_id) === String(sid)) : -1;
+        const idx = hitIdx >= 0 ? hitIdx : (WIDE_MQ.matches && allItems.length ? 0 : -1);
+        const hit = idx >= 0 ? allItems[idx] : null;
+        const open = Boolean(hit) && state.customPinned && state.tab === "custom";
+        if (state.tab === "custom") {
+          document.body.classList.toggle("detail-open", open && PHONE_MQ.matches);
+        }
+        el.customDetailPane.classList.toggle("open", open);
+        if (!hit || (!state.customPinned && !WIDE_MQ.matches)) {
+          el.customDetailPane.innerHTML = WIDE_MQ.matches ? `<div class="state-box">本次分析沒有可顯示的標的詳情。</div>` : "";
+          el.customDetailPane.hidden = !WIDE_MQ.matches;
           return;
         }
         state.selectedCustomStockId = String(hit.data.stock_id);
@@ -2245,6 +2272,7 @@
 
         el.customDetailPane.hidden = false;
         el.customDetailPane.innerHTML = `
+          <button type="button" class="link-btn detail-back" data-custom-detail-close>‹ 返回清單</button>
           <h3 class="detail-title" tabindex="-1">${medal}${escapeHtml(d.stock_id)} ${escapeHtml(d.stock_name || "")} <span class="note">${escapeHtml(d.sector || "")}</span></h3>
           <div class="note">${info.meta}</div>
           ${info.lead}
@@ -2255,7 +2283,12 @@
             ${info.extra}
             <a class="btn-link" href="${escapeHtml(wg)}" target="_blank" rel="noopener noreferrer">📈 玩股網</a>
             <a class="btn-link js-warroom-link" href="${escapeHtml(wr)}" target="_blank" rel="noopener noreferrer" data-stock-id="${escapeHtml(d.stock_id)}" data-stock-title="${escapeHtml(`${d.stock_id} ${d.stock_name || ""}`.trim())}" data-wantgoo="${escapeHtml(wg)}">📊 財報與K線戰情室 ↗</a>
-          </div>`;
+          </div>
+          ${allItems.length > 1 ? `<div class="detail-nav">
+            <button type="button" class="ctrl-btn" data-custom-step="-1" ${idx <= 0 ? "disabled" : ""}>‹ 上一檔</button>
+            <span class="note">${idx + 1} / ${allItems.length}</span>
+            <button type="button" class="ctrl-btn" data-custom-step="1" ${idx >= allItems.length - 1 ? "disabled" : ""}>下一檔 ›</button>
+          </div>` : ""}`;
       }
 
       function renderCustomRun(runData) {
@@ -2270,6 +2303,17 @@
         el.customRunMeta.innerHTML = metaParts.map((m) => `<span>${m}</span>`).join("<span>｜</span>");
 
         const rows = runData.comparison_rows || [];
+        if (rows.length) {
+          if (state.customPinned && !rows.some((r) => String(r.stock_id) === String(state.selectedCustomStockId))) {
+            state.customPinned = false;
+          }
+          if (!state.customPinned) {
+            state.selectedCustomStockId = WIDE_MQ.matches ? String(rows[0].stock_id) : null;
+          }
+        } else {
+          state.customPinned = false;
+          state.selectedCustomStockId = null;
+        }
         const pkBlock = runData.cross_stock_pk_reasoning
           ? `<div class="custom-pk"><b>⚖️ 跨股比較總結論</b><div style="margin-top:4px">${escapeHtml(runData.cross_stock_pk_reasoning)}</div></div>`
           : "";
@@ -2314,10 +2358,10 @@
 
         if (!rows.length) {
           el.customSplit.hidden = true;
+          el.customDetailPane.hidden = true;
+          el.customDetailPane.classList.remove("open");
+          if (state.tab === "custom") document.body.classList.remove("detail-open");
           return;
-        }
-        if (!state.selectedCustomStockId || !rows.some((r) => String(r.stock_id) === String(state.selectedCustomStockId))) {
-          state.selectedCustomStockId = String(rows[0].stock_id);
         }
         el.customSplit.hidden = false;
         el.customList.innerHTML = rows.map((r) => {
@@ -2340,7 +2384,13 @@
       async function loadCustomRun(runId, { focusStockId = null, syncUrl = true } = {}) {
         if (!runId) return;
         state.currentCustomRunId = runId;
-        if (focusStockId) state.selectedCustomStockId = String(focusStockId);
+        if (focusStockId) {
+          state.selectedCustomStockId = String(focusStockId);
+          state.customPinned = true;
+        } else {
+          state.selectedCustomStockId = null;
+          state.customPinned = false;
+        }
         el.customRunSelect.value = runId;
         if (syncUrl && state.tab === "custom") {
           const url = new URL(window.location.href);
@@ -2395,16 +2445,43 @@
       el.customRunSelect.addEventListener("change", () => {
         if (el.customRunSelect.value) {
           state.selectedCustomStockId = null;
+          state.customPinned = false;
           loadCustomRun(el.customRunSelect.value);
         }
       });
       document.getElementById("panel-custom").addEventListener("click", (evt) => {
+        if (evt.target.closest("[data-custom-detail-close]")) {
+          closeCustomDetail();
+          return;
+        }
+        const stepBtn = evt.target.closest("[data-custom-step]");
+        if (stepBtn) {
+          const runData = state.customCache.get(state.currentCustomRunId);
+          if (!runData) return;
+          const allIds = [
+            ...(runData.top_picks || []).map((d) => String(d.stock_id)),
+            ...(runData.watchlist || []).map((d) => String(d.stock_id)),
+            ...(runData.avoid || []).map((d) => String(d.stock_id)),
+          ];
+          const curIdx = allIds.indexOf(String(state.selectedCustomStockId));
+          const nextIdx = curIdx + Number(stepBtn.getAttribute("data-custom-step"));
+          if (nextIdx >= 0 && nextIdx < allIds.length) {
+            state.selectedCustomStockId = allIds[nextIdx];
+            state.customPinned = true;
+            renderCustomRun(runData);
+            if (PHONE_MQ.matches) el.customDetailPane.scrollTop = 0;
+          }
+          return;
+        }
         const pickEl = evt.target.closest("[data-custom-stock]");
         if (pickEl) {
           const runData = state.customCache.get(state.currentCustomRunId);
           if (!runData) return;
           state.selectedCustomStockId = pickEl.getAttribute("data-custom-stock");
+          state.customPinned = true;
           renderCustomRun(runData);
+          if (PHONE_MQ.matches) el.customDetailPane.scrollTop = 0;
+          else if (!WIDE_MQ.matches) el.customDetailPane.scrollIntoView({ block: "nearest" });
           return;
         }
         const tabBtn = evt.target.closest("[data-custom-detail-tab]");
