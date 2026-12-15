@@ -7,6 +7,12 @@ $env:UV_PROJECT_ENVIRONMENT = "${env:USERPROFILE}\\.venvs\\Discord_Service"
 $env:PYTHONIOENCODING = "utf-8"
 ```
 
+### 禁止呼叫外部 API（公司管理機環境限制）
+當環境變數 `USERPROFILE` 為 `C:\Users\NexCore.be` 時，代表目前處於公司電腦管理機環境（外網僅允許白名單網站通行），**嚴禁執行任何會呼叫外部 API 或發出外網連線的指令與程式**：
+* 禁止呼叫任何外部 API（包含但不限於 FinMind、Yahoo Finance、TWSE/TPEX、新聞爬蟲、Gemini / Vertex AI、BigQuery、Google Sheets / GCS、Discord API、GitHub API、台新證券 Nova API 等）。
+* 禁止執行會實際連線外部 API 的手動測試／工具腳本（例如 `scripts/test_batch_api_bigquery.py`、`scripts/test_log.py` 或任何實盤抓取／推播 CLI 指令）。
+* 執行 `tests/` 單元測試時，僅允許執行完全離線（所有外部 API / HTTP 請求皆已 Mock）的測試；新增測試時亦須確保不會發起任何真實外網請求。
+
 ## 2. 文件長期同步與維護規範 (Documentation Sync Rule)
 為了確保使用者隨時清楚目前個人助理具備的所有能力與近期變更，**每當 AI 助理完成以下任一修改時，必須在同一次任務結束前主動同步更新對應文件**：
 
