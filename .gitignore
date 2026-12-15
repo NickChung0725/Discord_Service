@@ -25,3 +25,4 @@ scripts/test_log.py
 .agent/
 scripts/
 sasd/
+_*.md
