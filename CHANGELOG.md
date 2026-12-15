@@ -4,6 +4,20 @@
 
 ---
 
+## [v7.5.0] - 2026-12-15
+`/stock_ai` 升級完整投資委員會分析管線（支援單股與最多 6 檔橫向比較、預設 Vertex Batch API 與 `online_mode` 即時切換）並於戰情總部新增「🔍 自選健診」獨立頁籤。
+
+### ✨ 新增功能
+- **自選單股／多股完整投委會管線（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：新增 `load_custom_prices_dataframe()`（三層本地優先日線載入：資料湖 ➔ 最新 `prices.csv` ➔ FinMind）、`build_custom_candidates_frame()` 與 `run_custom_committee_pipeline()`，完整複用夜間四棒投委會（含專屬自選研究視角 `_QUALITY_LENS_CUSTOM`），並獨立以 `STOCK_AI_*` 任務前綴歸檔 BigQuery。
+- **`/stock_ai` 極簡 3 參數與背景非同步推播（[`services/stock_ai_command.py`](/services/stock_ai_command.py)）**：移除 `prompt` 與 `tier`，保留 `symbol`（上限放寬至 6 檔）、`online_mode`（預設 `False` 走 Batch API 省 50%；`True` 走 Vertex Online 即時直出）與 `force_refresh`。改以背景 `asyncio.create_task` 執行並透過 Bot Token 驅動之 `channel.get_partial_message().edit()` 動態更新階段進度，徹底避開 Discord 15 分鐘 Webhook 逾時限制，完成後推播精簡 PK 決策快報與戰情頁按鈕。
+- **戰情總部「自選健診」獨立頁籤與橫向比較表（[`services/portal_publisher.py`](/services/portal_publisher.py)、[`services/github_uploader.py`](/services/github_uploader.py)、[`web/index.html`](/web/index.html)）**：新增 `custom_reports/` 本地儲存、`data/custom_reports.json` 與 `data/custom/{run_id}.json` 打包及過期清理；`web/index.html` 新增「自選健診」主分頁（支援 `/?tab=custom&run=<run_id>` 深連結、近 30 日歷史切換、多股橫向比較總表、價位尺規、內嵌 K 線抽屜與「複製盤中複核包」），並打通搜尋框點擊 `/stock_ai` 紀錄直接跳轉至對應分析報告。
+
+### 🔧 優化與修正
+- **自選護欄與隱私隔離（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：自選模式放寬同產業雙閘門（Stage 2 `enforce_sector_cap_enabled=False` ＋ Stage 4 `enforce_cio_portfolio_constraints(..., enforce_sector_weight_cap=False)` 改軟提醒不歸零權重）、單股低於 70 分評級分流 `B_TIER_CAUTION` 並放行紅軍／CIO 審查、公開自選報告 `include_personal_exposure=False` 嚴格不載入個人台新庫存，且 `record_signal_audit=False` 絕不寫入官方榜單與 `signal_audit.db`。
+- **測試**：更新 [`tests/test_stock_ai_command.py`](/tests/test_stock_ai_command.py) 並新增 [`tests/test_custom_committee_pipeline.py`](/tests/test_custom_committee_pipeline.py) 驗證離線管線、雙閘門放寬、個人曝險隔離、單股低分評級與戰情總部打包。
+
+---
+
 ## [v7.4.4] - 2026-12-15
 夜間投委會三項純 Python 補洞：補傳反彈初篩子型態、修復單股快速通道防禦評級分流、補印 Stage 1 表頭同業參考 PE。
 

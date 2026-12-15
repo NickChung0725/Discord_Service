@@ -384,7 +384,7 @@ flowchart TD
 * **觸發時機與 `task_type` 識別碼**：
   * **21:15 順勢選股 (`analyze-all` 棒次 1 / 獨立 `analyze-alignment`)**：`AI_PICK_TAXONOMY` / `AI_PICK_STAGE1_DIAGNOSIS` / `AI_PICK_STAGE1_GROUNDING` / `AI_PICK_QUALITY_SELECT` / `AI_PICK_RED_TEAM` / `AI_PICK_STRATEGIC_LAYOUT`
   * **21:15 反彈選股 (`analyze-all` 棒次 2 / 獨立 `analyze-rebound`)**：`REBOUND_TAXONOMY` / `REBOUND_STAGE1_DIAGNOSIS` / `REBOUND_STAGE1_GROUNDING` / `REBOUND_QUALITY_SELECT` / `REBOUND_RED_TEAM` / `REBOUND_STRATEGIC_LAYOUT`
-  * **Discord `/stock_ai`**：`STOCK_AI_CMD_DIAGNOSIS` / `STOCK_AI_CMD_QUERY` / `STOCK_AI_CMD_COMPARE` / `STOCK_AI_CMD_TAXONOMY`
+  * **Discord `/stock_ai`（自選單股／多股完整投委會）**：`STOCK_AI_TAXONOMY` / `STOCK_AI_STAGE1_DIAGNOSIS` / `STOCK_AI_QUALITY_SELECT` / `STOCK_AI_RED_TEAM` / `STOCK_AI_STRATEGIC_LAYOUT`（預設走 Vertex AI Batch API，`online_mode=True` 改走 Vertex AI Online；背景非同步執行並由 Bot Token 編輯動態進度卡；嚴格隔離於 `AI_Daily_Picks`、`signal_audit.db` 與個人台新持股曝險，獨立打包至 `data/custom_reports.json` 與 `data/custom/{run_id}.json` 呈現於戰情總部「自選健診」頁籤）。
 * **餵給 AI 的完整資料清單 (Context Payload)**：
 
 | 資訊維度 | 餵入 AI Prompt 的具體數據欄位與計算邏輯 | 資料時間跨度 |

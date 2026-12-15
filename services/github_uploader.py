@@ -23,6 +23,7 @@ _CHART_DIRECTORY = "charts"
 _PRIVATE_DIRECTORY = "private"
 _STOCK_ID_PATTERN = re.compile(r"^\d{4,6}$")
 _DAILY_JSON_PATH_PATTERN = re.compile(r"^data/daily/(\d{4}-\d{2}-\d{2})\.json$")
+_CUSTOM_JSON_PATH_PATTERN = re.compile(r"^data/custom/([A-Za-z0-9_.-]+)\.json$")
 _PRIVATE_DAILY_ENC_PATH_PATTERN = re.compile(r"^private/data/daily/(\d{4}-\d{2}-\d{2})\.enc$")
 _RETRYABLE_STATUS_CODES = (429, 500, 502, 503, 504)
 _RETRY_DELAYS_SECONDS = (2.0, 4.0, 8.0)
@@ -194,6 +195,7 @@ def sync_portal_batch(
     *,
     delete_paths: Sequence[str] = (),
     keep_daily_dates: set[str] | None = None,
+    keep_custom_run_ids: set[str] | None = None,
     commit_message: str = "Update quant portal data",
     scope: str = "public",
     max_conflict_retries: int = 3,
@@ -321,6 +323,13 @@ def sync_portal_batch(
                     continue
                 m = daily_pattern.fullmatch(remote_path)
                 if m and m.group(1) not in keep_daily_dates and remote_path not in normalized_files:
+                    delete_set.add(remote_path)
+        if resolved_scope == "public" and keep_custom_run_ids is not None:
+            for remote_path in remote_blobs:
+                if not _is_path_allowed_for_scope(remote_path, resolved_scope):
+                    continue
+                mc = _CUSTOM_JSON_PATH_PATTERN.fullmatch(remote_path)
+                if mc and mc.group(1) not in keep_custom_run_ids and remote_path not in normalized_files:
                     delete_set.add(remote_path)
         for path in sorted(delete_set):
             if not _is_path_allowed_for_scope(path, resolved_scope):

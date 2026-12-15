@@ -67,6 +67,9 @@ logger = logging.getLogger(__name__)
 
 TAIPEI_TIMEZONE = ZoneInfo("Asia/Taipei")
 DEFAULT_RETENTION_TRADING_DAYS = 30
+CUSTOM_REPORTS_DIRNAME = "custom_reports"
+DEFAULT_CUSTOM_RETENTION_DAYS = 30
+DEFAULT_CUSTOM_MAX_RUNS = 50
 MANUAL_QUERIES_FILENAME = "manual_stock_ai_queries.json"
 LOCK_FILENAME = "portal_publish.lock"
 WEB_INDEX_REL_PATH = Path("web") / "index.html"
@@ -235,6 +238,271 @@ def _portal_publish_lock(lock_path: Path, *, timeout_seconds: float = 120.0) -> 
             except OSError:
                 pass
         fh.close()
+
+
+def _sanitize_run_id(raw: object) -> str:
+    text = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(raw or "").strip()).strip("_.")
+    return text[:80]
+
+
+def save_custom_committee_report(
+    payload: Mapping[str, Any],
+    *,
+    output_root: Path | str = Path("finmind_reports"),
+    retention_days: int = DEFAULT_CUSTOM_RETENTION_DAYS,
+    max_runs: int = DEFAULT_CUSTOM_MAX_RUNS,
+) -> Path:
+    """將 `/stock_ai` 自選投委會報告寫入 `finmind_reports/custom_reports/{run_id}.json` 並清理過期紀錄。"""
+    root = Path(output_root)
+    custom_dir = root / CUSTOM_REPORTS_DIRNAME
+    state_dir = root / ".state"
+    lock_path = state_dir / LOCK_FILENAME
+    now_tw = datetime.now(TAIPEI_TIMEZONE)
+    run_id = _sanitize_run_id(payload.get("run_id")) or now_tw.strftime("%Y%m%d_%H%M%S")
+    data = dict(payload)
+    data["run_id"] = run_id
+    data.setdefault("date", now_tw.date().isoformat())
+    data.setdefault("created_at", now_tw.strftime("%Y-%m-%d %H:%M:%S"))
+    target_path = custom_dir / f"{run_id}.json"
+
+    with _portal_publish_lock(lock_path, timeout_seconds=30.0):
+        _atomic_write_json(target_path, data)
+        cutoff_date = (now_tw.date() - timedelta(days=max(1, int(retention_days)))).isoformat()
+        existing_files = sorted(custom_dir.glob("*.json"), key=lambda p: p.name, reverse=True)
+        kept = 0
+        for f in existing_files:
+            rec = _read_json_file(f)
+            dt_str = str((rec or {}).get("date") or "")[:10]
+            if not dt_str:
+                m_dt = re.match(r"^(\d{4})(\d{2})(\d{2})_", f.stem)
+                if m_dt:
+                    dt_str = f"{m_dt.group(1)}-{m_dt.group(2)}-{m_dt.group(3)}"
+            expired = bool(dt_str and dt_str < cutoff_date)
+            if expired or kept >= max(1, int(max_runs)):
+                try:
+                    f.unlink()
+                except OSError:
+                    pass
+            else:
+                kept += 1
+    return target_path
+
+
+def _load_custom_committee_reports(
+    output_root: Path,
+    *,
+    retention_days: int = DEFAULT_CUSTOM_RETENTION_DAYS,
+    max_runs: int = DEFAULT_CUSTOM_MAX_RUNS,
+) -> list[dict[str, Any]]:
+    custom_dir = output_root / CUSTOM_REPORTS_DIRNAME
+    if not custom_dir.is_dir():
+        return []
+    cutoff_date = (datetime.now(TAIPEI_TIMEZONE).date() - timedelta(days=max(1, int(retention_days)))).isoformat()
+    loaded: list[dict[str, Any]] = []
+    for f in sorted(custom_dir.glob("*.json"), key=lambda p: p.name, reverse=True):
+        rec = _read_json_file(f)
+        if not rec or not isinstance(rec.get("decision"), Mapping):
+            continue
+        run_id = _sanitize_run_id(rec.get("run_id") or f.stem)
+        if not run_id:
+            continue
+        dt_str = str(rec.get("date") or "")[:10]
+        if dt_str and dt_str < cutoff_date:
+            continue
+        rec = dict(rec)
+        rec["run_id"] = run_id
+        loaded.append(rec)
+    loaded.sort(key=lambda r: (str(r.get("created_at") or ""), str(r.get("run_id") or "")), reverse=True)
+    return loaded[: max(1, int(max_runs))]
+
+
+def build_custom_run_portal_payload(
+    raw_payload: Mapping[str, Any],
+    *,
+    taxonomy_lookup: Mapping[str, Mapping[str, str]],
+) -> dict[str, Any]:
+    """將單次 `/stock_ai` 自選投委會報告轉為戰情總部「自選健診」頁籤所需之公開純淨 JSON。"""
+    run_id = _sanitize_run_id(raw_payload.get("run_id")) or "custom"
+    dt_str = str(raw_payload.get("date") or datetime.now(TAIPEI_TIMEZONE).date().isoformat())[:10]
+    created_at = str(raw_payload.get("created_at") or dt_str)
+    online_mode = bool(raw_payload.get("online_mode", False))
+    execution_mode_label = "即時模式" if online_mode else "離線批次模式"
+    decision = raw_payload.get("decision") if isinstance(raw_payload.get("decision"), Mapping) else {}
+    cand_rows = raw_payload.get("candidate_rows") if isinstance(raw_payload.get("candidate_rows"), Mapping) else {}
+    s1_map = raw_payload.get("stage1_summaries") if isinstance(raw_payload.get("stage1_summaries"), Mapping) else {}
+    audit_map = raw_payload.get("audit") if isinstance(raw_payload.get("audit"), Mapping) else {}
+
+    strat = _build_strategy_from_rec_json(
+        _MANUAL_QUERY_STRATEGY_ID,
+        raw_payload,
+        csv_by_sid=cand_rows,
+        audit_by_key={},
+        taxonomy_lookup=taxonomy_lookup,
+        signal_date=dt_str,
+    )
+
+    def _enrich_stage1(item: dict[str, Any], raw_item: Mapping[str, Any] | None = None) -> None:
+        sid = str(item.get("stock_id") or "").strip()
+        s1 = s1_map.get(sid) if isinstance(s1_map.get(sid), Mapping) else {}
+        item["stage1_summary"] = {
+            "score": _safe_int(s1.get("score")) if _safe_float(s1.get("score")) is not None else None,
+            "verdict": _sanitize_public_field(s1.get("verdict") or ""),
+            "highlights": [_sanitize_public_field(x) for x in (s1.get("highlights") or [])[:4] if str(x).strip()],
+            "risks": [_sanitize_public_field(x) for x in (s1.get("risks") or [])[:4] if str(x).strip()],
+            "hard_warnings": [_sanitize_public_field(x) for x in (s1.get("hard_warnings") or []) if str(x).strip()],
+        }
+        if raw_item and raw_item.get("red_team_severity"):
+            item["red_team_severity"] = str(raw_item.get("red_team_severity") or "")
+
+    raw_watch_by_sid = {
+        str(x.get("stock_id") or "").strip(): x
+        for x in (decision.get("watchlist") or [])
+        if isinstance(x, Mapping)
+    }
+    raw_avoid_by_sid = {
+        str(x.get("stock_id") or "").strip(): x
+        for x in (decision.get("avoid") or [])
+        if isinstance(x, Mapping)
+    }
+
+    for p in strat["top_picks"]:
+        _enrich_stage1(p)
+        sid = str(p.get("stock_id") or "").strip()
+        aud = audit_map.get(sid) if isinstance(audit_map.get(sid), Mapping) else {}
+        p["red_team_severity"] = str(aud.get("Red_Team_Severity") or "")
+        p["sizing_note"] = _sanitize_public_field(aud.get("Sizing_Note") or "")
+        p["rr_tp1"] = _safe_float(aud.get("RR_TP1") or aud.get("Deterministic_RR"))
+        p["guard_notes"] = [_sanitize_public_field(g) for g in (aud.get("Guard_Notes") or []) if str(g).strip()]
+    for w in strat["watchlist"]:
+        _enrich_stage1(w, raw_watch_by_sid.get(str(w.get("stock_id") or "").strip()))
+    for a in strat["avoid"]:
+        _enrich_stage1(a, raw_avoid_by_sid.get(str(a.get("stock_id") or "").strip()))
+
+    comparison_rows: list[dict[str, Any]] = []
+    for p in strat["top_picks"]:
+        plan = p.get("predicted_plan") or {}
+        tranches = plan.get("tranches") or []
+        first_entry = (
+            _safe_float(tranches[0].get("price"))
+            if tranches and isinstance(tranches[0], Mapping)
+            else _safe_float((plan.get("tier1") or {}).get("price"))
+        )
+        s1 = p.get("stage1_summary") or {}
+        comparison_rows.append(
+            {
+                "stock_id": p["stock_id"],
+                "stock_name": p["stock_name"],
+                "sector": p["sector"],
+                "category": CATEGORY_TOP_PICK,
+                "rank": p.get("rank"),
+                "score": p.get("score"),
+                "fundamental_score": s1.get("score"),
+                "execution_playbook": p.get("execution_playbook") or "",
+                "execution_playbook_label": p.get("execution_playbook_label") or "",
+                "allocation_weight_pct": p.get("allocation_weight_pct"),
+                "close": _safe_float(plan.get("close_at_pick")),
+                "first_entry_price": first_entry,
+                "tp1": _safe_float(plan.get("tp1")),
+                "stop_loss": _safe_float(plan.get("stop_loss")),
+                "rr_tp1": p.get("rr_tp1"),
+                "red_team_severity": p.get("red_team_severity") or "",
+                "summary_note": p.get("sizing_note") or (p.get("tactical_type") or ""),
+                "hard_warnings": s1.get("hard_warnings") or [],
+                "links": p.get("links") or _stock_links(p["stock_id"]),
+            }
+        )
+    for cat_code, bucket in ((CATEGORY_WATCHLIST, strat["watchlist"]), (CATEGORY_AVOID, strat["avoid"])):
+        for it in bucket:
+            s1 = it.get("stage1_summary") or {}
+            comparison_rows.append(
+                {
+                    "stock_id": it["stock_id"],
+                    "stock_name": it["stock_name"],
+                    "sector": it["sector"],
+                    "category": cat_code,
+                    "rank": None,
+                    "score": None,
+                    "fundamental_score": s1.get("score"),
+                    "execution_playbook": "",
+                    "execution_playbook_label": "👀 觀察" if cat_code == CATEGORY_WATCHLIST else "⚠️ 避開",
+                    "allocation_weight_pct": 0,
+                    "close": _safe_float(it.get("close_at_pick")),
+                    "first_entry_price": None,
+                    "tp1": None,
+                    "stop_loss": None,
+                    "rr_tp1": None,
+                    "red_team_severity": it.get("red_team_severity") or "",
+                    "summary_note": str(it.get("reason") or "")[:120],
+                    "hard_warnings": s1.get("hard_warnings") or [],
+                    "links": it.get("links") or _stock_links(it["stock_id"]),
+                }
+            )
+
+    stock_ids = [str(s).strip() for s in (raw_payload.get("stock_ids") or []) if str(s).strip()]
+    if not stock_ids:
+        stock_ids = [str(r["stock_id"]) for r in comparison_rows]
+    name_map = {str(r["stock_id"]): str(r["stock_name"]) for r in comparison_rows}
+    for sid_k, crow in cand_rows.items():
+        if isinstance(crow, Mapping) and str(crow.get("stock_name") or "").strip():
+            name_map.setdefault(str(sid_k), str(crow["stock_name"]).strip())
+    stock_labels = [
+        f"{sid} {name_map[sid]}".strip() if (sid in name_map and name_map[sid] != sid) else sid
+        for sid in stock_ids
+    ]
+
+    market_regime = raw_payload.get("market_regime") if isinstance(raw_payload.get("market_regime"), Mapping) else None
+    market_overview = _extract_market_overview(
+        market_regime,
+        recommended_exposure_pct=strat.get("recommended_exposure_pct"),
+    )
+
+    return {
+        "run_id": run_id,
+        "date": dt_str,
+        "created_at": created_at,
+        "execution_mode_label": execution_mode_label,
+        "elapsed_seconds": _safe_float(raw_payload.get("elapsed_seconds")),
+        "stock_ids": stock_ids,
+        "stock_labels": stock_labels,
+        "ai_model": strat.get("ai_model") or "",
+        "recommended_exposure_pct": strat.get("recommended_exposure_pct"),
+        "cross_stock_pk_reasoning": _sanitize_public_field(decision.get("cross_stock_pk_reasoning") or ""),
+        "market_comment": _sanitize_public_field(decision.get("market_comment") or ""),
+        "market_overview": market_overview,
+        "comparison_rows": comparison_rows,
+        "top_picks": strat["top_picks"],
+        "watchlist": strat["watchlist"],
+        "avoid": strat["avoid"],
+        "failures": list(raw_payload.get("failures") or []),
+    }
+
+
+def record_and_publish_custom_report(
+    payload: Mapping[str, Any],
+    *,
+    config: Mapping[str, object] | None = None,
+    output_root: Path | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """寫入本地自選投委會報告並觸發戰情總部發布，回傳該次報告深連結（發布異常不阻斷主流程）。"""
+    cfg = config or {}
+    root = output_root or Path(str(cfg.get("output_directory") or "finmind_reports"))
+    saved_path = save_custom_committee_report(payload, output_root=root)
+    run_id = saved_path.stem
+    portal_base = get_github_pages_base_url()
+    custom_url = f"{portal_base}/?tab=custom&run={run_id}" if portal_base else None
+    pub_res = publish_portal_data(
+        cfg,
+        output_root=root,
+        commit_message=f"Update quant portal custom report ({run_id})",
+        dry_run=dry_run,
+    )
+    return {
+        "run_id": run_id,
+        "saved_path": str(saved_path),
+        "custom_report_url": custom_url,
+        "publish_result": pub_res,
+    }
 
 
 def _load_manual_queries(state_dir: Path, *, retention_calendar_days: int = 45) -> dict[str, dict[str, Any]]:
@@ -1342,6 +1610,7 @@ def build_portal_bundle(
         category: str,
         rank: int | None = None,
         score: int | None = None,
+        run_id: str | None = None,
     ) -> None:
         entry = stock_search_index.get(sid)
         if entry is None:
@@ -1358,15 +1627,16 @@ def build_portal_bundle(
                 entry["stock_name"] = stock_name
             if sector and not entry["sector"]:
                 entry["sector"] = sector
-        entry["appearances"].append(
-            {
-                "date": dt_s,
-                "strategy_id": strategy_id,
-                "category": category,
-                "rank": rank,
-                "score": score,
-            }
-        )
+        app_rec: dict[str, Any] = {
+            "date": dt_s,
+            "strategy_id": strategy_id,
+            "category": category,
+            "rank": rank,
+            "score": score,
+        }
+        if run_id:
+            app_rec["run_id"] = run_id
+        entry["appearances"].append(app_rec)
 
     for dt_s in keep_dates:
         regime_data = _read_json_file(daily_dir / f"{dt_s}_market_regime.json")
@@ -1527,17 +1797,71 @@ def build_portal_bundle(
             payload, ensure_ascii=False, indent=2, default=str
         ).encode("utf-8")
 
-    # 併入近 30 天 `/stock_ai` 手動查詢紀錄
+    # 併入近 30 天 `/stock_ai` 自選投委會報告（獨立於每日策略與審計績效）
+    custom_raw_reports = _load_custom_committee_reports(root)
+    custom_runs_index: list[dict[str, Any]] = []
+    keep_custom_run_ids: list[str] = []
+    custom_indexed_pairs: set[tuple[str, str]] = set()
+    for raw_c in custom_raw_reports:
+        c_payload = build_custom_run_portal_payload(raw_c, taxonomy_lookup=taxonomy_lookup)
+        c_run_id = str(c_payload["run_id"])
+        keep_custom_run_ids.append(c_run_id)
+        files_to_publish[f"data/custom/{c_run_id}.json"] = json.dumps(
+            c_payload, ensure_ascii=False, indent=2, default=str
+        ).encode("utf-8")
+        custom_runs_index.append(
+            {
+                "run_id": c_run_id,
+                "date": c_payload["date"],
+                "created_at": c_payload["created_at"],
+                "execution_mode_label": c_payload["execution_mode_label"],
+                "stock_ids": c_payload["stock_ids"],
+                "stock_labels": c_payload["stock_labels"],
+                "total_count": len(c_payload["comparison_rows"]),
+                "top_pick_count": len(c_payload["top_picks"]),
+                "watchlist_count": len(c_payload["watchlist"]),
+                "avoid_count": len(c_payload["avoid"]),
+                "market_light": str((c_payload.get("market_overview") or {}).get("light") or ""),
+                "recommended_exposure_pct": c_payload.get("recommended_exposure_pct"),
+            }
+        )
+        for row_c in c_payload["comparison_rows"]:
+            sid_c = str(row_c["stock_id"])
+            custom_indexed_pairs.add((sid_c, str(c_payload["date"])))
+            _add_search_appearance(
+                sid_c,
+                stock_name=str(row_c.get("stock_name") or sid_c),
+                sector=str(row_c.get("sector") or ""),
+                dt_s=str(c_payload["date"]),
+                strategy_id=_MANUAL_QUERY_STRATEGY_ID,
+                category=str(row_c.get("category") or _MANUAL_QUERY_CATEGORY),
+                rank=row_c.get("rank"),
+                score=row_c.get("score") if row_c.get("score") is not None else row_c.get("fundamental_score"),
+                run_id=c_run_id,
+            )
+
+    custom_reports_index_payload = {
+        "updated_at": updated_at,
+        "runs": custom_runs_index,
+    }
+    files_to_publish["data/custom_reports.json"] = json.dumps(
+        custom_reports_index_payload, ensure_ascii=False, indent=2, default=str
+    ).encode("utf-8")
+
+    # 併入近 30 天既有 `/stock_ai` 手動查詢紀錄（若當日已有新版自選投委會紀錄則不重複）
     for sid, m_entry in manual_queries.items():
         tax = taxonomy_lookup.get(sid) or {}
         sname = str(m_entry.get("stock_name") or tax.get("stock_name") or sid)
         sector = str(m_entry.get("sector") or tax.get("sector") or "")
         for q in m_entry.get("queries") or []:
+            q_dt = str(q.get("date") or "")
+            if (sid, q_dt) in custom_indexed_pairs:
+                continue
             _add_search_appearance(
                 sid,
                 stock_name=sname,
                 sector=sector,
-                dt_s=str(q.get("date") or ""),
+                dt_s=q_dt,
                 strategy_id=_MANUAL_QUERY_STRATEGY_ID,
                 category=_MANUAL_QUERY_CATEGORY,
                 rank=None,
@@ -1591,14 +1915,21 @@ def build_portal_bundle(
 
     return {
         "keep_dates": keep_dates,
+        "keep_custom_run_ids": keep_custom_run_ids,
         "manifest": manifest_payload,
         "audit_summary": audit_summary_payload,
+        "custom_reports": custom_reports_index_payload,
         "daily_payloads": daily_payloads,
         "files": files_to_publish,
     }
 
 
-def _write_local_portal_mirror(portal_dir: Path, files: Mapping[str, bytes], keep_dates: set[str]) -> None:
+def _write_local_portal_mirror(
+    portal_dir: Path,
+    files: Mapping[str, bytes],
+    keep_dates: set[str],
+    keep_custom_run_ids: set[str] | None = None,
+) -> None:
     portal_dir.mkdir(parents=True, exist_ok=True)
     for rel_path, content in files.items():
         target = portal_dir / rel_path
@@ -1614,6 +1945,15 @@ def _write_local_portal_mirror(portal_dir: Path, files: Mapping[str, bytes], kee
                     f.unlink()
                 except OSError:
                     pass
+    if keep_custom_run_ids is not None:
+        local_custom_dir = portal_dir / "data" / "custom"
+        if local_custom_dir.is_dir():
+            for f in local_custom_dir.glob("*.json"):
+                if f.stem not in keep_custom_run_ids:
+                    try:
+                        f.unlink()
+                    except OSError:
+                        pass
 
 
 def publish_portal_data(
@@ -1652,12 +1992,19 @@ def publish_portal_data(
                 us_market_summary=us_market_summary,
             )
             keep_dates_set = set(bundle["keep_dates"])
-            _write_local_portal_mirror(portal_mirror_dir, bundle["files"], keep_dates_set)
+            keep_custom_set = set(bundle.get("keep_custom_run_ids") or ())
+            _write_local_portal_mirror(
+                portal_mirror_dir,
+                bundle["files"],
+                keep_dates_set,
+                keep_custom_run_ids=keep_custom_set,
+            )
 
             if dry_run:
                 return {
                     "dry_run": True,
                     "dates_count": len(bundle["keep_dates"]),
+                    "custom_runs_count": len(keep_custom_set),
                     "files_count": len(bundle["files"]),
                     "mirror_dir": str(portal_mirror_dir),
                     "portal_url": get_github_pages_base_url(),
@@ -1666,6 +2013,7 @@ def publish_portal_data(
             sync_res = sync_portal_batch(
                 bundle["files"],
                 keep_daily_dates=keep_dates_set,
+                keep_custom_run_ids=keep_custom_set,
                 commit_message=resolved_msg,
             )
             return {

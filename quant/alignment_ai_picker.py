@@ -706,6 +706,8 @@ async def analyze_candidates(
     stage1_task_type: str = "STAGE1_DIAGNOSIS",
     online_task_type: str = "STAGE1_GROUNDING",
     taxonomy_task_type: str = "TAXONOMY",
+    stage1_master: bool = False,
+    force_sync_cache: bool = False,
 ) -> tuple[dict[str, dict[str, object]], list[tuple[str, str]]]:
     """Sync + diagnose each candidate; one stock failing never aborts the batch.
 
@@ -725,6 +727,7 @@ async def analyze_candidates(
             target_date=target_date,
             stage1_task_type=stage1_task_type,
             taxonomy_task_type=taxonomy_task_type,
+            force_sync_cache=force_sync_cache,
         )
     results: dict[str, dict[str, object]] = {}
     failures: list[tuple[str, str]] = []
@@ -733,14 +736,18 @@ async def analyze_candidates(
         stock_id = str(row.stock_id)
         label = f"{stock_id} {getattr(row, 'stock_name', '')}"
         try:
-            await asyncio.to_thread(cache.check_and_sync_stock, stock_id, False)
+            await asyncio.to_thread(cache.check_and_sync_stock, stock_id, force_sync_cache)
             report = await analyzer.run_full_diagnosis(
                 stock_id,
                 force_ai=force_ai,
                 publish_war_room=publish_all,
                 **_supported_kwargs(
                     analyzer.run_full_diagnosis,
-                    {"task_type": online_task_type, "taxonomy_task_type": taxonomy_task_type},
+                    {
+                        "master": stage1_master,
+                        "task_type": online_task_type,
+                        "taxonomy_task_type": taxonomy_task_type,
+                    },
                 ),
             )
             snapshot = await asyncio.to_thread(
@@ -763,7 +770,7 @@ async def analyze_candidates(
             "summary": report.summary_json or report.ai_text,
         }
         print(f"[{position}/{total}] {label} ✓ cached={report.cached}")
-        if not report.cached and position < total:
+        if not report.cached and position < total and call_interval > 0:
             await asyncio.sleep(call_interval)  # stay under the free-tier RPM
     return results, failures
 
@@ -781,6 +788,7 @@ async def _analyze_candidates_batch(
     timeout_seconds: float | None = None,
     stage1_task_type: str = "STAGE1_DIAGNOSIS",
     taxonomy_task_type: str = "TAXONOMY",
+    force_sync_cache: bool = False,
 ) -> tuple[dict[str, dict[str, object]], list[tuple[str, str]]]:
     results: dict[str, dict[str, object]] = {}
     failures: list[tuple[str, str]] = []
@@ -798,7 +806,7 @@ async def _analyze_candidates_batch(
         close = _parse_optional_num(getattr(row, "close", None))
         closes[stock_id] = close
         try:
-            await asyncio.to_thread(cache.check_and_sync_stock, stock_id, False)
+            await asyncio.to_thread(cache.check_and_sync_stock, stock_id, force_sync_cache)
             prep = await analyzer.prepare_diagnosis_context(
                 stock_id,
                 force_ai=force_ai,
@@ -1057,9 +1065,11 @@ def enforce_cio_portfolio_constraints(
     recommended_total_exposure_pct: float | int | None,
     market_light: str,
     taxonomy_records: Mapping[str, Mapping[str, Any]] | None = None,
+    enforce_sector_weight_cap: bool = True,
 ) -> list[dict]:
     """CIO 終審後組合層風險總控：
-    1) 依標準產業碼 (canonical_sector_key) 控管單一產業合併曝險上限（紅燈 15%、黃燈 30%、綠燈 50%）。
+    1) 依標準產業碼 (canonical_sector_key) 控管單一產業合併曝險上限（紅燈 15%、黃燈 30%、綠燈 50%）；
+       當 `enforce_sector_weight_cap=False`（自選多股同業比較模式）時，不強制歸零權重，僅附加集中度軟提醒。
     2) 鎖定單層主動波段資金池口徑：確保所有標的權重加總 <= recommended_total_exposure_pct
        （呼叫端須先以 `resolve_effective_total_exposure_pct()` 與系統燈號上限取小）。
     """
@@ -1117,8 +1127,22 @@ def enforce_cio_portfolio_constraints(
         used = sector_used.get(canon, 0)
         rem = max(0, sector_cap - used)
         if w_cur > rem:
-            _set_w(p, rem, f"同標準產業({canon})曝險上限 {sector_cap}%，權重由 {w_cur}% 降載至 {rem}%")
-            w_cur = rem
+            if enforce_sector_weight_cap:
+                _set_w(p, rem, f"同標準產業({canon})曝險上限 {sector_cap}%，權重由 {w_cur}% 降載至 {rem}%")
+                w_cur = rem
+            else:
+                soft_note = f"同產業({canon})多檔比較中，實戰合併配置建議不高於 {sector_cap}%"
+                aud = p.get("audit")
+                if isinstance(aud, dict):
+                    gnotes = list(aud.get("Guard_Notes") or [])
+                    if soft_note not in gnotes:
+                        gnotes.append(soft_note)
+                    aud["Guard_Notes"] = gnotes
+                if sid in audit_records and isinstance(audit_records[sid], dict):
+                    g2 = list(audit_records[sid].get("Guard_Notes") or [])
+                    if soft_note not in g2:
+                        g2.append(soft_note)
+                    audit_records[sid]["Guard_Notes"] = g2
         sector_used[canon] = used + w_cur
 
     # 2) 總曝險不超過 recommended_total_exposure_pct（單層口徑不變量）
@@ -1369,6 +1393,11 @@ _QUALITY_LENS_REBOUND = (
     "2. 【豁免 17MA 下彎與戰略擴產負 FCF】：回踩長均線之反彈股 17MA 必為下彎，且高成長股投入 CapEx 擴產（`STRATEGIC_CAPEX_EXPANSION`）屬良性資本支出，請選出基本面最硬的錯殺真龍頭，交棒給獨立紅軍風控官與首席投資長（CIO）決定右腳卡位或分批低接劇本！"
 )
 
+_QUALITY_LENS_CUSTOM = (
+    "1. 【自選標的全面健診與跨股比較視角】：本批為使用者主動指定之研究標的，未必已通過均線多頭排列或長均線反彈篩選（可能處於強勢上攻、區間整理、高檔回檔或空頭走弱格局）。請依各股實際均線位階、量價籌碼與財報基本面客觀評價，切勿預設其皆為多頭起漲股。\n"
+    "2. 【橫向排序與實戰價值】：多股比較時請在 `cross_stock_pk_reasoning` 明確指出各股在獲利成長、估值安全邊際、籌碼底氣與技術位階的優劣差異與優先序；對基本面紮實且值得進場評估之標的送入 `quality_picks` 交由獨立紅軍風控官與首席投資長（CIO）定出作戰劇本，對體質弱或風險顯著者如實歸入 `watchlist` 或 `avoid` 並說明原因。"
+)
+
 
 def parse_quality_selection_json(raw: str, valid_ids: set[str], max_top: int) -> dict | None:
     """解析 AI #2 (`quality_selection`) 回傳之結構化 JSON。"""
@@ -1493,7 +1522,13 @@ async def run_quality_selection(
     """SASD v7.0 Agent 2：跨股產業研究總監（原生 response_schema + 大盤摘要感知）。"""
     from ai_committee_schemas import QualitySelectionResponse
 
-    lens = _QUALITY_LENS_REBOUND if (selection_mode or "").strip().lower() == "rebound" else _QUALITY_LENS_TREND
+    mode_norm = (selection_mode or "").strip().lower()
+    if mode_norm == "rebound":
+        lens = _QUALITY_LENS_REBOUND
+    elif mode_norm == "custom":
+        lens = _QUALITY_LENS_CUSTOM
+    else:
+        lens = _QUALITY_LENS_TREND
     regime_brief = (
         str(market_regime.get("summary") or market_regime.get("light") or "🟡黃燈（無詳細大盤摘要）")
         if isinstance(market_regime, Mapping)
@@ -1962,7 +1997,9 @@ def _resolve_single_fastpath_quality_grade(
     s1_obj: Mapping[str, object],
     s1_score: float,
 ) -> str:
-    """單股快速通道評級分流：高分歸 S_TIER_CORE；防禦／金融高息價值股分流 A_TIER_DEFENSIVE。"""
+    """單股快速通道評級分流：低分歸 B_TIER_CAUTION；高分歸 S_TIER_CORE；防禦／金融高息價值股分流 A_TIER_DEFENSIVE。"""
+    if s1_score < 70:
+        return "B_TIER_CAUTION"
     if s1_score >= 82:
         return "S_TIER_CORE"
     sid = str(row.get("stock_id") or "").strip()
@@ -2024,6 +2061,14 @@ async def execute_v61_quality_and_strategic_pipeline(
     timeout_seconds: float | None = None,
     selection_mode: str = "trend",
     dry_run: bool = False,
+    prices_override: pd.DataFrame | None = None,
+    enforce_sector_cap_enabled: bool = True,
+    enforce_sector_weight_cap: bool = True,
+    include_personal_exposure: bool = True,
+    bypass_single_low_score_gate: bool = False,
+    record_signal_audit: bool = True,
+    task_type_prefix: str | None = None,
+    on_progress: object | None = None,
 ) -> tuple[dict | None, dict[str, dict[str, object]], str, str]:
     """SASD v6.1 雙階段跨股決策管線：
     1. AI #2 (`run_quality_selection`)：從 Stage 1 合格候選股中選出 Top 3~5 檔真績優股（選股與擇時解耦）。
@@ -2043,14 +2088,37 @@ async def execute_v61_quality_and_strategic_pipeline(
     from taxonomy_service import build_sector_metrics_from_prices
     from taishin_portfolio_service import evaluate_candidate_exposure, load_portfolio_exposure_inputs
 
-    is_rebound = (selection_mode or "").strip().lower() == "rebound"
-    q_task_type = "REBOUND_QUALITY_SELECT" if is_rebound else "AI_PICK_QUALITY_SELECT"
-    s_task_type = "REBOUND_STRATEGIC_LAYOUT" if is_rebound else "AI_PICK_STRATEGIC_LAYOUT"
+    async def _emit_progress(stage_key: str, detail: str = "") -> None:
+        if callable(on_progress):
+            try:
+                maybe_coro = on_progress(stage_key, detail)
+                if asyncio.iscoroutine(maybe_coro):
+                    await maybe_coro
+            except Exception:  # noqa: BLE001
+                logger.debug("Progress callback ignored error at %s", stage_key, exc_info=True)
 
-    prices = _load_prices_for_audit(daily_dir, target_date)
-    holdings, holding_prices = await asyncio.to_thread(
-        load_portfolio_exposure_inputs, daily_dir, _taxonomy_sector_resolver(config)
+    is_rebound = (selection_mode or "").strip().lower() == "rebound"
+    if task_type_prefix:
+        prefix = str(task_type_prefix).strip().upper()
+        q_task_type = f"{prefix}_QUALITY_SELECT"
+        rt_task_type_resolved = f"{prefix}_RED_TEAM"
+        s_task_type = f"{prefix}_STRATEGIC_LAYOUT"
+    else:
+        q_task_type = "REBOUND_QUALITY_SELECT" if is_rebound else "AI_PICK_QUALITY_SELECT"
+        rt_task_type_resolved = "REBOUND_RED_TEAM" if is_rebound else "AI_PICK_RED_TEAM"
+        s_task_type = "REBOUND_STRATEGIC_LAYOUT" if is_rebound else "AI_PICK_STRATEGIC_LAYOUT"
+
+    prices = (
+        prices_override
+        if (prices_override is not None and not prices_override.empty)
+        else _load_prices_for_audit(daily_dir, target_date)
     )
+    if include_personal_exposure:
+        holdings, holding_prices = await asyncio.to_thread(
+            load_portfolio_exposure_inputs, daily_dir, _taxonomy_sector_resolver(config)
+        )
+    else:
+        holdings, holding_prices = [], {}
     close_map: dict[str, float] = {}
     if prices is not None and not prices.empty:
         u_metrics = build_sector_metrics_from_prices(prices)
@@ -2134,7 +2202,8 @@ async def execute_v61_quality_and_strategic_pipeline(
         s1_score = _parse_optional_num(s1_obj.get("score")) if isinstance(s1_obj, Mapping) else None
         s1_tp = s1_obj.get("trade_plan") if isinstance(s1_obj, Mapping) and isinstance(s1_obj.get("trade_plan"), Mapping) else {}
         s1_tactic = str(s1_tp.get("tactical_type") or "")
-        if (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic):
+        is_low_score_or_caution = (s1_score is not None and s1_score < 70) or ("觀望避開" in s1_tactic)
+        if is_low_score_or_caution and not bypass_single_low_score_gate:
             reason_fp = (
                 "單股前置門檻攔截："
                 + (f"單股基本面體質分 {int(s1_score)} < 70" if (s1_score is not None and s1_score < 70) else "")
@@ -2148,15 +2217,30 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "avoid": [],
             }
             q_model_ver = "single-fastpath-gate"
-        elif s1_score is not None and s1_score >= 70:
+        elif (s1_score is not None and s1_score >= 70) or bypass_single_low_score_gate:
+            eff_s1_score = float(s1_score) if s1_score is not None else 60.0
             hf = s1_obj.get("handoff_for_committee") if isinstance(s1_obj.get("handoff_for_committee"), Mapping) else {}
             flags = [str(x).strip() for x in (hf.get("red_flags_to_verify") or []) if str(x).strip()] if isinstance(hf.get("red_flags_to_verify"), list) else []
             if not flags and isinstance(s1_obj.get("risks"), list):
                 flags = [str(x).strip() for x in s1_obj["risks"][:2] if str(x).strip()]
+            if is_low_score_or_caution or s1_score is None:
+                caution_flag = (
+                    f"單股基本面體質分偏低（{int(eff_s1_score)} 分"
+                    + ("／原診斷評定觀望避開" if "觀望避開" in s1_tactic else "")
+                    + "），請獨立紅軍風控官從嚴檢視基本面破綻、籌碼風險與是否應否決觀望"
+                )
+                flags = [caution_flag, *flags]
             g_dict = s1_obj.get("guidance") if isinstance(s1_obj.get("guidance"), Mapping) else {}
             q_parsed = {
-                "cross_stock_pk_reasoning": f"單股快速通道（僅 {only_sid} {only_sname} 1 檔，單股基本面體質分 {int(s1_score)} >= 70 通過門檻，直接交棒獨立紅軍風控官與首席投資長（CIO）深度審查）。",
-                "selection_summary": str(s1_obj.get("verdict") or f"{only_sid} {only_sname} 通過單股基本面體質門檻"),
+                "cross_stock_pk_reasoning": (
+                    f"單股直通深度審查（僅 {only_sid} {only_sname} 1 檔，基本面體質分 {int(eff_s1_score)} 分，"
+                    + (
+                        "體質分偏低，交棒獨立紅軍風控官與首席投資長從嚴審查風險）。"
+                        if is_low_score_or_caution or s1_score is None
+                        else "直接交棒獨立紅軍風控官與首席投資長深度審查）。"
+                    )
+                ),
+                "selection_summary": str(s1_obj.get("verdict") or f"{only_sid} {only_sname} 進入投資委員會深度審查"),
                 "quality_picks": [
                     {
                         "rank": 1,
@@ -2171,8 +2255,8 @@ async def execute_v61_quality_and_strategic_pipeline(
                         ),
                         "stage1_valuation_band_twd": str(hf.get("valuation_band_twd") or "").strip(),
                         "stage1_catalyst_timeline": str(hf.get("catalyst_timeline") or "").strip(),
-                        "quality_score": int(s1_score),
-                        "quality_grade": _resolve_single_fastpath_quality_grade(only_row, s1_obj, s1_score),
+                        "quality_score": int(eff_s1_score),
+                        "quality_grade": _resolve_single_fastpath_quality_grade(only_row, s1_obj, eff_s1_score),
                         "outlook_verdict": str(g_dict.get("verdict") or "待驗證"),
                         "fundamental_moat_and_catalysts": str(s1_obj.get("verdict") or "") + "｜" + str(s1_obj.get("fcf_and_roe") or ""),
                         "chip_and_institutional_backing": str(s1_obj.get("chip_and_dividend") or ""),
@@ -2183,9 +2267,10 @@ async def execute_v61_quality_and_strategic_pipeline(
                 "watchlist": [],
                 "avoid": [],
             }
-            q_model_ver = "single-fastpath-pass"
+            q_model_ver = "single-fastpath-caution" if (is_low_score_or_caution or s1_score is None) else "single-fastpath-pass"
 
     if q_parsed is None:
+        await _emit_progress("quality_select", "產業研究總監跨股比較與選拔中…")
         q_meta = await run_quality_selection(
             quality_dossiers,
             max_top=max_top,
@@ -2203,13 +2288,14 @@ async def execute_v61_quality_and_strategic_pipeline(
         if q_parsed is None:
             return None, {}, q_raw, q_model_ver
 
-    # 同產業最多 2 檔控管
+    # 同產業最多 2 檔控管（自選多股比較模式可透過 enforce_sector_cap_enabled=False 放寬同業 PK）
     temp_dec = {
         "top_picks": q_parsed["quality_picks"],
         "watchlist": q_parsed["watchlist"],
         "avoid": q_parsed["avoid"],
     }
-    temp_dec = enforce_sector_cap(temp_dec, analyzed)
+    if enforce_sector_cap_enabled:
+        temp_dec = enforce_sector_cap(temp_dec, analyzed)
     quality_picks = temp_dec["top_picks"]
     watchlist_items = temp_dec["watchlist"]
     avoid_items = temp_dec["avoid"]
@@ -2233,14 +2319,18 @@ async def execute_v61_quality_and_strategic_pipeline(
                     _qp["stage1_catalyst_timeline"] = str(_hf_q.get("catalyst_timeline") or "").strip()
 
     if not quality_picks:
+        from ai_committee_schemas import sanitize_public_text as _sanitize_empty_txt
+
         empty_decision = {
             "market_light": str((market_regime or {}).get("light", "")),
             "market_comment": q_parsed.get("selection_summary") or (NO_PICK_MESSAGE + "（跨股體質選拔無合格標的）。"),
+            "cross_stock_pk_reasoning": _sanitize_empty_txt(q_parsed.get("cross_stock_pk_reasoning") or ""),
+            "selection_summary": _sanitize_empty_txt(q_parsed.get("selection_summary") or ""),
             "top_picks": [],
             "watchlist": watchlist_items,
             "avoid": avoid_items,
         }
-        if bool(_cfg(config, "enable_signal_audit", False)) and not dry_run:
+        if record_signal_audit and bool(_cfg(config, "enable_signal_audit", False)) and not dry_run:
             _record_v62_decision_signals(
                 config=config,
                 output_root=daily_dir.parent,
@@ -2458,7 +2548,8 @@ async def execute_v61_quality_and_strategic_pipeline(
         lookback_days=30,
     )
     qp_ids = {str(it["stock_id"]) for it in quality_picks}
-    rt_task_type = "REBOUND_RED_TEAM" if is_rebound else "AI_PICK_RED_TEAM"
+    rt_task_type = rt_task_type_resolved
+    await _emit_progress("red_team", "獨立紅軍風控官壓力測試與節奏診斷中…")
     rt_meta = await run_red_team_challenge(
         strategic_blocks,
         cross_stock_pk_reasoning=str(q_parsed.get("cross_stock_pk_reasoning") or ""),
@@ -2497,6 +2588,7 @@ async def execute_v61_quality_and_strategic_pipeline(
     red_team_block = "\n".join(rt_lines)
 
     # Step 3: 呼叫 Agent 4 CIO (`run_strategic_entry_planner`) 匯流所有情報拍板 5 種動態劇本
+    await _emit_progress("cio", "首席投資長終審裁決與擬定掛單計畫中…")
     s_meta = await run_strategic_entry_planner(
         strategic_blocks,
         model=model,
@@ -2591,8 +2683,10 @@ async def execute_v61_quality_and_strategic_pipeline(
                 demote_entry = {
                     "stock_id": sid,
                     "stock_name": str(q_item.get("stock_name") or ""),
-                    "reason": f"【CIO/投委會否決降級】{val_res['demote_reason']}"
+                    "reason": f"【首席投資長／投委會否決降級】{val_res['demote_reason']}"
                     + (f"｜{committee_debate_summary}" if committee_debate_summary else ""),
+                    "red_team_severity": str(rt_ch.get("kill_switch_severity") or ""),
+                    "timing_regime": str(rt_ch.get("timing_regime") or ""),
                 }
                 if val_res["demote_bucket"] == "avoid":
                     avoid_items.append(demote_entry)
@@ -2602,8 +2696,6 @@ async def execute_v61_quality_and_strategic_pipeline(
                     {
                         **demote_entry,
                         "sector": str(q_item.get("sector") or ""),
-                        "red_team_severity": str(rt_ch.get("kill_switch_severity") or ""),
-                        "timing_regime": str(rt_ch.get("timing_regime") or ""),
                     }
                 )
                 continue
@@ -2834,6 +2926,7 @@ async def execute_v61_quality_and_strategic_pipeline(
         recommended_total_exposure_pct=rec_exp_pct,
         market_light=resolved_light,
         taxonomy_records=_tax_records,
+        enforce_sector_weight_cap=enforce_sector_weight_cap,
     )
     # 若組合層風控將部分標的降載歸零為 WAIT_OBSERVE，須再次重排確保有積極權重者優先於 0% 標的
     top_picks_final = [p for _, p in sorted(enumerate(top_picks_final), key=_final_pick_sort_key)]
@@ -2857,13 +2950,15 @@ async def execute_v61_quality_and_strategic_pipeline(
         "recommended_total_exposure_pct": rec_exp_pct,
         "exposure_guard_note": exposure_guard_note,
         "market_comment": m_comment,
+        "cross_stock_pk_reasoning": sanitize_public_text(q_parsed.get("cross_stock_pk_reasoning") or ""),
+        "selection_summary": sanitize_public_text(q_parsed.get("selection_summary") or ""),
         "top_picks": top_picks_final,
         "watchlist": watchlist_items,
         "avoid": avoid_items,
     }
 
     # 訊號留痕寫入 signal_audit.db（SASD v7.0：支援彈性劇本、反事實結算與 CIO_VETO 獨立追蹤）
-    if bool(_cfg(config, "enable_signal_audit", False)) and not dry_run:
+    if record_signal_audit and bool(_cfg(config, "enable_signal_audit", False)) and not dry_run:
         _record_v62_decision_signals(
             config=config,
             output_root=daily_dir.parent,
@@ -4923,6 +5018,472 @@ def run_nightly_ai_from_cli(
         f"alignment_rc={align_rc}｜rebound_rc={rebound_rc}｜總耗時 {total_sec:.1f}s。"
     )
     return 0 if (align_rc == 0 and rebound_rc == 0) else 1
+
+
+# --------------------------------------------------------------------------- #
+# Custom /stock_ai On-Demand Committee Pipeline (Single or Multi-Stock PK)
+# --------------------------------------------------------------------------- #
+def _describe_custom_ma_state(latest_row: Mapping[str, object]) -> str:
+    """當自選標的未符合五線起漲訊號時，以客觀均線位階描述其技術結構。"""
+    close_v = _parse_optional_num(latest_row.get("close"))
+    ma17 = _parse_optional_num(latest_row.get("MA17"))
+    ma45 = _parse_optional_num(latest_row.get("MA45"))
+    ma117 = _parse_optional_num(latest_row.get("MA117"))
+    ma189 = _parse_optional_num(latest_row.get("MA189"))
+    if close_v is None:
+        return "自選健診（無近期收盤資料）"
+    if all(v is not None for v in (ma17, ma45, ma117, ma189)):
+        if close_v >= ma17 >= ma45 >= ma117 >= ma189:  # type: ignore[operator]
+            return "自選健診｜多頭排列（非當日起漲訊號）"
+        if close_v < ma17 and close_v < ma45 and ma45 < ma117:  # type: ignore[operator]
+            return "自選健診｜空頭排列弱勢"
+    if ma17 is not None and ma45 is not None:
+        if close_v >= ma17 and close_v >= ma45:
+            return "自選健診｜月季線上偏多整理"
+        if close_v < ma17 and close_v >= ma45:
+            return "自選健診｜跌破月線回測季線"
+        if close_v < ma45:
+            return "自選健診｜季線下回檔整理"
+    return "自選健診｜一般均線位階"
+
+
+def load_custom_prices_dataframe(
+    stock_ids: Sequence[str],
+    *,
+    target_date: date,
+    daily_dir: Path,
+    config: Mapping[str, object],
+    loader: object | None = None,
+    lookback_days: int = 430,
+) -> pd.DataFrame:
+    """三層本地優先日線載入器：1) 本地資料湖 -> 2) 最新 daily/*_prices.csv -> 3) FinMind 即時補抓。"""
+    req_ids = [str(s).strip() for s in stock_ids if str(s).strip()]
+    benchmark_id = str(_cfg(config, "market_benchmark_id", "TAIEX")).strip() or "TAIEX"
+    query_ids: list[str] = []
+    for sid in (*req_ids, benchmark_id, "TAIEX", "0050"):
+        if sid and sid not in query_ids:
+            query_ids.append(sid)
+
+    start_iso = (target_date - timedelta(days=lookback_days)).isoformat()
+    end_iso = target_date.isoformat()
+    frames: list[pd.DataFrame] = []
+    found_ids: set[str] = set()
+
+    # Layer 1: 本地資料湖 data/market_lake.sqlite3
+    lake_raw = str(_cfg(config, "market_lake_db_path", "data/market_lake.sqlite3") or "data/market_lake.sqlite3")
+    lake_path = Path(lake_raw)
+    if not lake_path.is_absolute():
+        lake_path = _ROOT / lake_path
+    if lake_path.is_file():
+        try:
+            from market_lake import MarketLakeStore
+
+            store = MarketLakeStore(lake_path)
+            lake_df = store.load_bars_dataframe(
+                start_iso,
+                end_iso,
+                stock_ids=query_ids,
+                adjusted=True,
+                include_delisted=True,
+            )
+            if lake_df is not None and not lake_df.empty and "stock_id" in lake_df.columns:
+                lake_df["stock_id"] = lake_df["stock_id"].astype(str).str.strip()
+                frames.append(lake_df)
+                found_ids.update(lake_df["stock_id"].dropna().unique().tolist())
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("MarketLake load skipped for custom stock_ai: %s", exc)
+
+    # Layer 2: 最新本地 daily/*_prices.csv（補齊缺漏標的與 TAIEX 基準）
+    missing_for_csv = [sid for sid in query_ids if sid not in found_ids]
+    if missing_for_csv:
+        csv_df = _load_prices_for_audit(daily_dir, target_date)
+        if csv_df is not None and not csv_df.empty and "stock_id" in csv_df.columns:
+            sub = csv_df.loc[csv_df["stock_id"].isin(missing_for_csv)].copy()
+            if not sub.empty:
+                frames.append(sub)
+                found_ids.update(sub["stock_id"].dropna().unique().tolist())
+
+    # Layer 3: FinMind 即時補抓（僅針對仍缺漏之使用者指定標的）
+    missing_req = [sid for sid in req_ids if sid not in found_ids]
+    if missing_req and loader is not None and hasattr(loader, "taiwan_stock_daily"):
+        for sid in missing_req:
+            try:
+                raw_df = loader.taiwan_stock_daily(
+                    stock_id=sid,
+                    start_date=start_iso,
+                    end_date=end_iso,
+                    timeout=REQUEST_TIMEOUT_SECONDS,
+                )
+                if isinstance(raw_df, pd.DataFrame) and not raw_df.empty:
+                    raw_df = raw_df.copy()
+                    raw_df["stock_id"] = sid
+                    frames.append(raw_df)
+                    found_ids.add(sid)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("FinMind fallback price fetch failed for %s: %s", sid, exc)
+
+    if not frames:
+        return pd.DataFrame()
+    combined = pd.concat(frames, ignore_index=True, sort=False)
+    combined["stock_id"] = combined["stock_id"].astype(str).str.strip()
+    if "date" in combined.columns:
+        combined = combined.sort_values(["stock_id", "date"]).drop_duplicates(
+            subset=["stock_id", "date"], keep="last"
+        )
+    return combined.reset_index(drop=True)
+
+
+def build_custom_candidates_frame(
+    stock_ids: Sequence[str],
+    prices_df: pd.DataFrame | None,
+    cache: FundamentalCacheManager,
+    *,
+    target_date: date,
+) -> pd.DataFrame:
+    """將使用者指定標的與其日線歷史組裝為與夜間投委會相容的候選 DataFrame。"""
+    from finmind_stock_scanner import classify_latest_signal, describe_ma17_trend
+
+    rows: list[dict[str, object]] = []
+    for raw_sid in stock_ids:
+        sid = str(raw_sid).strip()
+        if not sid:
+            continue
+        stock_name = ""
+        industry = ""
+        market = ""
+        try:
+            stock_name, industry = cache._get_stock_basic_info(sid)  # noqa: SLF001
+        except Exception:  # noqa: BLE001
+            stock_name, industry = "", ""
+
+        sub = (
+            prices_df.loc[prices_df["stock_id"].astype(str) == sid].copy()
+            if (prices_df is not None and not prices_df.empty and "stock_id" in prices_df.columns)
+            else pd.DataFrame()
+        )
+        row_data: dict[str, object] = {
+            "stock_id": sid,
+            "stock_name": stock_name or sid,
+            "industry_category": industry or "",
+            "market": market,
+            "close": None,
+            "MA3": None,
+            "MA17": None,
+            "MA45": None,
+            "MA117": None,
+            "MA189": None,
+            "gap_percent": None,
+            "ma17_trend": "",
+            "signal": "自選健診",
+            "vol_lots": "",
+            "vol_ma5_lots": "",
+            "vol_ma20_lots": "",
+            "vol_status": "-",
+            "is_new": False,
+            "streak": 1,
+            "daily_status": "自選健診",
+            "scan_date": target_date.isoformat(),
+        }
+        if not sub.empty:
+            if not stock_name and "stock_name" in sub.columns:
+                non_empty = sub["stock_name"].dropna().astype(str).str.strip()
+                non_empty = non_empty[non_empty != ""]
+                if not non_empty.empty:
+                    row_data["stock_name"] = non_empty.iloc[-1]
+            if not industry and "industry_category" in sub.columns:
+                non_empty_ind = sub["industry_category"].dropna().astype(str).str.strip()
+                non_empty_ind = non_empty_ind[non_empty_ind != ""]
+                if not non_empty_ind.empty:
+                    row_data["industry_category"] = non_empty_ind.iloc[-1]
+            if "market" in sub.columns:
+                non_empty_mkt = sub["market"].dropna().astype(str).str.strip()
+                non_empty_mkt = non_empty_mkt[non_empty_mkt != ""]
+                if not non_empty_mkt.empty:
+                    row_data["market"] = non_empty_mkt.iloc[-1]
+
+            try:
+                analyzed = add_moving_averages(sub)
+                latest = analyzed.iloc[-1]
+                for col in ("close", "MA3", "MA17", "MA45", "MA117", "MA189"):
+                    if col in analyzed.columns:
+                        val = _parse_optional_num(latest.get(col))
+                        row_data[col] = round(val, 2) if val is not None else None
+                ma17_v = _parse_optional_num(row_data["MA17"])
+                ma45_v = _parse_optional_num(row_data["MA45"])
+                if ma17_v is not None and ma45_v is not None and ma45_v > 0:
+                    row_data["gap_percent"] = round((ma17_v - ma45_v) / ma45_v * 100.0, 2)
+                if "MA17" in analyzed.columns:
+                    row_data["ma17_trend"] = describe_ma17_trend(analyzed["MA17"])
+                vol_metrics = _extract_latest_volume_metrics(analyzed)
+                row_data.update(vol_metrics)
+                sig_info = classify_latest_signal(analyzed)
+                if isinstance(sig_info, Mapping) and sig_info.get("signal"):
+                    row_data["signal"] = str(sig_info["signal"])
+                else:
+                    row_data["signal"] = _describe_custom_ma_state(row_data)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Failed to compute MA metrics for custom stock %s: %s", sid, exc)
+        rows.append(row_data)
+    return pd.DataFrame(rows)
+
+
+async def run_custom_committee_pipeline(
+    stock_ids: Sequence[str],
+    *,
+    config: Mapping[str, object] | None = None,
+    config_path: Path = Path("finmind_scanner.json"),
+    online_mode: bool = False,
+    force_refresh: bool = False,
+    target_date: date | None = None,
+    output_dir: Path | None = None,
+    cache: FundamentalCacheManager | None = None,
+    analyzer: FundamentalAnalyzer | None = None,
+    on_progress: object | None = None,
+    publish_war_rooms: bool = True,
+) -> dict[str, Any]:
+    """對使用者自選之單股或多股執行完整投資委員會分析（完全隔離於官方榜單與審計績效）。"""
+    t0 = time.monotonic()
+    cfg = dict(config) if config is not None else load_scan_config(config_path)
+    as_of = target_date or _today_in_taipei()
+    output_root = output_dir or Path(str(_cfg(cfg, "output_directory", "finmind_reports")))
+    daily_dir = output_root / "daily"
+
+    clean_ids: list[str] = []
+    for raw in stock_ids:
+        sid = str(raw).strip()
+        if sid and sid not in clean_ids:
+            clean_ids.append(sid)
+    if not clean_ids:
+        raise ValueError("stock_ids 不可為空。")
+
+    async def _emit(stage_key: str, msg: str) -> None:
+        if callable(on_progress):
+            try:
+                maybe = on_progress(stage_key, msg)
+                if asyncio.iscoroutine(maybe):
+                    await maybe
+            except Exception:  # noqa: BLE001
+                logger.debug("Custom pipeline progress callback ignored error at %s", stage_key, exc_info=True)
+
+    use_batch = not bool(online_mode)
+    _, _, batch_poll = resolve_batch_settings(cfg, use_batch)
+    batch_timeout = resolve_batch_timeout(cfg)
+    portfolio_model = get_vertex_batch_stage2_model() if use_batch else get_vertex_stage2_model()
+
+    limiter = FinMindRequestLimiter(
+        output_root / ".state" / "finmind_request_history.sqlite3",
+        int(_cfg(cfg, "max_requests_per_hour", 540)),
+        float(_cfg(cfg, "min_request_interval_seconds", 6.7)),
+    )
+    resolved_cache = cache or FundamentalCacheManager()
+    if hasattr(resolved_cache, "enable_batch_mode"):
+        resolved_cache.enable_batch_mode()
+    resolved_analyzer = analyzer or FundamentalAnalyzer(resolved_cache)
+
+    await _emit("sync", "載入日線結構與同步基本面快取中…")
+    with _rate_limit_finmind_http_requests(limiter, only_hosts=FINMIND_HOSTS):
+        prices_df = await asyncio.to_thread(
+            load_custom_prices_dataframe,
+            clean_ids,
+            target_date=as_of,
+            daily_dir=daily_dir,
+            config=cfg,
+            loader=getattr(resolved_cache, "_finmind", None),
+        )
+        candidates = await asyncio.to_thread(
+            build_custom_candidates_frame,
+            clean_ids,
+            prices_df,
+            resolved_cache,
+            target_date=as_of,
+        )
+        candidates = await asyncio.to_thread(
+            enrich_with_taxonomy,
+            candidates,
+            cfg,
+            as_of,
+            task_type="STOCK_AI_TAXONOMY",
+        )
+        market_regime = await asyncio.to_thread(
+            fetch_or_load_market_regime,
+            daily_directory=daily_dir,
+            as_of=as_of,
+            loader=getattr(resolved_cache, "_finmind", None),
+            benchmark_id=str(_cfg(cfg, "market_benchmark_id", "TAIEX")),
+            enable_dual_index_router=bool(_cfg(cfg, "enable_dual_index_regime_router", True)),
+        )
+        await _emit(
+            "stage1",
+            "基本面審計師分析中（即時模式）…" if online_mode else "基本面審計師批次分析中…",
+        )
+        results, failures = await analyze_candidates(
+            candidates,
+            resolved_cache,
+            resolved_analyzer,
+            force_ai=force_refresh,
+            publish_all=False,
+            call_interval=0.5 if online_mode else float(_cfg(cfg, "ai_picker_call_interval_seconds", DEFAULT_CALL_INTERVAL_SECONDS)),
+            use_vertex_batch=use_batch,
+            poll_interval=batch_poll,
+            timeout_seconds=batch_timeout,
+            target_date=as_of,
+            stage1_task_type="STOCK_AI_STAGE1_DIAGNOSIS",
+            online_task_type="STOCK_AI_STAGE1_DIAGNOSIS",
+            taxonomy_task_type="STOCK_AI_TAXONOMY",
+            stage1_master=bool(online_mode),
+            force_sync_cache=bool(force_refresh),
+        )
+
+    analyzed = candidates.loc[candidates["stock_id"].isin(results.keys())].reset_index(drop=True)
+    if analyzed.empty:
+        reason_str = "；".join(f"{sid}: {msg}" for sid, msg in failures) or "所有指定標的皆無法完成基本面分析"
+        raise RuntimeError(f"自選分析失敗：{reason_str}")
+
+    # 收集單股基本面摘要與系統硬傷軟性警示（不做 Stage 0 靜默踢除，完整交由紅軍與 CIO 審查）
+    stage1_summaries: dict[str, dict[str, Any]] = {}
+    row_map = _row_lookup(analyzed)
+    for sid, res_data in results.items():
+        s1_raw = str(res_data.get("summary") or "").strip()
+        try:
+            s1_parsed = json.loads(s1_raw) if s1_raw else {}
+            if not isinstance(s1_parsed, dict):
+                s1_parsed = {}
+        except (json.JSONDecodeError, ValueError):
+            s1_parsed = {}
+        hard_warnings: list[str] = []
+        try:
+            metrics = await asyncio.to_thread(resolved_analyzer.get_hard_screen_metrics, str(sid))
+            row_m = row_map.get(str(sid), {})
+            vol_v = _parse_optional_num(row_m.get("vol_lots"))
+            if vol_v is not None:
+                metrics["vol_lots"] = vol_v
+            close_v = _parse_optional_num(row_m.get("close"))
+            if close_v is not None and close_v > 0:
+                metrics.setdefault("close", close_v)
+                if vol_v is not None:
+                    metrics.setdefault("turnover_twd", vol_v * close_v * 1000.0)
+            hard_warnings = build_hard_warnings(metrics)
+        except Exception:  # noqa: BLE001
+            hard_warnings = []
+        stage1_summaries[str(sid)] = {
+            "score": _parse_optional_num(s1_parsed.get("score")),
+            "verdict": str(s1_parsed.get("verdict") or "").strip(),
+            "highlights": list(s1_parsed.get("highlights") or [])[:4] if isinstance(s1_parsed.get("highlights"), list) else [],
+            "risks": list(s1_parsed.get("risks") or [])[:4] if isinstance(s1_parsed.get("risks"), list) else [],
+            "hard_warnings": hard_warnings,
+            "cached": bool(getattr(res_data.get("report"), "cached", False)),
+        }
+
+    decision, audit_records, raw_text, portfolio_model_version = (
+        await execute_v61_quality_and_strategic_pipeline(
+            analyzed,
+            cfg,
+            target_date=as_of,
+            daily_dir=daily_dir,
+            cache=resolved_cache,
+            analyzer=resolved_analyzer,
+            stage1_results=results,
+            market_regime=market_regime,
+            max_top=max(len(analyzed), 1),
+            model=portfolio_model,
+            use_vertex_batch=use_batch,
+            poll_interval=batch_poll,
+            timeout_seconds=batch_timeout,
+            selection_mode="custom",
+            dry_run=False,
+            prices_override=prices_df,
+            enforce_sector_cap_enabled=False,
+            enforce_sector_weight_cap=False,
+            include_personal_exposure=False,
+            bypass_single_low_score_gate=True,
+            record_signal_audit=False,
+            task_type_prefix="STOCK_AI",
+            on_progress=on_progress,
+        )
+    )
+
+    # 發布／更新各股戰情室 HTML（入選嚴選者疊加價位線）並更新 00_Watchlist_Master
+    war_room_urls: dict[str, str] = {}
+    if publish_war_rooms and results:
+        await _emit("publish", "更新個股戰情室圖表與發布比較報告中…")
+        try:
+            watchlist_sheet = resolved_cache._get_worksheet("00_Watchlist_Master")  # noqa: SLF001
+        except Exception:  # noqa: BLE001
+            watchlist_sheet = None
+        for sid, res_data in results.items():
+            report = res_data.get("report")
+            if report is None:
+                continue
+            trade_levels = _extract_trade_levels_for_chart(decision, audit_records, sid)
+            try:
+                if trade_levels:
+                    try:
+                        report.war_room_url = await resolved_analyzer.render_and_publish_war_room_html(
+                            sid, getattr(report, "ai_text", ""), trade_levels=trade_levels
+                        )
+                    except TypeError:
+                        report.war_room_url = await resolved_analyzer.render_and_publish_war_room_html(
+                            sid, getattr(report, "ai_text", "")
+                        )
+                else:
+                    report.war_room_url = await resolved_analyzer.render_and_publish_war_room_html(
+                        sid, getattr(report, "ai_text", "")
+                    )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Custom war room publish failed for %s: %s", sid, exc)
+            if getattr(report, "war_room_url", None):
+                war_room_urls[str(sid)] = str(report.war_room_url)
+                if watchlist_sheet is not None:
+                    try:
+                        resolved_cache._update_watchlist_master(  # noqa: SLF001
+                            watchlist_sheet,
+                            sid,
+                            {"war_room_url": report.war_room_url},
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning("Failed to update war_room_url for %s: %s", sid, exc)
+
+    now_tw = datetime.now(timezone(timedelta(hours=8)))
+    id_suffix = "_".join(clean_ids[:4]) + (f"_p{len(clean_ids) - 4}" if len(clean_ids) > 4 else "")
+    run_id = f"{now_tw.strftime('%Y%m%d_%H%M%S')}_{id_suffix}"
+    elapsed_sec = round(time.monotonic() - t0, 1)
+
+    candidate_rows_out: dict[str, dict[str, Any]] = {}
+    for rec in candidates.to_dict("records"):
+        sid_c = str(rec.get("stock_id") or "").strip()
+        if not sid_c:
+            continue
+        candidate_rows_out[sid_c] = {
+            "stock_id": sid_c,
+            "stock_name": str(rec.get("stock_name") or sid_c),
+            "sector": str(rec.get("sub_industry") or rec.get("industry_category") or ""),
+            "close": _parse_optional_num(rec.get("close")),
+            "MA17": _parse_optional_num(rec.get("MA17")),
+            "MA45": _parse_optional_num(rec.get("MA45")),
+            "signal": str(rec.get("signal") or ""),
+            "vol_status": str(rec.get("vol_status") or ""),
+        }
+
+    flush_bq_archives()
+    return {
+        "run_id": run_id,
+        "date": as_of.isoformat(),
+        "created_at": now_tw.strftime("%Y-%m-%d %H:%M:%S"),
+        "online_mode": bool(online_mode),
+        "force_refresh": bool(force_refresh),
+        "elapsed_seconds": elapsed_sec,
+        "stock_ids": clean_ids,
+        "market_regime": market_regime,
+        "portfolio_model": portfolio_model,
+        "portfolio_model_version": portfolio_model_version,
+        "decision": decision,
+        "audit": audit_records,
+        "raw_response": raw_text if decision is None else None,
+        "stage1_summaries": stage1_summaries,
+        "candidate_rows": candidate_rows_out,
+        "war_room_urls": war_room_urls,
+        "failures": [{"stock_id": sid, "reason": reason} for sid, reason in failures],
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
