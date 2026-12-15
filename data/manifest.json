@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-15 19:07:57",
+  "updated_at": "2026-12-15 20:38:52",
   "available_dates": [
     "2026-12-15",
     "2026-12-14",
@@ -849,6 +849,22 @@
         }
       ]
     },
+    "2317": {
+      "stock_name": "鴻海",
+      "sector": "AI伺服器與電子代工服務",
+      "wantgoo_url": "https://www.wantgoo.com/stock/2317/technical-chart",
+      "war_room_url": "charts/2317_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-15",
+          "strategy_id": "manual_stock_ai",
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 76,
+          "run_id": "20261215_203852_8045_2891_5351_3078_p1"
+        }
+      ]
+    },
     "2323": {
       "stock_name": "中環",
       "sector": "光碟片與記憶媒體製造",
@@ -1603,6 +1619,14 @@
       "war_room_url": "charts/2891_fund.html",
       "appearances": [
         {
+          "date": "2026-12-15",
+          "strategy_id": "manual_stock_ai",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": 58,
+          "run_id": "20261215_203852_8045_2891_5351_3078_p1"
+        },
+        {
           "date": "2026-12-03",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
@@ -1752,6 +1776,22 @@
           "category": "AVOID",
           "rank": null,
           "score": null
+        }
+      ]
+    },
+    "3078": {
+      "stock_name": "僑威",
+      "sector": "電源供應器",
+      "wantgoo_url": "https://www.wantgoo.com/stock/3078/technical-chart",
+      "war_room_url": "charts/3078_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-15",
+          "strategy_id": "manual_stock_ai",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": 40,
+          "run_id": "20261215_203852_8045_2891_5351_3078_p1"
         }
       ]
     },
@@ -2400,6 +2440,22 @@
         }
       ]
     },
+    "5351": {
+      "stock_name": "鈺創",
+      "sector": "IC設計-記憶體與介面IC",
+      "wantgoo_url": "https://www.wantgoo.com/stock/5351/technical-chart",
+      "war_room_url": "charts/5351_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-15",
+          "strategy_id": "manual_stock_ai",
+          "category": "WATCHLIST",
+          "rank": null,
+          "score": 88,
+          "run_id": "20261215_203852_8045_2891_5351_3078_p1"
+        }
+      ]
+    },
     "5876": {
       "stock_name": "上海商銀",
       "sector": "商銀與金融控股",
@@ -2778,6 +2834,22 @@
           "category": "WATCHLIST",
           "rank": null,
           "score": null
+        }
+      ]
+    },
+    "8045": {
+      "stock_name": "達運光電",
+      "sector": "寬頻網路與光纖設備",
+      "wantgoo_url": "https://www.wantgoo.com/stock/8045/technical-chart",
+      "war_room_url": "charts/8045_fund.html",
+      "appearances": [
+        {
+          "date": "2026-12-15",
+          "strategy_id": "manual_stock_ai",
+          "category": "AVOID",
+          "rank": null,
+          "score": 45,
+          "run_id": "20261215_203852_8045_2891_5351_3078_p1"
         }
       ]
     },

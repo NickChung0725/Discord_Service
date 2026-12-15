@@ -1,0 +1,379 @@
+{
+  "run_id": "20261215_203852_8045_2891_5351_3078_p1",
+  "date": "2026-12-15",
+  "created_at": "2026-12-15 20:38:52",
+  "execution_mode_label": "離線批次模式",
+  "elapsed_seconds": 2681.9,
+  "stock_ids": [
+    "8045",
+    "2891",
+    "5351",
+    "3078",
+    "2317"
+  ],
+  "stock_labels": [
+    "8045 達運光電",
+    "2891 中信金",
+    "5351 鈺創",
+    "3078 僑威",
+    "2317 鴻海"
+  ],
+  "ai_model": "gemini-4-neon",
+  "recommended_exposure_pct": 35,
+  "cross_stock_pk_reasoning": "本批5檔自選股橫向比較，基本面與估值呈現極端分化。首選5351鈺創三率連續擴張、ROE達56.17%、單季FCF+23.56億且前瞻PE僅2.7x，獲利爆發力與現金流最頂尖；次選2317鴻海受惠AI伺服器出貨，Q4前兩月營收達Q3之84.8%、營益率創近8季新高，PE 12.4x處近一年下緣且為本批唯一法人買+融資減鎖碼股，防禦與成長兼具。反觀2891中信金雖具4.52%殖利率底氣，但營收連三月年減逾26%且投信20日大賣12.4萬張伴隨融資逼近追繳；3078僑威毛利率連5季驟降且FCF轉負，均先列觀察。8045達運光電雖營收低基期高增，但營益率僅4.62%、FCF結構性失血且PE高達73x、爆4.8x天量主力出貨，明確避開。",
+  "market_comment": "台股收36,102點跌破全均線，道氏呈LH+LL空頭結構，距前低35,442點僅1.86%緩衝，外資期貨淨空單達9.34萬口。惟兩市融資5日驟減106.9億呈斷頭宣洩，且殺盤量縮伴隨RSI底背離，留意止穩契機。近30日順勢策略勝率僅30%、均報酬+0.44%，紅燈警戒下嚴控主動波段總倉位上限35%，寧缺勿濫、嚴禁盲目接刀。",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 35,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,102.06（17MA 39,166.40／45MA 42,234.96／117MA 44,390.30／189MA 42,581.81）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,196.5 億 單日 -41.7 億 / 上櫃融資 1,298.5 億 單日 -18.1 億（截至 12/14，兩市合計 5,495.0 億｜單日 -59.8 億 / 5日 -106.9 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 36102.06,
+      "change_pct": null,
+      "change_base_date": null,
+      "ma17": 39166.4,
+      "ma45": 42234.96,
+      "ma117": 44390.3,
+      "ma189": 42581.81,
+      "ma17_up": true,
+      "ma45_down": true,
+      "margin_date": "2026-12-14",
+      "margin_total_yi": 5495.03,
+      "margin_chg_1d_yi": -59.79,
+      "margin_chg_5d_yi": -106.86,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "comparison_rows": [
+    {
+      "stock_id": "2317",
+      "stock_name": "鴻海",
+      "sector": "AI伺服器與電子代工服務",
+      "category": "TOP_PICK",
+      "rank": 1,
+      "score": 76,
+      "fundamental_score": 79,
+      "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+      "execution_playbook_label": "🎯 單點鐵板狙擊",
+      "allocation_weight_pct": 20.0,
+      "close": 206.0,
+      "first_entry_price": 203.5,
+      "tp1": 220.0,
+      "stop_loss": 194.0,
+      "rr_tp1": 1.74,
+      "red_team_severity": "MEDIUM",
+      "summary_note": "唯一具外資轉買、融資清洗至低點與低Beta抗跌優勢，紅燈盤勢採單點狙擊配重20%，保留現金防禦。",
+      "hard_warnings": [],
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/2317/technical-chart",
+        "war_room": "charts/2317_fund.html"
+      }
+    },
+    {
+      "stock_id": "2891",
+      "stock_name": "中信金",
+      "sector": "綜合商業銀行與金控",
+      "category": "WATCHLIST",
+      "rank": null,
+      "score": null,
+      "fundamental_score": 58,
+      "execution_playbook": "",
+      "execution_playbook_label": "👀 觀察",
+      "allocation_weight_pct": 0,
+      "close": 55.3,
+      "first_entry_price": null,
+      "tp1": null,
+      "stop_loss": null,
+      "rr_tp1": null,
+      "red_team_severity": "",
+      "summary_note": "金融本業底氣仍在(ROE 11.58%、TTM EPS 4.20元、PB 1.49x、殖利率4.52%)具長線防禦價值，惟9~11月營收連續年減逾26%與法說樂觀指引尚有落差，且投信近20日大賣12.4萬張、融資大增致維持率降至143.4%",
+      "hard_warnings": [],
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/2891/technical-chart",
+        "war_room": "charts/2891_fund.html"
+      }
+    },
+    {
+      "stock_id": "3078",
+      "stock_name": "僑威",
+      "sector": "電源供應器",
+      "category": "WATCHLIST",
+      "rank": null,
+      "score": null,
+      "fundamental_score": 40,
+      "execution_playbook": "",
+      "execution_playbook_label": "👀 觀察",
+      "allocation_weight_pct": 0,
+      "close": 32.05,
+      "first_entry_price": null,
+      "tp1": null,
+      "stop_loss": null,
+      "rr_tp1": null,
+      "red_team_severity": "",
+      "summary_note": "帳上淨現金充沛(淨負債比-40.61%)、PB僅1.05x，且11月營收YoY轉正(+4.93%)、Q4前兩月達Q3總營收80.6%初見轉機；但毛利率連5季驟降至16.44%、營益率僅3.45%且單季FCF轉負(-0.67億)，需觀察Q4財",
+      "hard_warnings": [
+        "最新日成交量 243 張 < 500 張、成交額 0.08 億（流動性陷阱）"
+      ],
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/3078/technical-chart",
+        "war_room": "charts/3078_fund.html"
+      }
+    },
+    {
+      "stock_id": "5351",
+      "stock_name": "鈺創",
+      "sector": "IC設計-記憶體與介面IC",
+      "category": "WATCHLIST",
+      "rank": null,
+      "score": null,
+      "fundamental_score": 88,
+      "execution_playbook": "",
+      "execution_playbook_label": "👀 觀察",
+      "allocation_weight_pct": 0,
+      "close": 77.6,
+      "first_entry_price": null,
+      "tp1": null,
+      "stop_loss": null,
+      "rr_tp1": null,
+      "red_team_severity": "HIGH",
+      "summary_note": "【首席投資長／投委會否決降級】認同紅軍核心警告。雖Q3毛利率57.8%、FCF+23.56億且前瞻PE僅2.7倍極具吸引力，但11月營收月減且連兩日跳空長黑重挫，高Beta結構在大盤逼近破底時毫無止跌訊號，絕不可因低估值盲目接刀，拍板否決降",
+      "hard_warnings": [],
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/5351/technical-chart",
+        "war_room": "charts/5351_fund.html"
+      }
+    },
+    {
+      "stock_id": "8045",
+      "stock_name": "達運光電",
+      "sector": "寬頻網路與光纖設備",
+      "category": "AVOID",
+      "rank": null,
+      "score": null,
+      "fundamental_score": 45,
+      "execution_playbook": "",
+      "execution_playbook_label": "⚠️ 避開",
+      "allocation_weight_pct": 0,
+      "close": 44.0,
+      "first_entry_price": null,
+      "tp1": null,
+      "stop_loss": null,
+      "rr_tp1": null,
+      "red_team_severity": "",
+      "summary_note": "雖受惠低基期使11月營收年增225.74%，但本業獲利極薄(Q3營益率僅4.62%、ROE 2.94%)，且FCF連續兩季大幅失血(Q3 -2.89億、OCF/NI -1,872%)、CCC高達236天、淨負債比轉正；現價PE高達73.3x",
+      "hard_warnings": [],
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/8045/technical-chart",
+        "war_room": "charts/8045_fund.html"
+      }
+    }
+  ],
+  "top_picks": [
+    {
+      "rank": 1,
+      "stock_id": "2317",
+      "stock_name": "鴻海",
+      "sector": "AI伺服器與電子代工服務",
+      "score": 76,
+      "outlook_verdict": "無資料",
+      "allocation_weight_pct": 20.0,
+      "tactical_type": "🎯 60日箱底單點鐵板狙擊",
+      "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+      "execution_playbook_label": "🎯 單點鐵板狙擊",
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/2317/technical-chart",
+        "war_room": "charts/2317_fund.html"
+      },
+      "predicted_plan": {
+        "close_at_pick": 206.0,
+        "chase_limit": 204.5,
+        "weighted_avg_entry": 203.5,
+        "tranches": [
+          {
+            "tranche_no": 1,
+            "order_type": "LIMIT_PULLBACK",
+            "price": 203.5,
+            "weight_pct": 100.0,
+            "text": "預掛於近60日低點204元與布林下軌201.66元間之雙重支撐位，利用大盤恐慌洗盤承接防禦型AI權值波段底倉。"
+          }
+        ],
+        "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+        "tier1": {
+          "price": 203.5,
+          "text": "【第1批 100% 拉回限價】203.50元（預掛於近60日低點204元與布林下軌201.66元間之雙重支撐位，利用大盤恐慌洗盤承接防禦型AI權值波段底倉。）"
+        },
+        "tier2": {
+          "price": null,
+          "text": ""
+        },
+        "tier3": {
+          "price": null,
+          "text": ""
+        },
+        "tp1": 220.0,
+        "tp2": 230.0,
+        "stop_loss": 194.0
+      },
+      "actual_verification": {
+        "is_pending": true,
+        "trading_days_elapsed": 0
+      },
+      "details": {
+        "bull_thesis": "雲端網路產品佔比達40%，規模經濟帶動2026Q3營業費用率降至2.19%、營益率擴張至3.83%創近8季新高，TTM EPS達16.57元、ROE 11.97%。11月營收YoY+49.33%，Q4前兩月營收已達Q3總營收84.8%確定強勢季增，本業年化前瞻PE僅7.6x(同業24.4x)，催化劑為1月初12月營收與Q4財報。｜籌碼底氣：本批唯一呈法人鎖碼(法人買+融資減)標的！外資持股39.57%，近5日轉買1,891張帶動三大法人轉買超479張；融資近20日大減6,408張，籌碼沉澱度最佳，量比0.62x量縮整理。｜技術與支撐定位：現價206元受壓於下彎17MA(216.71元)及211~213、220~223元兩道缺口，K9低檔12.10、MACD柱-0.66。但60日Beta僅0.88且近5日超額報酬+2.31%顯著抗跌，融資20日大減6,704張至區間最低44,751張，外資近5日轉買1,891張，12/11單週400張以上大戶持股達69.2%，籌碼沉澱度佳，下檔逼近60日低點204元與VAL支撐。",
+        "invalidation_rule": "反方擔憂在於2026Q2~Q3自由現金流連續大幅流出(Q3達-1,374.4億)推升淨負債比至20.33%，且股價受大盤拖累呈空頭排列。然其FCF流出主因AI伺服器高成長期之CapEx(-808億)與營運資金短期佔用，而非獲利失血；現價PE 12.43x處近一年區間下緣並具3.48%殖利率，長線下檔保護明確。｜失效退場：若收盤帶量跌破200元整數關卡且外資轉為連續大賣逾萬張，或台股大盤收盤失守35,442點破底，即提早減碼或執行194元硬停損。",
+        "committee_debate": "紅軍(MEDIUM/SINGLE_SUPPORT_BINARY_LEVEL): 投信近5日持續調節賣超，尚未形成土洋同步鎖碼格局；股價受壓於下彎17MA(216.71元)與兩道向下跳空缺口，量能0.62x尚未見攻擊量；連兩季鉅額負FCF與淨負債比攀升，若大盤續殺恐測試融資與估值底線 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對連兩季負FCF、投信連賣與上方雙缺口反壓之警示，拒絕市價追進或盲目多階攤平。但考量Q4營收強勁、前瞻PE僅7.6倍、融資清洗徹底且相對大盤抗跌，改採203.5元單點鐵板狙擊並嚴控倉位20%。",
+        "sl_basis": "跌破60日低點204元逾1.3倍ATR確認破底",
+        "tp1_basis": "12/07跳空缺口下緣與外資20日成本219元",
+        "overnight_contract": "輝達 <= -3.00%或費半 <= -2.00%或VIX >= 26.00；或隔夜AI伺服器大廠資本支出砍單或關稅重大利空"
+      },
+      "stage1_summary": {
+        "score": 79,
+        "verdict": "本業營益率與營收動能強勁擴張，現價PE處於近一年下緣且籌碼融資退場，惟短線均線仍待量能突破3MA止穩。",
+        "highlights": [
+          "2026Q3營業費用率降至2.19%，營益率擴張至3.83%創近8季新高，TTM EPS達16.57元",
+          "2026-10與2026-11月營收YoY分別達45.73%與49.33%，Q4前兩月達成率逾85%",
+          "最新PE 12.43x處於近一年區間(12.5x~21.9x)下緣，且近20日融資大減6,408張"
+        ],
+        "risks": [
+          "2026Q2~Q3單季FCF連續為負，2026Q3達-1,374.40億元且淨負債比升至20.33%",
+          "股價位於17MA(216.71元)與45MA(230.24元)之下，17MA持續下彎(5日-1.06%)"
+        ],
+        "hard_warnings": []
+      },
+      "red_team_severity": "MEDIUM",
+      "sizing_note": "唯一具外資轉買、融資清洗至低點與低Beta抗跌優勢，紅燈盤勢採單點狙擊配重20%，保留現金防禦。",
+      "rr_tp1": 1.74,
+      "guard_notes": [
+        "同產業(AI伺服器與系統組裝)多檔比較中，實戰合併配置建議不高於 15%"
+      ]
+    }
+  ],
+  "watchlist": [
+    {
+      "stock_id": "2891",
+      "stock_name": "中信金",
+      "sector": "綜合商業銀行與金控",
+      "reason": "金融本業底氣仍在(ROE 11.58%、TTM EPS 4.20元、PB 1.49x、殖利率4.52%)具長線防禦價值，惟9~11月營收連續年減逾26%與法說樂觀指引尚有落差，且投信近20日大賣12.4萬張、融資大增致維持率降至143.4%逼近追繳斷頭，先列觀察待籌碼出清與營收止穩。",
+      "close_at_pick": 55.3,
+      "actual_verification": {
+        "is_pending": true,
+        "trading_days_elapsed": 0
+      },
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/2891/technical-chart",
+        "war_room": "charts/2891_fund.html"
+      },
+      "stage1_summary": {
+        "score": 58,
+        "verdict": "獲利底氣與4.52%殖利率雖具長線保護，但短線面臨投信大賣、融資接刀及月營收連三月年減逾26%之雙重壓力，建議觀望避開待籌碼沉澱。",
+        "highlights": [
+          "2026Q3 TTM EPS達4.20元穩步墊高，單季淨利率37.16%",
+          "2025年現金股利2.50元（配息率61.28%），近一年殖利率4.52%"
+        ],
+        "risks": [
+          "2026-W51三大法人近20日賣超58,843張且融資大增2,777張，呈法人倒貨散戶接刀，維持率143.40%逼近追繳區",
+          "2026-09至2026-11月營收連續年減逾26%（11月YoY -37.85%）",
+          "2026-12-15收盤55.30元跌破所有均線，17MA乖離率-13.16%"
+        ],
+        "hard_warnings": []
+      }
+    },
+    {
+      "stock_id": "3078",
+      "stock_name": "僑威",
+      "sector": "電源供應器",
+      "reason": "帳上淨現金充沛(淨負債比-40.61%)、PB僅1.05x，且11月營收YoY轉正(+4.93%)、Q4前兩月達Q3總營收80.6%初見轉機；但毛利率連5季驟降至16.44%、營益率僅3.45%且單季FCF轉負(-0.67億)，需觀察Q4財報毛利率與現金流是否實質止穩。",
+      "close_at_pick": 32.05,
+      "actual_verification": {
+        "is_pending": true,
+        "trading_days_elapsed": 0
+      },
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/3078/technical-chart",
+        "war_room": "charts/3078_fund.html"
+      },
+      "stage1_summary": {
+        "score": 40,
+        "verdict": "本業三率與現金流同步惡化且技術面資料缺漏，建議觀望避開，靜待毛利率止穩。",
+        "highlights": [
+          "2026-11月營收6.20億元(YoY+4.93%)，終結連11個月年減",
+          "2026Q3帳上現金30.69億元，淨負債比-40.61%，償債無虞"
+        ],
+        "risks": [
+          "毛利率自2025Q2的27.50%連5季降至2026Q3的16.44%，營益率僅3.45%",
+          "2026Q3業外佔比34.70%且CCC拉長至107.95天，FCF轉負為-0.67億元",
+          "最新收盤價、PE與技術面均線數據缺漏(N/A)，無法進行技術面風控"
+        ],
+        "hard_warnings": [
+          "最新日成交量 243 張 < 500 張、成交額 0.08 億（流動性陷阱）"
+        ]
+      }
+    },
+    {
+      "stock_id": "5351",
+      "stock_name": "鈺創",
+      "sector": "IC設計-記憶體與介面IC",
+      "reason": "【首席投資長／投委會否決降級】認同紅軍核心警告。雖Q3毛利率57.8%、FCF+23.56億且前瞻PE僅2.7倍極具吸引力，但11月營收月減且連兩日跳空長黑重挫，高Beta結構在大盤逼近破底時毫無止跌訊號，絕不可因低估值盲目接刀，拍板否決降級觀察。｜紅軍(HIGH/FALLING_KNIFE_OR_DISTRIBUTION): 現價77.6元處近60日底部量能空洞區，上方17MA與兩道跳空缺口形成重壓；高Beta(1.47)結構下近5日超額報酬-8.03%，呈現弱勢補跌而非抗跌；外資20日成本90.1元套牢且近5日轉賣1,604張，尚未見止跌買盤回流 ｜ CIO(VETO_CONCEDE): 認同紅軍核心警告。雖Q3毛利率57.8%、FCF+23.56億且前瞻PE僅2.7倍極具吸引力，但11月營收月減且連兩日跳空長黑重挫，高Beta結構在大盤逼近破底時毫無止跌訊號，絕不可因低估值盲目接刀，拍板否決降級觀察。",
+      "close_at_pick": 77.6,
+      "actual_verification": {
+        "is_pending": true,
+        "trading_days_elapsed": 0
+      },
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/5351/technical-chart",
+        "war_room": "charts/5351_fund.html"
+      },
+      "stage1_summary": {
+        "score": 88,
+        "verdict": "基本面三率三升且自由現金流充沛（PE僅5.36x），惟短線跌破所有均線且法人調節，靜待止穩或帶量站回3MA後波段布局。",
+        "highlights": [
+          "2026Q3三率連續擴張，毛利率57.80%、營益率40.95%、TTM EPS達14.49元，業外佔比僅0.75%",
+          "2026Q3自由現金流23.56億元(OCF/NI 97.85%)，淨負債比-40.87%，ROE達56.17%",
+          "CCC由2025Q1的445.80天降至2026Q3的94.23天，最新PE僅5.36x"
+        ],
+        "risks": [
+          "2026-12-15收盤77.60元跌破所有均線(17MA乖離-12.53%)，三大法人近5日賣超1714.90張",
+          "2026-11月營收23.61億元(MoM -2.43%)，高檔動能略見趨緩",
+          "2026Q3總負債季增+30.9%、總權益季增+34.6%，且近一年現金殖利率0.00%"
+        ],
+        "hard_warnings": []
+      },
+      "red_team_severity": "HIGH"
+    }
+  ],
+  "avoid": [
+    {
+      "stock_id": "8045",
+      "stock_name": "達運光電",
+      "sector": "寬頻網路與光纖設備",
+      "reason": "雖受惠低基期使11月營收年增225.74%，但本業獲利極薄(Q3營益率僅4.62%、ROE 2.94%)，且FCF連續兩季大幅失血(Q3 -2.89億、OCF/NI -1,872%)、CCC高達236天、淨負債比轉正；現價PE高達73.3x毫無安全邊際，且今日爆4.8x天量伴隨法人賣超與融資增加，呈主力出貨散戶接刀，建議避開。",
+      "close_at_pick": 44.0,
+      "actual_verification": {
+        "is_pending": true,
+        "trading_days_elapsed": 0
+      },
+      "links": {
+        "wantgoo": "https://www.wantgoo.com/stock/8045/technical-chart",
+        "war_room": "charts/8045_fund.html"
+      },
+      "stage1_summary": {
+        "score": 45,
+        "verdict": "營收雖受惠低基期大幅年增，但本業營益率偏低、自由現金流結構性失血且法人賣超散戶融資接刀，建議觀望避開。",
+        "highlights": [
+          "2026-10與2026-11月營收年增率分別達+92.97%與+225.74%，2026Q3營收3.91億元(YoY+10.74%)"
+        ],
+        "risks": [
+          "2026Q2與2026Q3自由現金流分別為-2.62億元與-2.89億元，現金降至3.68億元且淨負債比轉正至19.84%",
+          "2026Q1~Q3營益率僅3.14%~4.62%，2026Q3 TTM EPS降至0.60元、ROE僅2.94%",
+          "2026-W51三大法人近5日賣超84.00張而融資增加6.00張，呈散戶接刀/主力出貨",
+          "最新收盤價、PE、PB、殖利率及表7技術面數據皆為N/A資料缺漏"
+        ],
+        "hard_warnings": []
+      }
+    }
+  ],
+  "failures": []
+}
