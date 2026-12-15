@@ -6,8 +6,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 50,
-    "summary": "🔴紅燈｜TAIEX 收盤 36,102.06（17MA 39,166.40／45MA 42,234.96／117MA 44,390.30／189MA 42,581.81）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,196.5 億 單日 -41.7 億 / 上櫃融資 1,298.5 億 單日 -18.1 億（截至 12/14，兩市合計 5,495.0 億｜單日 -59.8 億 / 5日 -106.9 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "recommended_exposure_pct": 35,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,102.06（17MA 39,166.40／45MA 42,234.96／117MA 44,390.30／189MA 42,581.81）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,180.5 億 單日 -16.1 億 / 上櫃融資 1,285.9 億 單日 -12.6 億（兩市合計 5,466.4 億｜單日 -28.7 億 / 5日 -147.4 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -20,10 +20,10 @@
       "ma189": 42581.81,
       "ma17_up": true,
       "ma45_down": true,
-      "margin_date": "2026-12-14",
-      "margin_total_yi": 5495.03,
-      "margin_chg_1d_yi": -59.79,
-      "margin_chg_5d_yi": -106.86,
+      "margin_date": "2026-12-15",
+      "margin_total_yi": 5466.37,
+      "margin_chg_1d_yi": -28.66,
+      "margin_chg_5d_yi": -147.38,
       "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
       "base_exposure": "35% ~ 50%"
     }
@@ -32,31 +32,85 @@
     {
       "id": "alignment_2130",
       "tab_name": "🔥 右側順勢強勢股",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股大盤收36,102點呈🔴紅燈空頭下降結構，連破45MA與189MA且距前低35,442點僅1.86%緩衝，外資期貨淨空單擴至93,429口。惟兩市融資5日大減147.4億進入斷頭宣洩期，且量縮伴隨RSI底背離。近30日順勢突破勝率僅30%、均報酬+0.44%，操作宜防禦為先，總投入上限嚴控35%，僅擇低Beta高現金流標的採分批承接。",
+      "recommended_exposure_pct": 35,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "1216",
           "stock_name": "統一",
           "sector": "食品加工與綜合通路",
-          "close": 78.4,
-          "signal": "即將金叉",
-          "vol_status": "💧 量縮整理 (0.42x)",
+          "score": 78,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 15.0,
+          "tactical_type": "⚖️ 低Beta防禦二階承接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
             "war_room": "charts/1216_fund.html"
-          }
+          },
+          "predicted_plan": {
+            "close_at_pick": 78.4,
+            "chase_limit": 77.9,
+            "weighted_avg_entry": 76.65,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 77.6,
+                "weight_pct": 50.0,
+                "text": "對齊12/15下影線低點77.60元、外資20日VWAP及17MA(77.47元)上緣，落於60日大量支撐區#1(76.90-77.80元)，採預掛限價建立底倉。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 75.7,
+                "weight_pct": 50.0,
+                "text": "對齊11/25投信大買爆量長紅低點75.70元與大量支撐區#2(75.20-76.10元)，緊鄰75.00元4%殖利率鐵底，防範大盤急殺洗盤加碼。"
+              }
+            ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
+            "tier1": {
+              "price": 77.6,
+              "text": "【第1批 50% 拉回限價】77.60元（對齊12/15下影線低點77.60元、外資20日VWAP及17MA(77.47元)上緣，落於60日大量支撐區#1(76.90-77.80元)，採預掛限價建立底倉。）"
+            },
+            "tier2": {
+              "price": 75.7,
+              "text": "【第2批 50% 拉回限價】75.70元（對齊11/25投信大買爆量長紅低點75.70元與大量支撐區#2(75.20-76.10元)，緊鄰75.00元4%殖利率鐵底，防範大盤急殺洗盤加碼。）"
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 83.0,
+            "tp2": 86.5,
+            "stop_loss": 74.1
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "內需通路龍頭獲利與現金流含金量極高，PE 處於近一年區間下緣，投信強勢鎖碼且技術面醞釀金叉，適合逢回或補量波段布局。｜2026Q3 Parent ROE 擴張至 17.06%，單季 FCF 216.97 億元，屬充沛正現金流｜籌碼底氣：近一年現金殖利率 3.83% (配息 3.00 元)；2026-W51 投信大買、外資調節、融資減，屬法人鎖碼｜技術與支撐定位：近20日股價在75.00至79.60元區間震盪，現價78.40元站穩五線均線之上且均線全數上彎，60日POC亦落於78.40元。近5日相對大盤超額報酬達+8.15%，60日Beta僅0.12展現高度抗跌。籌碼面融資餘額701張處20日低水位，集保400張以上大戶持股90.4%，惟近期日量縮至0.42倍且近2日投信小幅調節，短線缺乏補量突破VAH 79.50元動能。",
+            "invalidation_rule": "2026Q3 毛利率由 33.98% 微降至 32.63%，須追蹤後續毛利表現；2026-W51 外資近 20 日賣超 29,542.8 張形成土洋對作，且日量縮至 0.42x｜失效退場：收盤有效跌破74.10元結構防線，或投信連續5個交易日擴大賣超且伴隨融資逆勢大增，代表法人鎖碼結構鬆動，須無條件退場。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 量能急縮至0.42x(6,115張)，缺乏補量突破VAH 79.50元與前高83.00元動能；投信12/14~12/15連兩日轉為賣超且外資持續調節，土洋同步小幅撤出；大盤處空頭下降結構，雖具低Beta(0.12)防禦性，但系統性補跌風險仍在 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對量縮至0.42倍、投信連2日轉賣及大盤紅燈補跌風險之警示，故嚴格放棄追價並將總倉位縮至20%。但考量其0.12低Beta防禦屬性、充沛現金流與75元4%殖利率保護，於市場恐慌期具資金避風港價值，調整為二階低接以兼顧成本與防踏空。",
+            "sl_basis": "跌破11/20實體長黑低點74.20元與60日籌碼密集區下緣VAL 74.30元",
+            "tp1_basis": "前波60日及120日高點83.00元壓力位，亦貼近基本面合理中樞84.40元",
+            "overnight_contract": "VIX >= 30.00或台灣ETF <= -3.50%或標普500 <= -2.50%；或隔夜台幣急貶引發外資無差別提款或國內通路食安重大利空"
+          },
+          "signal_id": "20261215-1216"
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     },
     {
       "id": "rebound_2200",
