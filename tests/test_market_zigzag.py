@@ -105,7 +105,7 @@ class MarketZigZagTests(unittest.TestCase):
         self.assertIn("頭1 44,525", lines[0])
         self.assertIn("腳2 35,442", lines[0])
         self.assertIn("頭2 42,655", lines[0])
-        self.assertIn("現正回測右腳 36,744", lines[0])
+        self.assertIn("下行尋底中，暫定低點 36,744", lines[0])
         self.assertIn("未確認", lines[0])
         self.assertIn("空頭下降結構 (LH + LL)", lines[1])
         self.assertIn("結構翻多頸線：42,655", lines[1])
@@ -209,7 +209,7 @@ class MarketZigZagTests(unittest.TestCase):
         df = _make_market_df(closes, highs=highs, lows=lows)
         lines = format_market_zigzag_lines(df, window=60)
         self.assertEqual(len(lines), 2)
-        self.assertIn("現正下探新低 20,850", lines[0])
+        self.assertIn("破底下探中，暫定低點 20,850", lines[0])
         self.assertIn("⚠️ 已跌破前低警戒線 21,500（展開新跌段）", lines[1])
 
     def test_single_pivot_and_flat_market_degrade_gracefully(self) -> None:
@@ -439,6 +439,139 @@ class MarketZigZagTests(unittest.TestCase):
         struct_part = blk.split("\n\n", 1)[0]
         self.assertIn("📈 近 120 日波段轉折結構", struct_part)
         self.assertIn("🧭 道氏結構判定", struct_part)
+
+    def test_upside_zigzag_neutral_wording_both_variants(self) -> None:
+        from finmind_stock_scanner import format_market_zigzag_lines
+
+        # 1) 上升段未過前高 -> 反彈上行中，暫定高點
+        legs_rebound = [
+            np.linspace(23400, 23950, 3, endpoint=False),
+            np.linspace(23950, 21500, 6, endpoint=False),
+            np.linspace(21500, 23000, 5, endpoint=True),
+        ]
+        closes_reb = [round(float(x), 1) for seg in legs_rebound for x in seg]
+        df_reb = _make_market_df(closes_reb)
+        lines_reb = format_market_zigzag_lines(df_reb)
+        self.assertIn("反彈上行中，暫定高點", lines_reb[0])
+
+        # 2) 上升段已過前高 -> 創高推進中，暫定高點
+        legs_break = [
+            np.linspace(21800, 22350, 3, endpoint=False),
+            np.linspace(22350, 20400, 6, endpoint=False),
+            np.linspace(20400, 23500, 7, endpoint=True),
+        ]
+        closes_brk = [round(float(x), 1) for seg in legs_break for x in seg]
+        df_brk = _make_market_df(closes_brk)
+        lines_brk = format_market_zigzag_lines(df_brk)
+        self.assertIn("創高推進中，暫定高點", lines_brk[0])
+
+    def test_futures_net_oi_daily_change_sign_and_direction(self) -> None:
+        from finmind_stock_scanner import build_market_structure_summary_lines
+
+        df = _make_market_df([37000.0] * 10)
+        df["date_str"] = df["date"]
+
+        # 1) 外資淨空單由 -96,653 回補至 -91,932 (signed chg = +4,721) -> 空單減少 -4,721 口／回補
+        lines_cover = build_market_structure_summary_lines(
+            df, futures_info={"signed_net_oi": -91932.0, "net_oi_chg_1d": 4721.0}
+        )
+        txt_cover = "\n".join(lines_cover)
+        self.assertIn("外資台指期淨空單 91,932 口（單日空單 -4,721 口／回補）", txt_cover)
+
+        # 2) 外資淨空單由 -36,100 加空至 -38,500 (signed chg = -2,400) -> 空單增加 +2,400 口／加空
+        lines_add_short = build_market_structure_summary_lines(
+            df, futures_info={"signed_net_oi": -38500.0, "net_oi_chg_1d": -2400.0}
+        )
+        txt_add = "\n".join(lines_add_short)
+        self.assertIn("外資台指期淨空單 38,500 口（單日空單 +2,400 口／加空）", txt_add)
+
+        # 3) 外資淨多單 +12,000 (signed chg = +1,500) -> 多單增加 +1,500 口／加多
+        lines_long = build_market_structure_summary_lines(
+            df, futures_info={"signed_net_oi": 12000.0, "net_oi_chg_1d": 1500.0}
+        )
+        txt_long = "\n".join(lines_long)
+        self.assertIn("外資台指期淨多單 12,000 口（單日多單 +1,500 口／加多）", txt_long)
+
+    def test_after_hours_news_does_not_misalign_to_same_day_candle(self) -> None:
+        from finmind_stock_scanner import align_news_with_price_action
+        from news_intel_service import StockIntelCard, stock_card_to_alignable_items
+
+        prices = pd.DataFrame(
+            {
+                "date": pd.bdate_range("2026-10-26", periods=7),
+                "open": [100, 100, 100, 100, 100, 100, 104],
+                "max": [101, 101, 101, 101, 101, 101, 110],
+                "min": [99, 99, 99, 99, 99, 99, 100],
+                "close": [100, 100, 100, 100, 100, 100, 100],
+                "Trading_Volume": [1000, 1000, 1000, 1000, 1000, 1000, 2200],
+            }
+        )
+        # 1) 最後一日 2026-11-03 16:45 盤後發布，尚未有次日 K 線 -> 不得誤判為 11-03 疑似利多出貨
+        news_ah = [{"title": "法說釋出大單", "pub_date": "2026-11-03 16:45", "url": "", "summary": "盤後重訊"}]
+        aligned_ah = align_news_with_price_action(news_ah, prices)
+        self.assertEqual(aligned_ah[0]["session_timing"], "盤後")
+        self.assertEqual(aligned_ah[0]["reaction_date"], "")
+        self.assertIn("盤後發布：待次日開盤驗證量價", str(aligned_ah[0]["reaction_tag"]))
+
+        # 2) 前一日 2026-11-02 15:30 盤後發布 -> 應對齊次日 2026-11-03 K 線
+        news_prev_ah = [{"title": "前日盤後利多", "pub_date": "2026-11-02 15:30", "url": "", "summary": "盤後發布"}]
+        aligned_prev = align_news_with_price_action(news_prev_ah, prices)
+        self.assertEqual(aligned_prev[0]["session_timing"], "盤後")
+        self.assertEqual(aligned_prev[0]["reaction_date"], "2026-11-03")
+        self.assertIn("疑似利多出貨", str(aligned_prev[0]["reaction_tag"]))
+
+        # 3) stock_card_to_alignable_items 應優先保留含時分之 pub_date
+        card = StockIntelCard(
+            stock_id="2886",
+            stock_name="兆豐金",
+            as_of="2026-11-03",
+            mode="raw",
+            raw_recent_articles=[{"title": "自結盈餘", "pub_date": "2026-11-03 17:10", "ymd": "2026-11-03"}],
+        )
+        items = stock_card_to_alignable_items(card)
+        self.assertEqual(items[0]["pub_date"], "2026-11-03 17:10")
+
+    def test_stage1_anti_early_exit_strict_4_of_4_per_price_rr_and_prompt_rules(self) -> None:
+        from fundamental_config import PROMPT_TEMPLATES
+        from taishin_config import TAISHIN_MORNING_STRATEGY_PROMPT
+        import taishin_portfolio_service as tps
+
+        # 1) 防賣飛嚴格 4/4：3/4（跌破 17MA、但低 Beta + 投信買 + 無爆量出貨）不得誤判為 STRONG_ONE_THIRD
+        prof_3_of_4 = tps.compute_anti_early_exit_profile(
+            cur_price=38.25,
+            ma17=39.33,
+            ma17_slope5_pct=-0.8,
+            trust_5d_lots=5472.5,
+            three_inst_5d_lots=-5174.3,
+            is_climax_sell_bar=False,
+            macro_tone="🔴 國際逆風警戒",
+            beta_60d=0.30,
+        )
+        self.assertEqual(prof_3_of_4["passed_count"], 3)
+        self.assertEqual(prof_3_of_4["mode"], "STANDARD_TRIM")
+        self.assertNotIn("333 股", prof_3_of_4["summary_hint"])
+
+        # 2) 各價位獨立 R/R 計算（含追價上限與 <1.3 警示）
+        rr_txt = tps.compute_per_price_rr_summary(
+            [{"tranche_no": 1, "limit_price_twd": 45.25}],
+            chase_limit_price=45.50,
+            tp1_price=48.35,
+            sl_price=43.50,
+        )
+        self.assertIn("T1 45.25 ➔ R/R 1.77", rr_txt)
+        self.assertIn("追價上限 45.50 ➔ R/R 1.43", rr_txt)
+
+        rr_warn = tps.compute_per_price_rr_summary(
+            [{"tranche_no": 1, "limit_price_twd": 46.20}],
+            tp1_price=48.35,
+            sl_price=43.50,
+        )
+        self.assertIn("⚠️<1.3", rr_warn)
+
+        # 3) 憲法移除靜態 <= 25% 寫死且指向動態標頭；Stage 1 改以歷史 PE 區間優先
+        self.assertNotIn("🔴紅燈 <= 25%", TAISHIN_MORNING_STRATEGY_PROMPT)
+        self.assertIn("建議總持倉上限 為準", TAISHIN_MORNING_STRATEGY_PROMPT)
+        self.assertIn("優先以個股近一年真實 PE 區間", PROMPT_TEMPLATES["full_diagnosis"])
 
 
 if __name__ == "__main__":

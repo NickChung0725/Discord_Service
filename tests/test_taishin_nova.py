@@ -901,8 +901,8 @@ class TestTaishinNova(unittest.TestCase):
         ]
 
         async def _fake_vertex_call(prompt: str, **kwargs: Any) -> Any:
-            self.assertIn("盤中零股", prompt)
-            self.assertIn("賣出 500 股", prompt)
+            self.assertIn("達標減碼紀律參考", prompt)
+            self.assertNotIn("賣出 500 股", prompt)
             # AI tries to suggest a lower stop (950.0) than breakeven ratchet (~1006.0) -> Python must clamp it up!
             resp_json = json.dumps(
                 {

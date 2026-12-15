@@ -2353,6 +2353,49 @@ def _fetch_overnight_stock_news_delta(
     return overnight_items[:3], known_items[:2]
 
 
+def compute_per_price_rr_summary(
+    tranches: Sequence[Mapping[str, Any]] | None,
+    *,
+    chase_limit_price: Any = None,
+    tp1_price: Any = None,
+    sl_price: Any = None,
+) -> str:
+    """純 Python 計算各進場批次與追價上限各自對應 TP1 / SL 之獨立風報比 (R/R)。"""
+    tp1 = _to_float(tp1_price, 0.0)
+    sl = _to_float(sl_price, 0.0)
+    if tp1 <= 0 or sl <= 0 or tp1 <= sl:
+        return ""
+
+    entries: list[tuple[str, float]] = []
+    seen_prices: list[float] = []
+    for tr in tranches or []:
+        px = _to_float(tr.get("limit_price_twd"), 0.0)
+        if px <= 0:
+            continue
+        t_no = tr.get("tranche_no") or (len(entries) + 1)
+        entries.append((f"T{t_no}", px))
+        seen_prices.append(px)
+
+    chase_px = _to_float(chase_limit_price, 0.0)
+    if chase_px > 0 and all(abs(chase_px - sp) > 1e-4 for sp in seen_prices):
+        entries.append(("追價上限", chase_px))
+
+    if not entries:
+        return ""
+
+    parts: list[str] = []
+    for label, entry in entries:
+        risk = entry - sl
+        reward = tp1 - entry
+        if risk <= 0 or reward <= 0:
+            parts.append(f"{label} {entry:.2f} ➔ R/R 無效⚠️")
+        else:
+            rr = reward / risk
+            warn = "⚠️<1.3" if rr < 1.3 else ""
+            parts.append(f"{label} {entry:.2f} ➔ R/R {rr:.2f}{warn}")
+    return "｜".join(parts)
+
+
 def build_fresh_top_picks_dossier(
     valid_picks: Sequence[Mapping[str, Any]],
     *,
@@ -2458,6 +2501,14 @@ def build_fresh_top_picks_dossier(
             + f"{tp2_part} ｜ SL `{p.get('sl_price')}`" + (f"（{p.get('sl_basis')}）" if p.get("sl_basis") else "")
             + (f" ｜ R/R `{p.get('deterministic_rr')}`" if p.get("deterministic_rr") else "")
         )
+        per_px_rr = compute_per_price_rr_summary(
+            p.get("tranches"),
+            chase_limit_price=p.get("chase_limit_price"),
+            tp1_price=p.get("tp1_price"),
+            sl_price=p.get("sl_price"),
+        )
+        if per_px_rr:
+            lines.append(f"- 各價位獨立投報比 (對齊 TP1)：{per_px_rr}")
         if p.get("stage1_valuation_band_twd"):
             lines.append(f"- 基本面估值帶（保守支撐/合理中樞/樂觀）：{p['stage1_valuation_band_twd']}")
         if p.get("ma17") or p.get("support_price"):
@@ -4467,14 +4518,15 @@ def compute_anti_early_exit_profile(
     if not macro_not_headwind_or_defensive:
         red_flags.append("隔夜美股逆風警戒且非低Beta防禦股")
 
-    if passed_count >= 3 and no_climax_sell_bar:
+    if passed_count == 4:
         mode = "STRONG_ONE_THIRD"
-        t_hint = (trim_plan or {}).get("one_third_hint") or "先鎖利 1/3，剩餘 2/3 上移保本/17MA 移動停利"
-        summary_hint = f"🚀 符合防賣飛強勢豁免 ({passed_count}/4) ➔ {t_hint}"
+        summary_hint = "🚀 符合防賣飛強勢豁免 (4/4) ➔ 達 TP1 建議先鎖利 1/3，剩餘 2/3 上移保本／17MA 移動停利（實際股數由投資人自決）"
     else:
         mode = "STANDARD_TRIM"
-        t_hint = (trim_plan or {}).get("instruction_hint") or "觸及 TP1 啟動 50%~100% 高比例鎖利"
-        summary_hint = f"⚠️ 觸發轉弱紅旗（{'；'.join(red_flags)}）➔ {t_hint}"
+        summary_hint = (
+            f"⚠️ 觸發轉弱紅旗（{'；'.join(red_flags)}）➔ "
+            "達 TP1 建議啟動 50%~100% 鎖利（依結構強弱由投資人自行決定減碼股數）"
+        )
 
     return {
         "mode": mode,
@@ -6362,7 +6414,7 @@ async def run_morning_battle_ai_review(
             f"     * 初始停損 SL：`{mem.get('initial_sl')}` 元 ｜ **目前右側棘輪防守參考 (`ratchet_stop_floor`)：`{gk['ratchet_stop_floor']}` 元** ｜ "
             f"**左側結構支撐參考 (`left_side_structural_floor`)：`{gk['left_side_structural_floor']}` 元** ｜ "
             f"**反彈第一反壓/調節參考 (`rebound_resistance_target`)：`{gk['rebound_resistance_target']}` 元**\n"
-            f"     * 風格 B 預設減碼算盤：{gk['trim_plan']['instruction_hint']}\n"
+            f"     * 達標減碼紀律參考：強勢豁免全過 (4/4) 建議先鎖利 1/3、否則啟動 50%~100% 鎖利（無須代算零股股數，由投資人自決）\n"
             f"     * 🛡️ 防賣飛強勢動能檢核：{gk['anti_early_exit_profile']['summary_hint']}\n"
             f"   - 當時買進劇本：{mem.get('entry_thesis')}\n"
             f"   - 當時設定失效紅線：{mem.get('invalidation_rule')}"

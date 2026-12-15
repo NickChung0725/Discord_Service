@@ -1897,15 +1897,15 @@ def format_market_zigzag_lines(
     if pending is not None:
         if pending["type"] == "L":
             pend_action = (
-                "現正下探新低"
+                "破底下探中，暫定低點"
                 if (last_l is not None and pending["price"] < last_l["price"])
-                else "現正回測右腳"
+                else "下行尋底中，暫定低點"
             )
         else:
             pend_action = (
-                "現正上攻新高"
+                "創高推進中，暫定高點"
                 if (last_h is not None and pending["price"] > last_h["price"])
-                else "現正反彈推升"
+                else "反彈上行中，暫定高點"
             )
         pend_meta = _fmt_meta(pending, include_vol_rsi=True)
         chain_parts.append(f"{pend_action} {_fmt_zigzag_price(pending['price'])} ({pend_meta}，未確認)")
@@ -2023,8 +2023,23 @@ def build_market_structure_summary_lines(
     if isinstance(futures_info, Mapping) and futures_info.get("signed_net_oi") is not None:
         s_oi = float(futures_info["signed_net_oi"])
         c_oi = float(futures_info.get("net_oi_chg_1d") or 0.0)
-        side = "淨多單" if s_oi >= 0 else "淨空單"
-        m_parts.append(f"外資台指期{side} {abs(s_oi):,.0f} 口（單日 {c_oi:+,.0f} 口）")
+        if s_oi < 0:
+            short_chg = -c_oi
+            if short_chg > 0:
+                chg_str = f"單日空單 +{short_chg:,.0f} 口／加空"
+            elif short_chg < 0:
+                chg_str = f"單日空單 {short_chg:,.0f} 口／回補"
+            else:
+                chg_str = "單日持平"
+            m_parts.append(f"外資台指期淨空單 {abs(s_oi):,.0f} 口（{chg_str}）")
+        else:
+            if c_oi > 0:
+                chg_str = f"單日多單 +{c_oi:,.0f} 口／加多"
+            elif c_oi < 0:
+                chg_str = f"單日多單 {c_oi:,.0f} 口／減多"
+            else:
+                chg_str = "單日持平"
+            m_parts.append(f"外資台指期淨多單 {abs(s_oi):,.0f} 口（{chg_str}）")
     line3 = "- **💳 純上市／上櫃融資與期貨**：" + ("｜".join(m_parts) if m_parts else "尚無融資／期貨歷史紀錄")
 
     # 4) 全市場寬度
@@ -2987,6 +3002,7 @@ def align_news_with_price_action(
             "title": title,
             "url": url,
             "pub_date": str(raw_pub),
+            "session_timing": "",
             "summary": summary,
             "reaction_tag": NEWS_TAG_NEUTRAL,
             "reaction_date": "",
@@ -2997,10 +3013,28 @@ def align_news_with_price_action(
         if pd.isna(pub) or frame.empty:
             aligned.append(entry)
             continue
-        positions = frame.index[frame["date"] >= pub.normalize()]
-        if len(positions) == 0:
-            aligned.append(entry)
-            continue
+        has_clock = ":" in str(raw_pub)
+        session_timing = ""
+        if has_clock:
+            hm = (int(pub.hour), int(pub.minute))
+            if hm < (9, 0):
+                session_timing = "盤前"
+            elif hm < (13, 30):
+                session_timing = "盤中"
+            else:
+                session_timing = "盤後"
+            entry["session_timing"] = session_timing
+        if session_timing == "盤後":
+            positions = frame.index[frame["date"] > pub.normalize()]
+            if len(positions) == 0:
+                entry["reaction_tag"] = "【🕒 盤後發布：待次日開盤驗證量價】"
+                aligned.append(entry)
+                continue
+        else:
+            positions = frame.index[frame["date"] >= pub.normalize()]
+            if len(positions) == 0:
+                aligned.append(entry)
+                continue
         pos = int(positions[0])
         bar = frame.iloc[pos]
         prev_close = float(frame["close"].iloc[pos - 1]) if pos > 0 else float(bar["open"])

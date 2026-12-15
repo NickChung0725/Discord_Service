@@ -1611,7 +1611,7 @@ def stock_card_to_alignable_items(card: StockIntelCard, *, max_items: int = 5) -
     """Convert cached StockIntelCard recent articles into align_news_with_price_action() items (0 extra HTTP)."""
     out: list[dict[str, str]] = []
     for art in list(card.raw_recent_articles or [])[:max_items]:
-        pub = str(art.get("ymd") or art.get("pub_date") or "").strip()
+        pub = str(art.get("pub_date") or art.get("ymd") or "").strip()
         if not pub:
             continue
         out.append(
@@ -1705,8 +1705,11 @@ def render_cross_stock_block(
         parts.append(f"  - ⚠️ 風險提示：{item}")
     if aligned_reactions:
         for r in aligned_reactions[:3]:
+            dt_tag = str(r.get("pub_date", ""))[:10]
+            sess = str(r.get("session_timing") or "").strip()
+            ts_lbl = f"{dt_tag} {sess}".strip()
             parts.append(
-                f"  - [{str(r.get('pub_date', ''))[:10]}] {r.get('title', '')} ➔ {r.get('reaction_tag', '')}"
+                f"  - [{ts_lbl}] {r.get('title', '')} ➔ {r.get('reaction_tag', '')}"
             )
     if not parts:
         return "  - 近期無實質重大新聞催化劑（免過度解讀消息面）"
@@ -1737,7 +1740,10 @@ def render_morning_brief_stock_block(
             tag = str(r.get("reaction_tag") or "")
             # Only append reaction line if non-neutral or no distilled catalysts exist
             if ("中性" not in tag) or not (card.recent_catalysts or card.factset_consensus or card.outlook_claims):
-                lines.append(f"[{str(r.get('pub_date', ''))[:10]}] {r.get('title', '')} ➔ {tag}")
+                dt_tag = str(r.get("pub_date", ""))[:10]
+                sess = str(r.get("session_timing") or "").strip()
+                ts_lbl = f"{dt_tag} {sess}".strip()
+                lines.append(f"[{ts_lbl}] {r.get('title', '')} ➔ {tag}")
     if not lines:
         lines.append("近期無實質基本面新聞催化劑（僅例行公告，已自動減噪）")
     return lines

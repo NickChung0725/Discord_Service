@@ -4,6 +4,22 @@
 
 ---
 
+## [v7.4.3] - 2026-12-15
+實盤晨報回饋階段 1 修正：期貨淨空單方向修正、防賣飛嚴格 4/4、各價位獨立 R/R、盤後新聞時戳防誤判與 Prompt 校準。
+
+### ✨ 新增功能
+- **各價位獨立投報比 (`compute_per_price_rr_summary`)（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)）**：於盤前昨夜新星交棒卡中，由 Python 直接計算並印出每個進場批次與 `chase_limit_price` 對應 `TP1`／`SL` 的獨立 R/R（低於 `1.3` 自動加註 `⚠️<1.3`）。
+- **新聞發布時段標記與盤後防誤判（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`services/news_intel_service.py`](/services/news_intel_service.py)）**：`stock_card_to_alignable_items()` 改優先保留含時分之 `pub_date`；`align_news_with_price_action()` 依發布時間自動標記 `盤前／盤中／盤後`，盤後（`>= 13:30`）新聞嚴格對齊次一交易日 K 線，尚未開盤則標註 `【🕒 盤後發布：待次日開盤驗證量價】`，消除盤後新聞誤判盤中量價。
+
+### 🔧 優化與修正
+- **外資台指期淨空單單日增減正負號修正（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：修正 `build_market_structure_summary_lines()` 顯示淨空單時未將有號日變動變號之 Bug，改為 `short_chg = -c_oi` 並明寫中文方向詞（`單日空單 -4,721 口／回補` vs `單日空單 +2,400 口／加空`；淨多單亦明寫 `加多／減多`）。
+- **防賣飛豁免改嚴為 4/4 並移除零股股數微管理（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`taishin/taishin_config.py`](/taishin/taishin_config.py)）**：`compute_anti_early_exit_profile()` 由 `>= 3/4` 收緊為嚴格 `== 4/4` 以對齊憲法；晨報持股提示改為結構定性與鎖利比例（1/3 或 50%~100%），不再代算盤中零股股數。
+- **憲法動態總曝險指引與 Stage 1 歷史 PE 優先校準（[`taishin/taishin_config.py`](/taishin/taishin_config.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)）**：移除晨報憲法殘留之靜態 `🔴紅燈 <= 25%` 範例改指向標頭動態總持倉上限，並明定不得僅因同產業重疊拒絕給出合理進場價位；Stage 1 估值倍數改優先採用個股「近一年真實 PE 區間」與同業 PE 定錨，解除靜態 `10~15x` 上限死鎖。
+- **ZigZag 未確認段四象限文案中性化（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)）**：將「現正回測右腳／現正反彈推升」等文案統一改為 `下行尋底中，暫定低點`、`破底下探中，暫定低點`、`反彈上行中，暫定高點`、`創高推進中，暫定高點`，避免將未確認極值誤解為已成形支撐或壓力。
+- **測試**：擴充 [`tests/test_market_zigzag.py`](/tests/test_market_zigzag.py) 覆蓋上述全數情境。
+
+---
+
 ## [v7.4.2] - 2026-12-14
 台股大盤中長期結構卡升級：新增近 120 日計算／近 5 轉折截斷自適應 ZigZag 波段轉折與道氏結構判定（僅 +2 行）。
 
