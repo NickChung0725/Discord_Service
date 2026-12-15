@@ -242,6 +242,17 @@
       .badge-purple { color: #d8b4fe; border-color: #a855f7; }
       .toast { border: 1px solid var(--line); }
     }
+    .custom-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .custom-bar select { flex: 1 1 260px; max-width: 100%; }
+    .custom-meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--mut); }
+    .compare-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px; }
+    .compare-table th, .compare-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    .compare-table tbody tr { cursor: pointer; transition: background .12s; }
+    .compare-table tbody tr:hover { background: var(--soft); }
+    .compare-table tbody tr.on { background: rgba(37, 99, 235, 0.12); font-weight: 600; }
+    .custom-pk { padding: 10px 12px; border-radius: 10px; background: var(--soft); margin-bottom: 10px; font-size: 13px; line-height: 1.6; }
+    .stage1-box { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); margin-top: 10px; font-size: 13px; line-height: 1.55; }
+    .stage1-box ul { margin: 4px 0 0 18px; padding: 0; }
     @keyframes slide-in { from { transform: translateX(100%); } to { transform: none; } }
     @media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .detail-pane.open, .skeleton i { animation: none; } }
   </style>
@@ -267,6 +278,7 @@
     </div>
     <nav class="main-tabs" role="tablist" aria-label="主要分頁">
       <button type="button" role="tab" id="tab-stocks" data-tab="stocks" aria-controls="panel-stocks" aria-selected="true">個股</button>
+      <button type="button" role="tab" id="tab-custom" data-tab="custom" aria-controls="panel-custom" aria-selected="false" tabindex="-1">自選健診</button>
       <button type="button" role="tab" id="tab-market" data-tab="market" aria-controls="panel-market" aria-selected="false" tabindex="-1">盤勢</button>
       <button type="button" role="tab" id="tab-perf" data-tab="perf" aria-controls="panel-perf" aria-selected="false" tabindex="-1">績效</button>
       <button type="button" role="tab" id="tab-method" data-tab="method" aria-controls="panel-method" aria-selected="false" tabindex="-1">方法</button>
@@ -293,6 +305,23 @@
         </div>
         <details class="card" id="activeBox" hidden></details>
         <p class="disclaimer-line">⚠️ 本頁由 AI 依規則自動產生，僅供研究參考，不構成投資建議。<button type="button" class="link-btn" data-goto-tab="method">完整聲明 ›</button></p>
+      </div>
+
+      <div id="panel-custom" role="tabpanel" aria-labelledby="tab-custom" hidden>
+        <section class="card">
+          <div class="custom-bar">
+            <select id="customRunSelect" class="ctrl-select" aria-label="選擇自選健診紀錄"></select>
+            <div id="customRunMeta" class="custom-meta"></div>
+          </div>
+          <div id="customSummaryArea"></div>
+        </section>
+        <div class="split" id="customSplit" hidden>
+          <section class="card" aria-label="本次分析標的">
+            <div id="customList"></div>
+          </section>
+          <section id="customDetailPane" class="detail-pane" aria-label="自選個股詳情"></section>
+        </div>
+        <p class="disclaimer-line">⚠️ 本頁為使用者主動點名標的之研究診斷紀錄，不計入每日策略榜單與績效統計，僅供研究參考。</p>
       </div>
 
       <div id="panel-market" role="tabpanel" aria-labelledby="tab-market" hidden>
@@ -477,6 +506,11 @@
         collapsed: { watch: null, avoid: null },
         perfView: "30d",
         staleSources: new Set(), // 目前畫面上仍是上次暫存資料的來源
+        customIndex: null,
+        customCache: new Map(),
+        currentCustomRunId: null,
+        selectedCustomStockId: null,
+        customDetailTab: "plan",
       };
       const SKELETON = `<div class="skeleton" aria-label="正在讀取戰情資料"><i></i><i></i><i></i></div>`;
 
@@ -511,6 +545,12 @@
         perfBody: document.getElementById("perfBody"),
         strategyTabs: document.getElementById("strategyTabs"),
         mainContent: document.getElementById("mainContent"),
+        customRunSelect: document.getElementById("customRunSelect"),
+        customRunMeta: document.getElementById("customRunMeta"),
+        customSummaryArea: document.getElementById("customSummaryArea"),
+        customSplit: document.getElementById("customSplit"),
+        customList: document.getElementById("customList"),
+        customDetailPane: document.getElementById("customDetailPane"),
         drawerBackdrop: document.getElementById("drawerBackdrop"),
         warRoomDrawer: document.getElementById("warRoomDrawer"),
         drawerTitle: document.getElementById("drawerTitle"),
@@ -1031,8 +1071,12 @@
         el.ctxBtn.setAttribute("aria-expanded", String(open));
       }
 
-      const TAB_NAMES = ["stocks", "market", "perf", "method"];
+      const TAB_NAMES = ["stocks", "custom", "market", "perf", "method"];
       const tabFromHash = () => {
+        const params = new URLSearchParams(window.location.search);
+        const qTab = params.get("tab");
+        if (qTab && TAB_NAMES.includes(qTab)) return qTab;
+        if (params.get("run")) return "custom";
         const h = window.location.hash.slice(1);
         return TAB_NAMES.includes(h) ? h : "stocks";
       };
@@ -1049,10 +1093,19 @@
         if (syncUrl) {
           const url = new URL(window.location.href);
           const sid = state.pinned && state.selectedKey ? state.selectedKey.split(":").pop() : "";
-          url.hash = name !== "stocks" ? name : sid ? `stock=${sid}` : "";
+          if (name === "custom") {
+            url.searchParams.set("tab", "custom");
+            if (state.currentCustomRunId) url.searchParams.set("run", state.currentCustomRunId);
+            url.hash = "";
+          } else {
+            url.searchParams.delete("tab");
+            url.searchParams.delete("run");
+            url.hash = name !== "stocks" ? name : sid ? `stock=${sid}` : "";
+          }
           window.history.replaceState(window.history.state, "", url.toString());
         }
         document.body.classList.toggle("detail-open", name === "stocks" && state.pinned && window.matchMedia("(max-width: 767px)").matches);
+        if (name === "custom" && state.customIndex === null) loadCustomIndex();
         window.scrollTo(0, 0);
       }
 
@@ -1883,8 +1936,10 @@
             const stratName = strategyName(ap.strategy_id);
             const scorePart = ap.score ? ` ${ap.score}分` : "";
             const isManual = ap.strategy_id === "manual_stock_ai";
+            const runAttr = ap.run_id ? `data-run-id="${escapeHtml(ap.run_id)}"` : "";
+            const disableManual = isManual && !ap.run_id;
             return `
-              <button type="button" class="app-chip js-jump-appearance num" data-date="${escapeHtml(ap.date)}" data-strategy="${escapeHtml(ap.strategy_id)}" data-cat="${escapeHtml(CAT_BY_APPEARANCE[ap.category] || "")}" data-stock="${escapeHtml(sid)}" ${isManual ? "disabled title='此筆為 /stock_ai 手動查詢紀錄，請直接點右側戰情室或玩股網'" : ""}>
+              <button type="button" class="app-chip js-jump-appearance num" data-date="${escapeHtml(ap.date)}" data-strategy="${escapeHtml(ap.strategy_id)}" data-cat="${escapeHtml(CAT_BY_APPEARANCE[ap.category] || "")}" data-stock="${escapeHtml(sid)}" ${runAttr} ${disableManual ? "disabled title='此筆為舊版手動查詢紀錄，請直接點右側戰情室或玩股網'" : ""}>
                 <span>${escapeHtml(ap.date)}</span>
                 <span>${escapeHtml(stratName)}</span>
                 <span class="badge ${cat.cls}" style="padding:1px 5px;font-size:11px;">${escapeHtml(cat.label)}${escapeHtml(scorePart)}</span>
@@ -1925,11 +1980,17 @@
         renderSearchResults("");
         el.searchInput.focus();
       });
-      // 點上榜紀錄：切到那一天並直接打開該股詳情
+      // 點上榜紀錄：切到那一天並直接打開該股詳情（自選健診有 run_id 時直接跳轉自選健診頁籤）
       el.searchResults.addEventListener("click", async (evt) => {
         const chip = evt.target.closest(".js-jump-appearance");
         if (!chip || chip.disabled) return;
-        const { date: dt, strategy, cat, stock } = chip.dataset;
+        const { date: dt, strategy, cat, stock, runId } = chip.dataset;
+        if (strategy === "manual_stock_ai" && runId) {
+          setSearchOpen(false);
+          setTab("custom");
+          await loadCustomIndex(runId, stock);
+          return;
+        }
         const dates = (state.manifest && state.manifest.available_dates) || [];
         if (!dt || !dates.includes(dt)) return;
         setSearchOpen(false);
@@ -2112,9 +2173,252 @@
         }
       }
 
+      // ===== 自選健診分頁（/stock_ai 完整投資委員會單股／多股比較） =====
+      function renderStage1Box(s1) {
+        if (!s1) return "";
+        const hi = (s1.highlights || []).map((x) => `<li>${escapeHtml(x)}</li>`).join("");
+        const ri = (s1.risks || []).map((x) => `<li class="warn">${escapeHtml(x)}</li>`).join("");
+        const hw = (s1.hard_warnings || []).map((x) => `<div class="warn">🚨 ${escapeHtml(x)}</div>`).join("");
+        if (!hasNum(s1.score) && !s1.verdict && !hi && !ri && !hw) return "";
+        return `
+          <div class="stage1-box">
+            <div><b>📑 基本面審計摘要</b>${hasNum(s1.score) ? `｜體質分 <b>${escapeHtml(s1.score)}</b> / 100` : ""}</div>
+            ${hw}
+            ${s1.verdict ? `<p style="margin:6px 0">${escapeHtml(s1.verdict)}</p>` : ""}
+            ${hi ? `<div><b>核心亮點</b><ul>${hi}</ul></div>` : ""}
+            ${ri ? `<div style="margin-top:6px"><b class="warn">財務與籌碼風險</b><ul>${ri}</ul></div>` : ""}
+          </div>`;
+      }
+
+      function renderCustomDetail(runData) {
+        const sid = state.selectedCustomStockId;
+        const allItems = [
+          ...(runData.top_picks || []).map((d) => ({ cat: "top", data: d })),
+          ...(runData.watchlist || []).map((d) => ({ cat: "watch", data: d })),
+          ...(runData.avoid || []).map((d) => ({ cat: "avoid", data: d })),
+        ];
+        const hit = allItems.find((x) => String(x.data.stock_id) === String(sid)) || allItems[0];
+        if (!hit) {
+          el.customDetailPane.innerHTML = `<div class="state-box">本次分析沒有可顯示的標的詳情。</div>`;
+          return;
+        }
+        state.selectedCustomStockId = String(hit.data.stock_id);
+        const d = hit.data;
+        const links = d.links || {};
+        const wg = links.wantgoo || wantgooUrl(d.stock_id);
+        const wr = links.war_room || `charts/${encodeURIComponent(d.stock_id)}_fund.html`;
+        const stage1Html = renderStage1Box(d.stage1_summary);
+
+        let info;
+        if (hit.cat === "top") {
+          const fakeDaily = { date: runData.date, last_verified_date: "", market_overview: runData.market_overview || {} };
+          const fakeIt = { cat: "top", data: d, strategy: { id: "manual_stock_ai" } };
+          info = topDetail(fakeIt, fakeDaily);
+          const guards = (d.guard_notes || []).length
+            ? `<div class="note" style="margin-top:6px">🛡️ 風控提醒：${escapeHtml((d.guard_notes || []).join("；"))}</div>`
+            : "";
+          info.sections = info.sections.filter((s) => s.id !== "verify");
+          if (info.sections[0]) info.sections[0].html += guards;
+          if (info.sections[1]) info.sections[1].html += stage1Html;
+        } else {
+          const rtBadge = d.red_team_severity ? ` · 紅軍風險 ${escapeHtml(d.red_team_severity)}` : "";
+          info = {
+            meta: (hit.cat === "watch" ? "👀 觀察名單" : "⚠️ 避開名單") + rtBadge,
+            lead: hit.cat === "avoid"
+              ? `<div class="state warn">⚠️ 投資委員會判定風險偏高，不建議進場</div>`
+              : `<div class="state">👀 列為觀察標的，目前暫不掛單</div>`,
+            extra: "",
+            sections: [{
+              id: "plan",
+              label: "診斷與理由",
+              html: `<p class="note">分析日收盤 ${price(d.close_at_pick)}</p><p>${escapeHtml(d.reason || "無補充說明")}</p>${stage1Html}`,
+            }],
+          };
+        }
+
+        const sections = [...info.sections];
+        if (WIDE_MQ.matches) {
+          sections.push({ id: "chart", label: "K 線財報", html: `<iframe class="detail-iframe" title="個股財報與 K 線戰情室" src="${escapeHtml(wr)}?t=${state.cacheSeed}"></iframe>` });
+        }
+        const active = sections.some((s) => s.id === state.customDetailTab) ? state.customDetailTab : sections[0].id;
+        const medal = hit.cat === "top" ? `${RANK_EMOJI[d.rank] || "🏅"} ` : "";
+
+        el.customDetailPane.hidden = false;
+        el.customDetailPane.innerHTML = `
+          <h3 class="detail-title" tabindex="-1">${medal}${escapeHtml(d.stock_id)} ${escapeHtml(d.stock_name || "")} <span class="note">${escapeHtml(d.sector || "")}</span></h3>
+          <div class="note">${info.meta}</div>
+          ${info.lead}
+          ${sections.length > 1 ? `<div class="detail-tabs" role="tablist" aria-label="自選個股詳情分頁">${sections.map((s) =>
+            `<button type="button" role="tab" aria-selected="${s.id === active}" data-custom-detail-tab="${s.id}">${s.label}</button>`).join("")}</div>` : ""}
+          <div role="tabpanel">${sections.find((s) => s.id === active).html}</div>
+          <div class="action-links">
+            ${info.extra}
+            <a class="btn-link" href="${escapeHtml(wg)}" target="_blank" rel="noopener noreferrer">📈 玩股網</a>
+            <a class="btn-link js-warroom-link" href="${escapeHtml(wr)}" target="_blank" rel="noopener noreferrer" data-stock-id="${escapeHtml(d.stock_id)}" data-stock-title="${escapeHtml(`${d.stock_id} ${d.stock_name || ""}`.trim())}" data-wantgoo="${escapeHtml(wg)}">📊 財報與K線戰情室 ↗</a>
+          </div>`;
+      }
+
+      function renderCustomRun(runData) {
+        const mo = runData.market_overview || {};
+        const metaParts = [
+          runData.created_at ? `🕒 ${escapeHtml(runData.created_at)}` : "",
+          runData.execution_mode_label ? `⚙️ ${escapeHtml(runData.execution_mode_label)}` : "",
+          mo.light ? `🚦 ${escapeHtml(mo.light)}` : "",
+          hasNum(runData.recommended_exposure_pct) ? `建議總倉位 ${escapeHtml(runData.recommended_exposure_pct)}%` : "",
+          runData.ai_model ? `模型 ${escapeHtml(runData.ai_model)}` : "",
+        ].filter(Boolean);
+        el.customRunMeta.innerHTML = metaParts.map((m) => `<span>${m}</span>`).join("<span>｜</span>");
+
+        const rows = runData.comparison_rows || [];
+        const pkBlock = runData.cross_stock_pk_reasoning
+          ? `<div class="custom-pk"><b>⚖️ 跨股比較總結論</b><div style="margin-top:4px">${escapeHtml(runData.cross_stock_pk_reasoning)}</div></div>`
+          : "";
+        const mktBlock = runData.market_comment
+          ? `<p class="note" style="margin:6px 0 10px">📝 ${escapeHtml(runData.market_comment)}</p>`
+          : "";
+        const failBlock = (runData.failures || []).length
+          ? `<div class="defense y" style="margin-bottom:10px">⚠️ 部分標的無法完成分析：${escapeHtml(runData.failures.map((f) => `${f.stock_id}（${f.reason}）`).join("、"))}</div>`
+          : "";
+
+        let tableHtml = "";
+        if (rows.length >= 2) {
+          const bodyRows = rows.map((r) => {
+            const cat = CATEGORY_BADGE[r.category] || { label: r.category, cls: "badge-neutral" };
+            const on = String(r.stock_id) === String(state.selectedCustomStockId);
+            const medal = r.category === "TOP_PICK" && r.rank ? `${RANK_EMOJI[r.rank] || "🏅"} ` : "";
+            return `<tr data-custom-stock="${escapeHtml(r.stock_id)}" class="${on ? "on" : ""}">
+              <td>${medal}<b>${escapeHtml(r.stock_id)}</b> ${escapeHtml(r.stock_name || "")}</td>
+              <td><span class="badge ${cat.cls}">${escapeHtml(cat.label)}</span></td>
+              <td class="num">${hasNum(r.score) ? escapeHtml(r.score) : "--"} / ${hasNum(r.fundamental_score) ? escapeHtml(r.fundamental_score) : "--"}</td>
+              <td>${escapeHtml(r.execution_playbook_label || "--")}</td>
+              <td class="num">${hasNum(r.allocation_weight_pct) ? `${escapeHtml(r.allocation_weight_pct)}%` : "--"}</td>
+              <td class="num">${price(r.close)}</td>
+              <td class="num">${price(r.first_entry_price)}</td>
+              <td class="num">${price(r.tp1)}</td>
+              <td class="num">${price(r.stop_loss)}</td>
+              <td class="num">${hasNum(r.rr_tp1) ? Number(r.rr_tp1).toFixed(2) : "--"}</td>
+              <td>${escapeHtml(r.red_team_severity || "--")}</td>
+            </tr>`;
+          }).join("");
+          tableHtml = `
+            <div class="scroll">
+              <table class="compare-table" aria-label="多股橫向比較總表">
+                <thead>
+                  <tr><th>標的</th><th>結論</th><th>綜合 / 體質</th><th>作戰劇本</th><th>建議權重</th><th>收盤</th><th>第1批</th><th>TP1</th><th>停損</th><th>風報比</th><th>紅軍風險</th></tr>
+                </thead>
+                <tbody>${bodyRows}</tbody>
+              </table>
+            </div>`;
+        }
+        el.customSummaryArea.innerHTML = failBlock + pkBlock + mktBlock + tableHtml;
+
+        if (!rows.length) {
+          el.customSplit.hidden = true;
+          return;
+        }
+        if (!state.selectedCustomStockId || !rows.some((r) => String(r.stock_id) === String(state.selectedCustomStockId))) {
+          state.selectedCustomStockId = String(rows[0].stock_id);
+        }
+        el.customSplit.hidden = false;
+        el.customList.innerHTML = rows.map((r) => {
+          const cat = CATEGORY_BADGE[r.category] || { label: r.category, cls: "badge-neutral" };
+          const on = String(r.stock_id) === String(state.selectedCustomStockId);
+          const medal = r.category === "TOP_PICK" && r.rank ? `${RANK_EMOJI[r.rank] || "🏅"} ` : "";
+          const sum = r.category === "TOP_PICK"
+            ? `掛 ${price(r.first_entry_price)} · TP1 ${price(r.tp1)} · 停 ${price(r.stop_loss)}`
+            : `收盤 ${price(r.close)}${r.red_team_severity ? ` · 紅軍 ${escapeHtml(r.red_team_severity)}` : ""}`;
+          return `
+            <button type="button" class="row ${on ? "on" : ""}" data-custom-stock="${escapeHtml(r.stock_id)}" ${on ? 'aria-current="true"' : ""}>
+              <span class="row-top"><span class="row-name">${medal}${escapeHtml(r.stock_id)} ${escapeHtml(r.stock_name || "")}</span>${hasNum(r.score) ? `<span class="row-score">⭐ ${escapeHtml(r.score)}</span>` : ""}</span>
+              <span class="badge ${cat.cls}">${escapeHtml(cat.label)}</span>
+              <span class="row-sum num">${sum}</span>
+            </button>`;
+        }).join("");
+        renderCustomDetail(runData);
+      }
+
+      async function loadCustomRun(runId, { focusStockId = null, syncUrl = true } = {}) {
+        if (!runId) return;
+        state.currentCustomRunId = runId;
+        if (focusStockId) state.selectedCustomStockId = String(focusStockId);
+        el.customRunSelect.value = runId;
+        if (syncUrl && state.tab === "custom") {
+          const url = new URL(window.location.href);
+          url.searchParams.set("tab", "custom");
+          url.searchParams.set("run", runId);
+          window.history.replaceState(window.history.state, "", url.toString());
+        }
+        const cached = state.customCache.get(runId);
+        if (cached) {
+          renderCustomRun(cached);
+          return;
+        }
+        el.customSummaryArea.innerHTML = SKELETON;
+        try {
+          const res = await fetchWithCache(`data/custom/${encodeURIComponent(runId)}.json`);
+          state.customCache.set(runId, res.data);
+          if (state.currentCustomRunId !== runId) return;
+          renderCustomRun(res.data);
+        } catch (err) {
+          el.customSummaryArea.innerHTML = `<div class="state-box">❌ 無法讀取自選健診報告：${escapeHtml(err.message)}</div>`;
+          el.customSplit.hidden = true;
+        }
+      }
+
+      async function loadCustomIndex(targetRunId = null, focusStockId = null) {
+        try {
+          const res = await fetchWithCache("data/custom_reports.json");
+          state.customIndex = res.data || { runs: [] };
+        } catch (_) {
+          state.customIndex = { runs: [] };
+        }
+        const runs = (state.customIndex && state.customIndex.runs) || [];
+        if (!runs.length) {
+          el.customRunSelect.innerHTML = `<option value="">尚無自選健診紀錄</option>`;
+          el.customRunMeta.innerHTML = "";
+          el.customSummaryArea.innerHTML = `<div class="state-box">📭 目前尚無自選健診紀錄。請於 Discord 使用 <code>/stock_ai</code> 指定單股或多股啟動分析。</div>`;
+          el.customSplit.hidden = true;
+          return;
+        }
+        el.customRunSelect.innerHTML = runs.map((r) => {
+          const label = (r.stock_labels || r.stock_ids || []).join(" vs ");
+          const dtShort = String(r.created_at || r.date || "").slice(5, 16);
+          return `<option value="${escapeHtml(r.run_id)}">${escapeHtml(dtShort)}｜${escapeHtml(label)}（嚴選 ${escapeHtml(r.top_pick_count ?? 0)}／共 ${escapeHtml(r.total_count ?? 0)}）</option>`;
+        }).join("");
+        const urlRun = new URLSearchParams(window.location.search).get("run");
+        const pickRun = (targetRunId && runs.some((r) => r.run_id === targetRunId) && targetRunId)
+          || (urlRun && runs.some((r) => r.run_id === urlRun) && urlRun)
+          || runs[0].run_id;
+        await loadCustomRun(pickRun, { focusStockId, syncUrl: state.tab === "custom" });
+      }
+
+      el.customRunSelect.addEventListener("change", () => {
+        if (el.customRunSelect.value) {
+          state.selectedCustomStockId = null;
+          loadCustomRun(el.customRunSelect.value);
+        }
+      });
+      document.getElementById("panel-custom").addEventListener("click", (evt) => {
+        const pickEl = evt.target.closest("[data-custom-stock]");
+        if (pickEl) {
+          const runData = state.customCache.get(state.currentCustomRunId);
+          if (!runData) return;
+          state.selectedCustomStockId = pickEl.getAttribute("data-custom-stock");
+          renderCustomRun(runData);
+          return;
+        }
+        const tabBtn = evt.target.closest("[data-custom-detail-tab]");
+        if (tabBtn) {
+          state.customDetailTab = tabBtn.getAttribute("data-custom-detail-tab");
+          const runData = state.customCache.get(state.currentCustomRunId);
+          if (runData) renderCustomDetail(runData);
+        }
+      });
+
       window.history.scrollRestoration = "manual";
       setTab(tabFromHash(), { syncUrl: false });
       initPortal();
+      if (state.tab === "custom") loadCustomIndex();
     })();
   </script>
 </body>

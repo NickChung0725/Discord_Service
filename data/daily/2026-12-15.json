@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-15",
+  "applies_to_date": "2026-12-16",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-15",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,102.06（17MA 39,166.40／45MA 42,234.96／117MA 44,390.30／189MA 42,581.81）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,196.5 億 單日 -41.7 億 / 上櫃融資 1,298.5 億 單日 -18.1 億（截至 12/14，兩市合計 5,495.0 億｜單日 -59.8 億 / 5日 -106.9 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 36102.06,
+      "change_pct": -2.5,
+      "change_base_date": "2026-12-14",
+      "ma17": 39166.4,
+      "ma45": 42234.96,
+      "ma117": 44390.3,
+      "ma189": 42581.81,
+      "ma17_up": true,
+      "ma45_down": true,
+      "margin_date": "2026-12-14",
+      "margin_total_yi": 5495.03,
+      "margin_chg_1d_yi": -59.79,
+      "margin_chg_5d_yi": -106.86,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "1216",
+          "stock_name": "統一",
+          "sector": "食品加工與綜合通路",
+          "close": 78.4,
+          "signal": "即將金叉",
+          "vol_status": "💧 量縮整理 (0.42x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
+            "war_room": "charts/1216_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2880",
+          "stock_name": "華南金",
+          "sector": "金控與商業銀行",
+          "close": 40.35,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.76x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2880/technical-chart",
+            "war_room": "charts/2880_fund.html"
+          }
+        },
+        {
+          "stock_id": "2886",
+          "stock_name": "兆豐金",
+          "sector": "大型綜合金控與商業銀行",
+          "close": 47.0,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.47x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2886/technical-chart",
+            "war_room": "charts/2886_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
