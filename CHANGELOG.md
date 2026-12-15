@@ -13,6 +13,7 @@
 - **戰情總部「自選健診」獨立頁籤與橫向比較表（[`services/portal_publisher.py`](/services/portal_publisher.py)、[`services/github_uploader.py`](/services/github_uploader.py)、[`web/index.html`](/web/index.html)）**：新增 `custom_reports/` 本地儲存、`data/custom_reports.json` 與 `data/custom/{run_id}.json` 打包及過期清理；`web/index.html` 新增「自選健診」主分頁（支援 `/?tab=custom&run=<run_id>` 深連結、近 30 日歷史切換、多股橫向比較總表、價位尺規、內嵌 K 線抽屜與「複製盤中複核包」），並打通搜尋框點擊 `/stock_ai` 紀錄直接跳轉至對應分析報告。
 
 ### 🔧 優化與修正
+- **自選健診手機版蓋版修復與 Discord 行內連結格式修正（[`web/index.html`](/web/index.html)、[`services/stock_ai_command.py`](/services/stock_ai_command.py)）**：修正手機版（`<= 767px`）開啟「自選健診」頁籤時 `#customDetailPane` 預設展開全螢幕 `.detail-pane` 蓋住跨股比較總表與多股清單之問題，改為預設顯示總結論、橫向比較表與標的清單，點選標的後才開啟詳情並補上「‹ 返回清單」與「上一檔／下一檔」導覽列及 `Escape` 關閉；同步調整 Discord 快報行內連結將表情符號移至方括號外並加 `<...>` 避免 iOS 客戶端無法解析與產生多餘預覽框。
 - **自選護欄與隱私隔離（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：自選模式放寬同產業雙閘門（Stage 2 `enforce_sector_cap_enabled=False` ＋ Stage 4 `enforce_cio_portfolio_constraints(..., enforce_sector_weight_cap=False)` 改軟提醒不歸零權重）、單股低於 70 分評級分流 `B_TIER_CAUTION` 並放行紅軍／CIO 審查、公開自選報告 `include_personal_exposure=False` 嚴格不載入個人台新庫存，且 `record_signal_audit=False` 絕不寫入官方榜單與 `signal_audit.db`。
 - **測試**：更新 [`tests/test_stock_ai_command.py`](/tests/test_stock_ai_command.py) 並新增 [`tests/test_custom_committee_pipeline.py`](/tests/test_custom_committee_pipeline.py) 驗證離線管線、雙閘門放寬、個人曝險隔離、單股低分評級與戰情總部打包。
 

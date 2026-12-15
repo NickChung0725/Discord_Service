@@ -210,10 +210,10 @@ def format_custom_committee_discord_message(
         return str(item.get("stock_name") or crow.get("stock_name") or "").strip()
 
     def _inline_links(sid: str) -> str:
-        parts = [f"[📈玩股網]({wantgoo_chart_url(sid)})"]
+        parts = [f"📈 [玩股網](<{wantgoo_chart_url(sid)}>)"]
         wr = war_rooms.get(sid)
         if wr:
-            parts.append(f"[📊戰情室]({wr})")
+            parts.append(f"📊 [戰情室](<{wr}>)")
         return " ".join(parts)
 
     if top_picks:
