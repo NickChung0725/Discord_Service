@@ -863,6 +863,7 @@ class ReboundV6Tests(unittest.TestCase):
                 patch("finmind_stock_scanner.fetch_or_cache_tdcc_holding", return_value=None),
                 patch("taishin_portfolio_service.load_portfolio_exposure_inputs", return_value=([], {})),
                 patch("quant.alignment_ai_picker.FundamentalCacheManager", side_effect=RuntimeError("offline")),
+                patch("services.news_intel_service.get_stock_intel", side_effect=RuntimeError("skip_net_in_test")),
             ):
                 out_md = dump_strategic_layout_prompt_only(
                     config_path=cfg_path,
@@ -1337,6 +1338,271 @@ class ReboundV6Tests(unittest.TestCase):
             rc2 = run_nightly_ai_from_cli(config_path=Path("finmind_scanner.json"), skip_rebound=True)
             self.assertEqual(rc2, 0)
             self.assertEqual(calls, ["alignment"])
+
+    def test_single_fastpath_defensive_grade_rebound_subtype_handoff_and_peer_pe_header(self) -> None:
+        import json
+
+        from quant.alignment_ai_picker import (
+            _format_rebound_subtype_line,
+            _resolve_single_fastpath_quality_grade,
+            execute_v61_quality_and_strategic_pipeline,
+        )
+        from quant.taxonomy_service import format_stage1_taxonomy_header
+
+        # 1) 單股快速通道評級分流：金融／穩健高息價值股 -> A_TIER_DEFENSIVE；成長科技 -> A_TIER_GROWTH；>=82 -> S_TIER_CORE
+        self.assertEqual(
+            _resolve_single_fastpath_quality_grade(
+                {"stock_id": "2886", "stock_name": "兆豐金", "sub_industry": "大型綜合金控與商業銀行", "valuation_regime": "穩健價值與高息股"},
+                {"trade_plan": {"tactical_type": "🎯 短中期波段 (5~20日)"}},
+                78,
+            ),
+            "A_TIER_DEFENSIVE",
+        )
+        self.assertEqual(
+            _resolve_single_fastpath_quality_grade(
+                {"stock_id": "2412", "stock_name": "中華電", "sub_industry": "電信服務", "valuation_regime": "穩健價值與高息股"},
+                {"trade_plan": {"tactical_type": "🎯 短中期波段 (5~20日)"}},
+                76,
+            ),
+            "A_TIER_DEFENSIVE",
+        )
+        self.assertEqual(
+            _resolve_single_fastpath_quality_grade(
+                {"stock_id": "2330", "stock_name": "台積電", "sub_industry": "晶圓代工", "valuation_regime": "成長型科技與利基股"},
+                {"trade_plan": {"tactical_type": "🎯 短中期波段 (5~20日)"}},
+                78,
+            ),
+            "A_TIER_GROWTH",
+        )
+        self.assertEqual(
+            _resolve_single_fastpath_quality_grade(
+                {"stock_id": "2330", "stock_name": "台積電", "sub_industry": "晶圓代工", "valuation_regime": "成長型科技與利基股"},
+                {},
+                85,
+            ),
+            "S_TIER_CORE",
+        )
+        self.assertEqual(
+            _resolve_single_fastpath_quality_grade(
+                {"stock_id": "1216", "stock_name": "統一", "sub_industry": "食品通路", "valuation_regime": ""},
+                {"trade_plan": {"tactical_type": "🏦 長線價值抱單"}},
+                75,
+            ),
+            "A_TIER_DEFENSIVE",
+        )
+
+        # 2) 反彈子型態格式化
+        r1_line = _format_rebound_subtype_line(
+            {"rebound_subtype": "REBOUND_TOUCH_HOLD", "support_ma": "189MA", "support_price": 45.08, "support_gap_pct": 0.93}
+        )
+        self.assertIn("當日回踩長均線止穩 (REBOUND_TOUCH_HOLD)", r1_line)
+        self.assertIn("189MA（45.08，現價距支撐 +0.93%）", r1_line)
+
+        r2_line = _format_rebound_subtype_line(
+            {"rebound_subtype": "W_BOTTOM_PULLBACK_SETUP", "support_ma": "189MA", "support_price": 45.23, "support_gap_pct": 4.13}
+        )
+        self.assertIn("W底左腳已成・反彈遇壓待右腳回測預掛 (W_BOTTOM_PULLBACK_SETUP)", r2_line)
+        self.assertIn("189MA（45.23，現價距支撐 +4.13%）", r2_line)
+        self.assertEqual(_format_rebound_subtype_line({}), "")
+
+        # 3) Stage 1 表頭補印 peer_avg_pe（含僅有 peer_avg_pe、同時具備與異常值過濾）
+        hdr_peer_only = format_stage1_taxonomy_header(
+            {
+                "stock_id": "2886",
+                "sector_group": "金融、航運與內需服務",
+                "sub_industry": "大型綜合金控與商業銀行",
+                "valuation_regime": "穩健價值與高息股",
+                "peer_avg_pe": 14.52,
+            }
+        )
+        self.assertIn("同業參考PE：14.5x", hdr_peer_only)
+        hdr_both = format_stage1_taxonomy_header(
+            {
+                "stock_id": "2884",
+                "sector_group": "金融、航運與內需服務",
+                "sub_industry": "金控銀行",
+                "hist_pe_range": "13.9x~20.6x",
+                "peer_avg_pe": "14.5",
+            }
+        )
+        self.assertIn("近一年真實PE區間：13.9x~20.6x", hdr_both)
+        self.assertIn("同業參考PE：14.5x", hdr_both)
+        hdr_bad = format_stage1_taxonomy_header(
+            {"stock_id": "2886", "sector_group": "金融、航運與內需服務", "sub_industry": "金控銀行", "peer_avg_pe": 999.0}
+        )
+        self.assertNotIn("同業參考PE", hdr_bad)
+
+        # 4) 端對端離線驗證：單股反彈走快速通道時，紅軍與 CIO 皆收到反彈子型態與 A_TIER_DEFENSIVE
+        captured_rt_blocks: list[str] = []
+        captured_cio_blocks: list[str] = []
+
+        async def _fake_rt(strategic_blocks, **kwargs):
+            captured_rt_blocks.extend(strategic_blocks)
+            return MagicMock(
+                text=json.dumps(
+                    {
+                        "macro_risk_assessment": "大盤紅燈防禦",
+                        "stock_challenges": [
+                            {
+                                "stock_id": "2886",
+                                "stock_name": "兆豐金",
+                                "assumption_stress_test": "營收連兩月衰退",
+                                "key_objections": ["下檔量能真空"],
+                                "timing_and_unfilled_diagnosis": "等回測年線",
+                                "timing_regime": "EXTENDED_OVERBOUGHT_WAIT_PULLBACK",
+                                "recommended_playbook_challenge": "SINGLE_SNIPER_PULLBACK",
+                                "kill_switch_severity": "MEDIUM",
+                            }
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                model_version="mock-mid",
+            )
+
+        async def _fake_cio(strategic_blocks, **kwargs):
+            captured_cio_blocks.extend(strategic_blocks)
+            return MagicMock(
+                text=json.dumps(
+                    {
+                        "market_comment": "大盤紅燈防禦",
+                        "market_light": "🔴紅燈",
+                        "recommended_total_exposure_pct": 20,
+                        "strategic_picks": [
+                            {
+                                "stock_id": "2886",
+                                "stock_name": "兆豐金",
+                                "sector": "金控銀行",
+                                "public_tech_and_chip_diagnosis": "反彈遇壓等回測年線",
+                                "debate_resolution": {
+                                    "red_team_stance": "ACCEPT_AND_ADJUST",
+                                    "cio_ruling": "採納紅軍建議改單點拉回狙擊",
+                                },
+                                "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+                                "playbook_rationale": "回測 189MA 單點防守",
+                                "tactical_type": "🎯 年線單點狙擊",
+                                "entry_tranches": [
+                                    {
+                                        "tranche_no": 1,
+                                        "order_type": "LIMIT_PULLBACK",
+                                        "limit_price_twd": 45.25,
+                                        "weight_pct": 100,
+                                        "trigger_rationale": "回測 189MA 限價承接",
+                                    }
+                                ],
+                                "chase_limit_price": 45.5,
+                                "target_price_1": 48.35,
+                                "target_price_1_basis": "17MA 反壓",
+                                "target_price_2": 49.45,
+                                "target_price_2_basis": "60日 POC",
+                                "stop_loss_price": 43.5,
+                                "stop_loss_basis": "跌破前低與殖利率防線",
+                                "invalidation_rule": "跌破 43.5 停損",
+                                "rr_math_and_sizing_rationale": "R/R 1.77",
+                                "overnight_sensitivity": {
+                                    "transmission_type": "MACRO_RATE_FX",
+                                    "watch_factors": ["SP500", "TNX", "VIX"],
+                                    "veto_triggers": [{"factor": "VIX", "op": ">=", "threshold": 28.0}],
+                                    "news_condition": "",
+                                },
+                                "score": 72,
+                            }
+                        ],
+                        "final_ranking_and_allocation": [
+                            {"stock_id": "2886", "rank": 1, "allocation_weight_pct": 15, "sizing_note": "防禦輕倉"}
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                model_version="mock-high",
+            )
+
+        analyzed = pd.DataFrame(
+            [
+                {
+                    "stock_id": "2886",
+                    "stock_name": "兆豐金",
+                    "market": "上市",
+                    "industry_category": "金融保險",
+                    "sub_industry": "大型綜合金控與商業銀行",
+                    "valuation_regime": "穩健價值與高息股",
+                    "close": 47.10,
+                    "MA3": 46.77,
+                    "MA17": 48.34,
+                    "MA45": 51.46,
+                    "MA117": 49.20,
+                    "MA189": 45.23,
+                    "rebound_subtype": "W_BOTTOM_PULLBACK_SETUP",
+                    "support_ma": "189MA",
+                    "support_price": 45.23,
+                    "support_gap_pct": 4.13,
+                }
+            ]
+        )
+        s1_json = json.dumps(
+            {
+                "verdict": "獲利穩健但 Q4 營收轉弱",
+                "score": 78,
+                "fcf_and_roe": "ROE 9.77%",
+                "chip_and_dividend": "殖利率 3.72%",
+                "risks": ["11月營收年減13.87%"],
+                "guidance": {"verdict": "高度可信"},
+                "handoff_for_committee": {"valuation_band_twd": "39.0 / 43.0 / 47.0", "red_flags_to_verify": ["外資續賣"]},
+                "trade_plan": {"tactical_type": "🎯 短中期波段 (5~20日)", "invalidation": "跌破 189MA"},
+            },
+            ensure_ascii=False,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            daily_dir = Path(tmpdir) / "daily"
+            daily_dir.mkdir(parents=True, exist_ok=True)
+            fake_cache = MagicMock()
+            fake_cache.get_daily_chip_history.return_value = pd.DataFrame()
+            fake_analyzer = MagicMock()
+            fake_analyzer.cache = None
+            fake_analyzer.compute_fundamental_features.return_value = None
+            fake_analyzer.compute_cross_sectional_pe_map.return_value = {}
+            fake_analyzer.build_quant_snapshot.return_value = ""
+
+            with (
+                patch("services.news_intel_service.get_earnings_call_intel", return_value=None),
+                patch("quant.alignment_ai_picker._load_prices_for_audit", return_value=pd.DataFrame()),
+                patch("taishin_portfolio_service.load_portfolio_exposure_inputs", return_value=([], {})),
+                patch("finmind_stock_scanner.build_market_daily_trend_block", return_value=""),
+                patch("finmind_stock_scanner.fetch_or_cache_tdcc_holding", return_value=pd.DataFrame()),
+                patch(
+                    "finmind_stock_scanner.build_strategic_tech_and_chip_package",
+                    return_value={"close_t": 47.10, "prompt_block": "mock-tech", "beta_60d": 0.33},
+                ),
+                patch("taxonomy_service.TaxonomyService.load", return_value={"2886": {"canonical_sector_key": "金控銀行"}}),
+                patch("quant.alignment_ai_picker.run_red_team_challenge", side_effect=_fake_rt),
+                patch("quant.alignment_ai_picker.run_strategic_entry_planner", side_effect=_fake_cio),
+            ):
+                dec, audits, _, _ = asyncio.run(
+                    execute_v61_quality_and_strategic_pipeline(
+                        analyzed,
+                        {"enable_signal_audit": False},
+                        target_date=date(2026, 12, 14),
+                        daily_dir=daily_dir,
+                        cache=fake_cache,
+                        analyzer=fake_analyzer,
+                        stage1_results={"2886": {"summary": s1_json, "snapshot": "snap"}},
+                        market_regime={"light": "🔴紅燈", "summary": "🔴紅燈", "recommended_max_exposure_pct": "25%"},
+                        max_top=3,
+                        model=None,
+                        use_vertex_batch=False,
+                        poll_interval=1.0,
+                        selection_mode="rebound",
+                        dry_run=True,
+                    )
+                )
+
+        self.assertIsNotNone(dec)
+        self.assertEqual(audits["2886"]["Audit_Grade"], "A_TIER_DEFENSIVE")
+        self.assertTrue(captured_rt_blocks and captured_cio_blocks)
+        for blk in (captured_rt_blocks[0], captured_cio_blocks[0]):
+            self.assertIn("產業研究評級：A_TIER_DEFENSIVE", blk)
+            self.assertIn("**量化初篩反彈型態**：W底左腳已成・反彈遇壓待右腳回測預掛 (W_BOTTOM_PULLBACK_SETUP)", blk)
+            self.assertIn("189MA（45.23，現價距支撐 +4.13%）", blk)
 
 
 

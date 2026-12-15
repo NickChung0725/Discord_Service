@@ -1168,6 +1168,9 @@ def format_stage1_taxonomy_header(rec: Mapping[str, Any] | None) -> str:
         detail_parts.append(f"概念與產業鏈：{'、'.join(merged_tags)}")
     if hist_pe:
         detail_parts.append(f"近一年真實PE區間：{hist_pe}")
+    peer_avg_pe_val = _parse_float_clean(rec.get("peer_avg_pe"))
+    if 0.0 < peer_avg_pe_val <= MAX_VALID_PE_THRESHOLD:
+        detail_parts.append(f"同業參考PE：{peer_avg_pe_val:.1f}x")
     if detail_parts:
         lines.append("【業務營收與產業鏈事實】" + "｜".join(detail_parts))
     return "\n".join(lines)

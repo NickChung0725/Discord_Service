@@ -1957,6 +1957,56 @@ async def run_strategic_entry_planner(
     )
 
 
+def _resolve_single_fastpath_quality_grade(
+    row: Mapping[str, object],
+    s1_obj: Mapping[str, object],
+    s1_score: float,
+) -> str:
+    """單股快速通道評級分流：高分歸 S_TIER_CORE；防禦／金融高息價值股分流 A_TIER_DEFENSIVE。"""
+    if s1_score >= 82:
+        return "S_TIER_CORE"
+    sid = str(row.get("stock_id") or "").strip()
+    sname = str(row.get("stock_name") or "").strip()
+    sub_ind = str(row.get("sub_industry") or row.get("industry_category") or "").strip()
+    off_ind = str(row.get("official_industry") or row.get("industry_category") or "").strip()
+    val_regime = str(row.get("valuation_regime") or "").strip()
+    tp = s1_obj.get("trade_plan") if isinstance(s1_obj.get("trade_plan"), Mapping) else {}
+    tactical = str(tp.get("tactical_type") or "")
+    try:
+        from fundamental_analyzer import is_financial_entity
+
+        is_fin = is_financial_entity(
+            sid,
+            stock_name=sname,
+            sub_industry=sub_ind,
+            official_industry=off_ind,
+        )
+    except Exception:  # noqa: BLE001
+        is_fin = False
+    if is_fin or val_regime == "穩健價值與高息股" or ("長線價值" in tactical):
+        return "A_TIER_DEFENSIVE"
+    return "A_TIER_GROWTH"
+
+
+def _format_rebound_subtype_line(row: Mapping[str, object]) -> str:
+    """將量化初篩之長均線反彈子型態格式化為紅軍／CIO 客觀盤面標籤。"""
+    subtype = str(row.get("rebound_subtype") or "").strip().upper()
+    if not subtype:
+        return ""
+    label_map = {
+        "REBOUND_TOUCH_HOLD": "當日回踩長均線止穩 (REBOUND_TOUCH_HOLD)",
+        "W_BOTTOM_PULLBACK_SETUP": "W底左腳已成・反彈遇壓待右腳回測預掛 (W_BOTTOM_PULLBACK_SETUP)",
+    }
+    label = label_map.get(subtype, subtype)
+    sup_ma = str(row.get("support_ma") or "").strip()
+    sup_px = _parse_optional_num(row.get("support_price"))
+    gap_pct = _parse_optional_num(row.get("support_gap_pct"))
+    if sup_ma and sup_px is not None and sup_px > 0:
+        gap_part = f"，現價距支撐 {gap_pct:+.2f}%" if gap_pct is not None else ""
+        return f"{label}｜量化防守均線：{sup_ma}（{sup_px:,.2f}{gap_part}）"
+    return label
+
+
 async def execute_v61_quality_and_strategic_pipeline(
     analyzed: pd.DataFrame,
     config: Mapping[str, object],
@@ -2122,7 +2172,7 @@ async def execute_v61_quality_and_strategic_pipeline(
                         "stage1_valuation_band_twd": str(hf.get("valuation_band_twd") or "").strip(),
                         "stage1_catalyst_timeline": str(hf.get("catalyst_timeline") or "").strip(),
                         "quality_score": int(s1_score),
-                        "quality_grade": "S_TIER_CORE" if s1_score >= 82 else "A_TIER_GROWTH",
+                        "quality_grade": _resolve_single_fastpath_quality_grade(only_row, s1_obj, s1_score),
                         "outlook_verdict": str(g_dict.get("verdict") or "待驗證"),
                         "fundamental_moat_and_catalysts": str(s1_obj.get("verdict") or "") + "｜" + str(s1_obj.get("fcf_and_roe") or ""),
                         "chip_and_institutional_backing": str(s1_obj.get("chip_and_dividend") or ""),
@@ -2352,9 +2402,16 @@ async def execute_v61_quality_and_strategic_pipeline(
 
         block_lines = [
             f"### 🏆 【入選績優股 #{q_item['rank']}】{sid} {sname}（{sub_ind}｜產業研究評級：{q_item['quality_grade']}｜體質分：{q_item['quality_score']}｜法說展望：{q_item['outlook_verdict']}）",
-            f"- **產業研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
-            f"- **法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
         ]
+        _rebound_subtype_txt = _format_rebound_subtype_line(row) if is_rebound else ""
+        if _rebound_subtype_txt:
+            block_lines.append(f"- **量化初篩反彈型態**：{_rebound_subtype_txt}")
+        block_lines.extend(
+            [
+                f"- **產業研究核心理由**：{q_item['fundamental_moat_and_catalysts']}",
+                f"- **法人與大戶底氣**：{q_item['chip_and_institutional_backing']}",
+            ]
+        )
         _tax_rec = _tax_records.get(sid) or {}
         _canon_key = str(_tax_rec.get("canonical_sector_key") or "").strip()
         _rev_mix = str(_tax_rec.get("revenue_mix") or "").strip()

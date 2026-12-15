@@ -1,7 +1,7 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.4.3 (實盤晨報回饋階段 1：期貨淨空單方向修正、防賣飛 4/4、各價位獨立 R/R 與盤後新聞時戳防誤判)
+* **版本**：v7.4.4 (夜間投委會三項純 Python 補洞：反彈初篩子型態交棒、單股快通防禦評級修復與 Stage 1 表頭同業 PE 補印)
 * **最後更新日期**：2026-12-15
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
@@ -501,6 +501,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.4.4** | 2026-12-15 | **夜間投委會三項純 Python 補洞（零 Prompt 變更封版收尾）**：<br/>1. **反彈初篩子型態直通紅軍與 CIO**：`quant/alignment_ai_picker.py` 新增 `_format_rebound_subtype_line()`，將既有的 `REBOUND_TOUCH_HOLD`／`W_BOTTOM_PULLBACK_SETUP` 與防守均線乖離印入 `strategic_blocks`。<br/>2. **單股快速通道評級修復**：新增 `_resolve_single_fastpath_quality_grade()`，依 `is_financial_entity()`、`valuation_regime` 與戰術定位正確分流 `A_TIER_DEFENSIVE`（修正金融／高息防禦股誤貼 `A_TIER_GROWTH`）。<br/>3. **Stage 1 表頭補印 `peer_avg_pe`**：`quant/taxonomy_service.py` `format_stage1_taxonomy_header()` 補印 `同業參考PE`，讓 v7.4.3 之歷史／同業 PE 校準閉環。 | `quant/alignment_ai_picker.py`<br>`quant/taxonomy_service.py`<br>`tests/test_rebound_v6.py` |
 | **v7.4.3** | 2026-12-15 | **實盤晨報回饋階段 1 修正（資料正確性 × 各價位獨立 R/R × 解除靜態規則錨定）**：<br/>1. **期貨與盤後新聞時戳修正**：`build_market_structure_summary_lines()` 修正外資淨空單日變動未變號 Bug（改以 `-c_oi` 並加註 `加空／回補`）；`stock_card_to_alignable_items()` 改優先保留含 `%H:%M` 之 `pub_date`，`align_news_with_price_action()` 依台股時段標註 `盤前／盤中／盤後`，盤後新聞嚴格對齊次一交易日（未開盤則標待驗證）。<br/>2. **防賣飛 4/4 與獨立 R/R**：`compute_anti_early_exit_profile()` 門檻收緊為 `4/4` 與憲法對齊並改輸出鎖利比例（去除零股股數微管理）；新增 `compute_per_price_rr_summary()` 於盤前交棒卡明列各批次與追價上限之獨立 R/R。<br/>3. **Prompt 與文案中性化**：晨報憲法移除靜態 `🔴紅燈 <= 25%` 寫死改依標頭動態上限且禁因同產業拒給價位；Stage 1 改以個股近一年真實 PE 區間優先校準；ZigZag 未確認末段四象限全面改為「暫定低點／暫定高點」中性文案。 | `finmind_stock_scanner.py`<br>`services/news_intel_service.py`<br>`taishin_portfolio_service.py`<br>`taishin/taishin_config.py`<br>`quant/fundamental_config.py`<br>`tests/test_market_zigzag.py` |
 | **v7.4.2** | 2026-12-14 | **大盤中長期結構卡新增近 120 日計算／近 5 轉折截斷 ZigZag 與道氏結構判定**：<br/>1. **演算法與防呆**：`finmind_stock_scanner.py` 新增 `compute_market_zigzag_structure()` 與 `format_market_zigzag_lines()`，採「120 交易日計算、輸出截斷最近 5 個已確認轉折＋末段未確認極值」策略，搭配自適應門檻 `min(12%, max(4%, 2.5 × ATR14 / Close))`、Outside Bar 延至次日確認防呆與低價基準（`< 1,000`）兩位小數精度保留。<br/>2. **道氏 5 態與背離判讀**：自動標註 `HH+HL` / `LH+LL` / `LH+HL` / `HH+LL` / 轉折不足降級、翻多／轉空頸線、破底警戒線、即時收盤或盤中越線感知（區分收盤跌破與盤中破底翻）與 5% 量縮／`±2.0` RSI 背離。<br/>3. **ADR（大盤做、個股不做 × 單點注入）**：串入 `build_market_structure_summary_lines()`，僅 +2 行且零額外 API 同步供給夜間研究總監／紅軍／CIO 與晨間終審官；個股卡維持 POC／爆量紅 K／VWAP 精密支撐不導入 ZigZag。 | `finmind_stock_scanner.py`<br>`tests/test_market_zigzag.py` |
 | **v7.4.0** | 2026-12-13 | **訊號模擬追蹤資訊透明度**：公開頁常駐模擬聲明與狀態詞調整；`manifest.json` 新增 `active_signals`；每日 JSON 新增 `signal_id`、`promoted_from_date`、`predicted_plan.entry_mode`、`actual_verification.price_date`；`strategies_catalog` 新增 `name`（固定策略名稱，不含代號與版本號）；`signal_audit_log` 新增 `latest_price_date`。ADR：統計維持「獨立訊號筆數」不去重；系統無分數門檻，前端不呈現門檻或級距。私人戰情中心比照呈現，`opportunity_pool` 新增 `promoted_from_date`。 | `services/portal_publisher.py`<br>`services/my_stock_publisher.py`<br>`quant/signal_audit_service.py`<br>`web/index.html`<br>`web/private/index.html` |

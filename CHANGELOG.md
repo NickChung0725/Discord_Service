@@ -4,6 +4,17 @@
 
 ---
 
+## [v7.4.4] - 2026-12-15
+夜間投委會三項純 Python 補洞：補傳反彈初篩子型態、修復單股快速通道防禦評級分流、補印 Stage 1 表頭同業參考 PE。
+
+### 🔧 優化與修正
+- **紅軍與 CIO 補印當日反彈量化初篩子型態（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：新增 `_format_rebound_subtype_line()`，於長均線反彈模式之標的資料卡補印當日客觀初篩型態（`當日回踩長均線止穩 (REBOUND_TOUCH_HOLD)` 或 `W底左腳已成・反彈遇壓待右腳回測預掛 (W_BOTTOM_PULLBACK_SETUP)`）與量化防守均線距收盤乖離，零新增 Prompt 規則且無跨日狀態耦合。
+- **單股快速通道防禦股評級分流修復（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)）**：新增 `_resolve_single_fastpath_quality_grade()`，修正單股通過門檻（`70 <= score < 82`）時一律硬寫 `A_TIER_GROWTH` 之 Bug，對金融金控、`穩健價值與高息股` 與長線價值標的正確分流至 `A_TIER_DEFENSIVE`。
+- **Stage 1 產業表頭補印同業參考 PE（[`quant/taxonomy_service.py`](/quant/taxonomy_service.py)）**：`format_stage1_taxonomy_header()` 補印合法範圍內之 `peer_avg_pe`（`同業參考PE：{x}x`），使 Stage 1 歷史／同業 PE 定錨在欠缺 `hist_pe_range` 時仍可完整運作。
+- **測試**：於 [`tests/test_rebound_v6.py`](/tests/test_rebound_v6.py) 補齊單股快速通道防禦評級、反彈子型態交棒紅軍／CIO 與表頭 `peer_avg_pe` 離線單元測試。
+
+---
+
 ## [v7.4.3] - 2026-12-15
 實盤晨報回饋階段 1 修正：期貨淨空單方向修正、防賣飛嚴格 4/4、各價位獨立 R/R、盤後新聞時戳防誤判與 Prompt 校準。
 

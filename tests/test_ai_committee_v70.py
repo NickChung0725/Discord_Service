@@ -426,6 +426,10 @@ class TestPhase0MorningAndMemoryAlignment(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmp,
             patch.object(tps, "load_local_technical_context", return_value=({}, {"light": "🟡黃燈", "summary": "🟡黃燈"})),
             patch.object(tps, "flush_bq_archives"),
+            patch("services.news_intel_service.fetch_overnight_mops_filings", return_value=[]),
+            patch("my_stock_publisher.publish_my_stock_portal", return_value={"ok": False, "skipped": True}),
+            patch.object(tps, "run_vertex_batch_requests", side_effect=RuntimeError("GOOGLE_CLOUD_PROJECT_ID is not configured.")),
+            patch.object(tps, "ask_vertex_ai_with_meta", side_effect=RuntimeError("GOOGLE_CLOUD_PROJECT_ID is not configured.")),
         ):
             res = tps.run_morning_brief(
                 client=fake_client,

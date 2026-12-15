@@ -561,33 +561,37 @@ class TestTaishinNova(unittest.TestCase):
         creds = TaishinCredentials("A123456789", "pw", "certs/taishin_cert.pfx", "cert_pw", "9876543")
         client = TaishinClient(sdk=fake_sdk, credentials=creds)
 
-        # When enable_trading=False -> DRY_RUN, place_order NOT called
-        res_dry = eval_dca_0050(
-            client=client,
-            sheet_mgr=None,
-            price_df=df,
-            eval_date=date(2026, 10, 28),
-            already_bought_override=False,
-            enable_trading=False,
-            confirm_live_order=True,
-            post_discord=False,
-            dry_run=False,
-        )
-        self.assertEqual(res_dry["order_mode"], "DRY_RUN")
-        fake_sdk.stock.place_order.assert_not_called()
+        with (
+            patch("my_stock_publisher.publish_my_stock_portal", return_value={"ok": False, "skipped": True}),
+            patch("taishin_portfolio_service.TaishinSheetManager", side_effect=RuntimeError("offline")),
+        ):
+            # When enable_trading=False -> DRY_RUN, place_order NOT called
+            res_dry = eval_dca_0050(
+                client=client,
+                sheet_mgr=None,
+                price_df=df,
+                eval_date=date(2026, 10, 28),
+                already_bought_override=False,
+                enable_trading=False,
+                confirm_live_order=True,
+                post_discord=False,
+                dry_run=False,
+            )
+            self.assertEqual(res_dry["order_mode"], "DRY_RUN")
+            fake_sdk.stock.place_order.assert_not_called()
 
-        # When enable_trading=True AND confirm_live_order=True -> LIVE_ORDER, place_order called
-        res_live = eval_dca_0050(
-            client=client,
-            sheet_mgr=None,
-            price_df=df,
-            eval_date=date(2026, 10, 28),
-            already_bought_override=False,
-            enable_trading=True,
-            confirm_live_order=True,
-            post_discord=False,
-            dry_run=False,
-        )
+            # When enable_trading=True AND confirm_live_order=True -> LIVE_ORDER, place_order called
+            res_live = eval_dca_0050(
+                client=client,
+                sheet_mgr=None,
+                price_df=df,
+                eval_date=date(2026, 10, 28),
+                already_bought_override=False,
+                enable_trading=True,
+                confirm_live_order=True,
+                post_discord=False,
+                dry_run=False,
+            )
         self.assertEqual(res_live["order_mode"], "LIVE_ORDER")
         self.assertEqual(res_live["order_no"], "ODD99988")
         fake_sdk.stock.place_order.assert_called_once()
@@ -874,7 +878,17 @@ class TestTaishinNova(unittest.TestCase):
             "prompt_block": "- 費半 +2.45%",
         }
 
-        with patch("taishin_portfolio_service.ask_vertex_ai_with_meta") as mock_vertex:
+        with (
+            patch("taishin_portfolio_service.ask_vertex_ai_with_meta") as mock_vertex,
+            patch(
+                "taishin_portfolio_service.load_public_picks_for_attribution",
+                return_value={"ai_daily_picks": [], "rebound_watchlist": [], "watchlist_master": {}},
+            ),
+            patch("taishin_portfolio_service.load_public_watchlist_cache", return_value={}),
+            patch("taishin_portfolio_service.load_public_deep_fundamental_context", return_value={}),
+            patch("services.news_intel_service.fetch_overnight_mops_filings", return_value=[]),
+            patch("my_stock_publisher.publish_my_stock_portal", return_value={"ok": False, "skipped": True}),
+        ):
             res_zero_token = run_morning_brief(
                 client=client,
                 sheet_mgr=None,
@@ -945,7 +959,17 @@ class TestTaishinNova(unittest.TestCase):
             "watchlist_master": {},
         }
 
-        with patch("taishin_portfolio_service.ask_vertex_ai_with_meta", side_effect=_fake_vertex_call) as mock_v2:
+        with (
+            patch("taishin_portfolio_service.ask_vertex_ai_with_meta", side_effect=_fake_vertex_call) as mock_v2,
+            patch(
+                "taishin_portfolio_service.load_public_picks_for_attribution",
+                return_value={"ai_daily_picks": [], "rebound_watchlist": [], "watchlist_master": {}},
+            ),
+            patch("taishin_portfolio_service.load_public_watchlist_cache", return_value={}),
+            patch("taishin_portfolio_service.load_public_deep_fundamental_context", return_value={}),
+            patch("services.news_intel_service.fetch_overnight_mops_filings", return_value=[]),
+            patch("my_stock_publisher.publish_my_stock_portal", return_value={"ok": False, "skipped": True}),
+        ):
             res_tracked = run_morning_brief(
                 client=client,
                 sheet_mgr=None,
