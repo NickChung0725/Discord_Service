@@ -1061,6 +1061,92 @@ def parse_twse_twtauu(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def parse_tpex_exright(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """解析 TPEx 上櫃除權息計算結果表（同時相容新版 `www/zh-tw/exright/dailyQry` `tables` 與舊版 `aaData`）。"""
+    out: list[dict[str, Any]] = []
+
+    def _emit_row(
+        sid_raw: Any,
+        dt_raw: Any,
+        pc_raw: Any,
+        ref_raw: Any,
+        *,
+        cash_raw: Any = None,
+        stock_raw: Any = None,
+        total_raw: Any = None,
+        kind_raw: Any = "",
+    ) -> None:
+        sid = str(sid_raw).strip()
+        ex_dt = parse_tw_date(dt_raw)
+        pc = clean_float(pc_raw)
+        ref = clean_float(ref_raw)
+        if not (FOUR_DIGIT_RE.match(sid) and ex_dt and pc and ref and pc > 0 and ref > 0):
+            return
+        kind = str(kind_raw or "")
+        cash_v = clean_float(cash_raw, None)
+        stock_v = clean_float(stock_raw, None)
+        total_v = clean_float(total_raw, 0.0) or 0.0
+        if cash_v is None:
+            cash_v = total_v if "息" in kind else 0.0
+        if stock_v is None:
+            stock_v = total_v if ("權" in kind and "息" not in kind) else 0.0
+        out.append(
+            {
+                "stock_id": sid,
+                "ex_date": ex_dt,
+                "action_type": "EX_DIVIDEND",
+                "cash_div": float(cash_v or 0.0),
+                "stock_div": float(stock_v or 0.0),
+                "prev_close": pc,
+                "ref_price": ref,
+                "ratio": round(ref / pc, 8),
+                "source": "TPEX_EXRIGHT",
+            }
+        )
+
+    tables = payload.get("tables") or []
+    if tables:
+        for t in tables:
+            fields = [str(f) for f in (t.get("fields") or [])]
+            c_dt = _col_index(fields, "除權息日期", "資料日期", fallback=0)
+            c_code = _col_index(fields, "代號", "股票代號", fallback=1)
+            c_pc = _col_index(fields, "除權息前收盤價", fallback=3)
+            c_ref = _col_index(fields, "除權息參考價", fallback=4)
+            c_stock = _col_index(fields, "權值", fallback=-1)
+            c_cash = _col_index(fields, "息值", fallback=-1)
+            c_tot = _col_index(fields, "權值+息值", fallback=-1)
+            c_kind = _col_index(fields, "權/息", fallback=-1)
+            for r in t.get("data") or []:
+                if len(r) <= max(c_dt, c_code, c_pc, c_ref):
+                    continue
+                _emit_row(
+                    r[c_code],
+                    r[c_dt],
+                    r[c_pc],
+                    r[c_ref],
+                    cash_raw=r[c_cash] if 0 <= c_cash < len(r) else None,
+                    stock_raw=r[c_stock] if 0 <= c_stock < len(r) else None,
+                    total_raw=r[c_tot] if 0 <= c_tot < len(r) else None,
+                    kind_raw=r[c_kind] if 0 <= c_kind < len(r) else "",
+                )
+        return out
+
+    for r in payload.get("aaData") or []:
+        if not isinstance(r, (list, tuple)) or len(r) <= 4:
+            continue
+        _emit_row(
+            r[1],
+            r[0],
+            r[3],
+            r[4],
+            stock_raw=r[5] if len(r) > 5 else None,
+            cash_raw=r[6] if len(r) > 6 else None,
+            total_raw=r[7] if len(r) > 7 else None,
+            kind_raw=r[8] if len(r) > 8 else "",
+        )
+    return out
+
+
 def parse_tpex_capred(payload: Mapping[str, Any]) -> list[dict[str, Any]]:
     """解析 TPEx 上櫃減資恢復買賣參考價 (`bulletin/revivt`)。"""
     out: list[dict[str, Any]] = []
@@ -1880,11 +1966,13 @@ class MarketLakeStore:
         return counts
 
     def sync_corporate_actions_range(self, start_date: date, end_date: date) -> int:
-        """同步 TWSE 除權息 (`TWT49U`)、TWSE 減資 (`TWTAUU`) 與 TPEx 減資 (`bulletin/revivt`)。"""
+        """同步 TWSE 除權息 (`TWT49U`)、TPEx 上櫃除權息 (`exright/dailyQry`)、TWSE 減資 (`TWTAUU`) 與 TPEx 減資 (`bulletin/revivt`)。"""
         s_ymd = start_date.strftime("%Y%m%d")
         e_ymd = end_date.strftime("%Y%m%d")
         s_slash = start_date.strftime("%Y/%m/%d").replace("/", "%2F")
         e_slash = end_date.strftime("%Y/%m/%d").replace("/", "%2F")
+        s_roc = f"{start_date.year - 1911}/{start_date.month:02d}/{start_date.day:02d}"
+        e_roc = f"{end_date.year - 1911}/{end_date.month:02d}/{end_date.day:02d}"
         collected: list[dict[str, Any]] = []
         try:
             j_ex = self.http.get_json(
@@ -1893,6 +1981,23 @@ class MarketLakeStore:
             collected.extend(parse_twse_twt49u(j_ex))
         except Exception as exc:  # noqa: BLE001
             logger.warning("TWSE TWT49U 同步失敗: %s", exc)
+        tpex_ex_rows: list[dict[str, Any]] = []
+        try:
+            j_tp_ex = self.http.get_json(
+                f"https://www.tpex.org.tw/www/zh-tw/exright/dailyQry?startDate={s_slash}&endDate={e_slash}&response=json"
+            )
+            tpex_ex_rows = parse_tpex_exright(j_tp_ex)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("TPEx exright/dailyQry 同步失敗（嘗試舊版端點備援）: %s", exc)
+        if not tpex_ex_rows:
+            try:
+                j_tp_ex_old = self.http.get_json(
+                    f"https://www.tpex.org.tw/web/stock/exright/dailyquo/exDailyQ_result.php?l=zh-tw&d={s_roc}&ed={e_roc}"
+                )
+                tpex_ex_rows = parse_tpex_exright(j_tp_ex_old)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("TPEx exDailyQ_result 備援同步失敗: %s", exc)
+        collected.extend(tpex_ex_rows)
         try:
             j_cr = self.http.get_json(
                 f"https://www.twse.com.tw/rwd/zh/reducation/TWTAUU?response=json&startDate={s_ymd}&endDate={e_ymd}"

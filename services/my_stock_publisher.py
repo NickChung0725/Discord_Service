@@ -1034,6 +1034,7 @@ def _build_macro_section(
                     "label": str(q.get("label") or label),
                     "price": _safe_float_opt(q.get("price")),
                     "change_pct": round(_safe_float(q.get("change_pct"), 0.0), 2),
+                    "ex_dividend": round(_safe_float(q.get("ex_dividend"), 0.0), 4),
                     "trend_3d_str": str(q.get("trend_3d_str") or ""),
                 }
             )

@@ -17,6 +17,7 @@ import logging
 import math
 from typing import Any
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import requests
 
@@ -47,6 +48,17 @@ MACRO_SYMBOLS: tuple[tuple[str, str, str], ...] = (
 _FX_24H_YAHOO_SYMBOLS = frozenset({"TWD=X", "DX-Y.NYB"})  # 近 24h 報價商品，不套用美股盤中偵測
 _LEVEL_GAUGE_YAHOO_SYMBOLS = frozenset({"^VIX", "TWD=X", "^TNX", "DX-Y.NYB"})
 _LEVEL_GAUGE_KEYS = frozenset({"VIX", "USDTWD", "TNX", "DXY"})
+_US_EASTERN_TZ = ZoneInfo("America/New_York")
+
+
+def _ts_to_market_date(ts_val: int | float | None, tz: ZoneInfo = _US_EASTERN_TZ) -> str:
+    """將 Unix timestamp 轉為指定市場時區（預設美東 America/New_York）之 YYYY-MM-DD 日期字串。"""
+    if ts_val is None:
+        return ""
+    try:
+        return datetime.fromtimestamp(int(ts_val), tz=tz).strftime("%Y-%m-%d")
+    except (OSError, TypeError, ValueError):
+        return ""
 
 
 def _safe_float(val: Any) -> float | None:
@@ -61,20 +73,47 @@ def _safe_float(val: Any) -> float | None:
     return num
 
 
+def _calc_dividend_adjusted_return(
+    cur_close: float,
+    prev_close: float | None,
+    *,
+    cur_div: float = 0.0,
+    cur_adj: float | None = None,
+    prev_adj: float | None = None,
+) -> tuple[float, float]:
+    """計算含息還原之單日漲跌點數與漲跌幅 %（優先以當日 Dividends 加回分子，次以 adjclose 備援）。"""
+    if prev_close is None or prev_close <= 0:
+        return 0.0, 0.0
+    if cur_div > 0:
+        change = (cur_close + cur_div) - prev_close
+        return change, (change / prev_close) * 100.0
+    if (
+        cur_adj is not None
+        and prev_adj is not None
+        and cur_adj > 0
+        and prev_adj > 0
+        and abs((cur_adj / prev_adj) - (cur_close / prev_close)) > 1e-3
+    ):
+        pct = ((cur_adj - prev_adj) / prev_adj) * 100.0
+        return prev_close * (pct / 100.0), pct
+    change = cur_close - prev_close
+    return change, (change / prev_close) * 100.0
+
+
 def fetch_yahoo_quote_snapshot(
     yahoo_symbol: str,
     *,
     session: Any | None = None,
     timeout: int = DEFAULT_TIMEOUT_SECONDS,
 ) -> dict[str, Any] | None:
-    """Fetch latest daily close and 1-day change % for `yahoo_symbol` from Yahoo v8 Chart API."""
+    """Fetch latest daily close and dividend-adjusted 1-day change % for `yahoo_symbol` from Yahoo v8 Chart API."""
     encoded = quote(yahoo_symbol, safe="")
     url = YAHOO_CHART_URL.format(symbol=encoded)
     http = session or requests
     try:
         resp = http.get(
             url,
-            params={"range": "10d", "interval": "1d"},
+            params={"range": "10d", "interval": "1d", "events": "div,split"},
             headers=USER_AGENT_HEADERS,
             timeout=timeout,
         )
@@ -91,15 +130,48 @@ def fetch_yahoo_quote_snapshot(
         res0 = result_list[0]
         meta = res0.get("meta") or {}
         timestamps = res0.get("timestamp") or []
-        quote_list = ((res0.get("indicators") or {}).get("quote") or [{}])[0]
+        indicators = res0.get("indicators") or {}
+        quote_list = (indicators.get("quote") or [{}])[0]
         raw_closes = quote_list.get("close") or []
+        adj_container = indicators.get("adjclose") or []
+        raw_adjcloses = (
+            (adj_container[0].get("adjclose") or [])
+            if adj_container and isinstance(adj_container[0], Mapping)
+            else []
+        )
 
-        valid_points: list[tuple[int | None, float]] = []
+        # 解析 Yahoo v8 `events.dividends`（依美東市場交易日彙整當日現金股利，避免 UTC 午夜跨日漏配對）
+        market_tz = _US_EASTERN_TZ
+        tz_name = str(meta.get("exchangeTimezoneName") or "").strip()
+        if tz_name:
+            try:
+                market_tz = ZoneInfo(tz_name)
+            except Exception:  # noqa: BLE001
+                market_tz = _US_EASTERN_TZ
+
+        dividends_by_date: dict[str, float] = {}
+        raw_divs = (res0.get("events") or {}).get("dividends") or {}
+        if isinstance(raw_divs, Mapping):
+            for ts_key, div_rec in raw_divs.items():
+                if not isinstance(div_rec, Mapping):
+                    continue
+                amt = _safe_float(div_rec.get("amount"))
+                if amt is None or amt <= 0:
+                    continue
+                div_ts = _safe_float(div_rec.get("date")) or _safe_float(ts_key)
+                d_key = _ts_to_market_date(div_ts, tz=market_tz)
+                if d_key:
+                    dividends_by_date[d_key] = dividends_by_date.get(d_key, 0.0) + float(amt)
+
+        valid_points: list[tuple[int | None, float, float | None]] = []
         for idx, raw_c in enumerate(raw_closes):
             c_val = _safe_float(raw_c)
             if c_val is not None and c_val > 0:
                 ts = int(timestamps[idx]) if idx < len(timestamps) and timestamps[idx] is not None else None
-                valid_points.append((ts, c_val))
+                adj_val = _safe_float(raw_adjcloses[idx]) if idx < len(raw_adjcloses) else None
+                if adj_val is not None and adj_val <= 0:
+                    adj_val = None
+                valid_points.append((ts, c_val, adj_val))
 
         # v7.0.3：僅當美股處於「已開盤且尚未收盤」之盤中時段（reg_start <= reg_ts < reg_end - 300 且 reg_start <= now_ts < reg_end），
         # 才丟棄當日未完成 K 棒並回退至最近一個已完成交易日；盤前（台灣 21:30 冬令）與週末 reg_ts < reg_start，必保留前一日真實收盤。
@@ -120,8 +192,7 @@ def fetch_yahoo_quote_snapshot(
         if is_intraday and len(valid_points) >= 3:
             last_ts_pt = valid_points[-1][0]
             if last_ts_pt is not None and (
-                datetime.fromtimestamp(int(last_ts_pt), tz=timezone.utc).date()
-                == datetime.fromtimestamp(int(reg_ts), tz=timezone.utc).date()
+                _ts_to_market_date(last_ts_pt, tz=market_tz) == _ts_to_market_date(reg_ts, tz=market_tz)
             ):
                 valid_points = valid_points[:-1]
                 meta = {
@@ -133,69 +204,86 @@ def fetch_yahoo_quote_snapshot(
 
         latest_price = _safe_float(meta.get("regularMarketPrice"))
         latest_ts: int | None = None
+        latest_adj: float | None = None
         if valid_points:
-            latest_ts, last_close = valid_points[-1]
+            latest_ts, last_close, latest_adj = valid_points[-1]
             if latest_price is None or latest_price <= 0:
                 latest_price = last_close
 
         if latest_price is None or latest_price <= 0:
             return None
 
+        market_ts = meta.get("regularMarketTime") or latest_ts
+        as_of_date = _ts_to_market_date(market_ts, tz=market_tz)
+        last_bar_date = _ts_to_market_date(latest_ts, tz=market_tz)
+
+        # 優先以美東交易日比對最後一根日 K 是否就是當日（避免除息日或大波動日 >3% 價差誤判）
+        if as_of_date and last_bar_date:
+            last_bar_is_today = last_bar_date == as_of_date
+        else:
+            last_bar_is_today = bool(
+                valid_points and abs(valid_points[-1][1] - latest_price) / latest_price < 0.03
+            )
+
         prev_close: float | None = None
+        prev_adj: float | None = None
         if len(valid_points) >= 2:
-            # Prefer second-to-last daily bar when last bar matches regularMarketPrice closely
-            if abs(valid_points[-1][1] - latest_price) / latest_price < 0.03:
+            if last_bar_is_today:
                 prev_close = valid_points[-2][1]
+                prev_adj = valid_points[-2][2]
             else:
                 prev_close = valid_points[-1][1]
+                prev_adj = valid_points[-1][2]
+                latest_adj = None
+        elif len(valid_points) == 1 and not last_bar_is_today:
+            prev_close = valid_points[-1][1]
+            prev_adj = valid_points[-1][2]
+            latest_adj = None
         if prev_close is None or prev_close <= 0:
             prev_close = _safe_float(meta.get("previousClose")) or _safe_float(meta.get("chartPreviousClose"))
 
-        change = (latest_price - prev_close) if (prev_close and prev_close > 0) else 0.0
-        change_pct = ((change / prev_close) * 100.0) if (prev_close and prev_close > 0) else 0.0
+        latest_div = dividends_by_date.get(as_of_date, 0.0) if as_of_date else 0.0
+        change, change_pct = _calc_dividend_adjusted_return(
+            latest_price,
+            prev_close,
+            cur_div=latest_div,
+            cur_adj=latest_adj,
+            prev_adj=prev_adj,
+        )
 
-        as_of_date = ""
-        market_ts = meta.get("regularMarketTime") or latest_ts
-        if market_ts:
-            try:
-                as_of_date = datetime.fromtimestamp(int(market_ts), tz=timezone.utc).strftime("%Y-%m-%d")
-            except (OSError, TypeError, ValueError):
-                as_of_date = ""
-
-        # Build recent 3~5 trading-day close & daily change % trajectory
-        series_points: list[tuple[str, float]] = []
-        for idx_pt, (ts_val, c_val) in enumerate(valid_points):
-            d_label = ""
-            if ts_val:
-                try:
-                    d_label = datetime.fromtimestamp(int(ts_val), tz=timezone.utc).strftime("%Y-%m-%d")
-                except (OSError, TypeError, ValueError):
-                    d_label = ""
+        # Build recent 3~5 trading-day close & dividend-adjusted daily change % trajectory
+        series_points: list[tuple[str, float, float | None]] = []
+        for idx_pt, (ts_val, c_val, a_val) in enumerate(valid_points):
+            d_label = _ts_to_market_date(ts_val, tz=market_tz)
             key_label = d_label or f"T-{len(valid_points) - idx_pt}"
             if series_points and series_points[-1][0] == key_label:
-                series_points[-1] = (key_label, c_val)
+                series_points[-1] = (key_label, c_val, a_val)
             else:
-                series_points.append((key_label, c_val))
+                series_points.append((key_label, c_val, a_val))
 
         if series_points:
-            last_d, last_c = series_points[-1]
-            if abs(last_c - latest_price) / latest_price < 0.03:
-                series_points[-1] = (as_of_date or last_d, latest_price)
+            last_d, last_c, last_a = series_points[-1]
+            if last_bar_is_today or (as_of_date and as_of_date == last_d):
+                series_points[-1] = (as_of_date or last_d, latest_price, last_a)
             elif as_of_date and as_of_date != last_d:
-                series_points.append((as_of_date, latest_price))
+                series_points.append((as_of_date, latest_price, None))
 
         recent_3d: list[dict[str, Any]] = []
         if len(series_points) >= 2:
             start_idx = max(1, len(series_points) - 4)
             for i in range(start_idx, len(series_points)):
-                d_str, cur_c = series_points[i]
-                prev_c = series_points[i - 1][1]
-                pct = ((cur_c - prev_c) / prev_c * 100.0) if prev_c > 0 else 0.0
+                d_str, cur_c, cur_a = series_points[i]
+                prev_c, prev_a = series_points[i - 1][1], series_points[i - 1][2]
+                step_div = dividends_by_date.get(d_str, 0.0) if not d_str.startswith("T-") else 0.0
+                _, pct = _calc_dividend_adjusted_return(
+                    cur_c, prev_c, cur_div=step_div, cur_adj=cur_a, prev_adj=prev_a
+                )
                 recent_3d.append(
                     {
                         "date": d_str if not d_str.startswith("T-") else "",
                         "close": round(cur_c, 2),
                         "change_pct": round(pct, 2),
+                        "ex_dividend": round(step_div, 4),
                     }
                 )
         elif latest_price > 0:
@@ -204,6 +292,7 @@ def fetch_yahoo_quote_snapshot(
                     "date": as_of_date,
                     "close": round(latest_price, 2),
                     "change_pct": round(change_pct, 2),
+                    "ex_dividend": round(latest_div, 4),
                 }
             )
 
@@ -211,10 +300,12 @@ def fetch_yahoo_quote_snapshot(
         step_strs: list[str] = []
         for step in recent_3d[-4:]:
             mm_dd = f"{step['date'][5:]} " if len(str(step.get("date", ""))) >= 10 else ""
+            ex_d = _safe_float(step.get("ex_dividend")) or 0.0
+            div_tag = f", 除息${ex_d:.2f}" if ex_d > 0 else ""
             if is_level_gauge:
                 step_strs.append(f"{mm_dd}{step['close']:.2f} ({step['change_pct']:+.2f}%)")
             else:
-                step_strs.append(f"{mm_dd}{step['change_pct']:+.2f}% (收{step['close']:.2f})")
+                step_strs.append(f"{mm_dd}{step['change_pct']:+.2f}% (收{step['close']:.2f}{div_tag})")
         trend_3d_str = " ➔ ".join(step_strs)
 
         return {
@@ -223,6 +314,7 @@ def fetch_yahoo_quote_snapshot(
             "prev_close": round(prev_close, 2) if prev_close else None,
             "change": round(change, 2),
             "change_pct": round(change_pct, 2),
+            "ex_dividend": round(latest_div, 4),
             "as_of_date": as_of_date,
             "intraday_dropped": intraday_dropped,
             "recent_3d": recent_3d,
@@ -375,7 +467,9 @@ def fetch_global_macro_context(
         if key in _LEVEL_GAUGE_KEYS:
             chip_parts.append(f"{label} {q['price']} ({q['change_pct']:+.2f}%)")
         else:
-            chip_parts.append(f"{label} {q['change_pct']:+.2f}%")
+            ex_d = _safe_float(q.get("ex_dividend")) or 0.0
+            div_note = f"（除息 ${ex_d:.2f} 已還原）" if ex_d > 0 else ""
+            chip_parts.append(f"{label} {q['change_pct']:+.2f}%{div_note}")
         t_str = str(q.get("trend_3d_str") or "").strip()
         if t_str:
             trajectory_lines.append(f"  * {label} ({key})：{t_str}")

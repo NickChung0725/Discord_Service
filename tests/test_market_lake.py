@@ -268,6 +268,82 @@ class MarketLakeTests(unittest.TestCase):
             self.assertEqual(res2["days_skipped"], 2)
             self.assertEqual(mock_http.get_json.call_count, calls_after_first)
 
+    def test_tpex_exright_parser_both_formats_and_forward_adjustment(self) -> None:
+        from quant.market_lake import MarketLakeStore, parse_tpex_exright
+
+        # 1) 新版 TPEx `tables` 格式
+        modern_payload = {
+            "tables": [
+                {
+                    "fields": ["除權息日期", "代號", "名稱", "除權息前收盤價", "除權息參考價", "權值", "息值", "權值+息值", "權/息"],
+                    "data": [["115/12/15", "6488", "環球晶", "500.00", "490.00", "0.00", "10.00", "10.00", "除息"]],
+                }
+            ]
+        }
+        rows_modern = parse_tpex_exright(modern_payload)
+        self.assertEqual(len(rows_modern), 1)
+        self.assertEqual(rows_modern[0]["stock_id"], "6488")
+        self.assertEqual(rows_modern[0]["ex_date"], "2026-12-15")
+        self.assertAlmostEqual(rows_modern[0]["cash_div"], 10.0)
+        self.assertAlmostEqual(rows_modern[0]["ratio"], 0.98, places=4)
+        self.assertEqual(rows_modern[0]["source"], "TPEX_EXRIGHT")
+
+        # 2) 舊版 TPEx `aaData` 備援格式
+        legacy_payload = {
+            "aaData": [["115/12/15", "3293", "鈊象", "800.00", "760.00", "0.00", "40.00", "40.00", "除息"]]
+        }
+        rows_legacy = parse_tpex_exright(legacy_payload)
+        self.assertEqual(len(rows_legacy), 1)
+        self.assertEqual(rows_legacy[0]["stock_id"], "3293")
+        self.assertAlmostEqual(rows_legacy[0]["cash_div"], 40.0)
+        self.assertAlmostEqual(rows_legacy[0]["ratio"], 0.95, places=4)
+
+        # 3) sync_corporate_actions_range 自動拉取 TPEx 上櫃除權息並重算 daily_bars 前複權價
+        with tempfile.TemporaryDirectory() as tmp:
+            mock_http = MagicMock()
+
+            def _fake_get_json(url: str) -> dict:
+                if "exright/dailyQry" in url:
+                    return modern_payload
+                return {"stat": "OK", "fields": [], "data": [], "tables": []}
+
+            mock_http.get_json.side_effect = _fake_get_json
+            store = MarketLakeStore(Path(tmp) / "lake.sqlite3", http=mock_http)
+            store.upsert_daily_bars(
+                [
+                    {
+                        "stock_id": "6488",
+                        "date": "2026-12-14",
+                        "market": "TPEX",
+                        "open": 500.0,
+                        "high": 505.0,
+                        "low": 495.0,
+                        "close": 500.0,
+                        "volume_shares": 1_000_000,
+                        "turnover_twd": 500_000_000.0,
+                    },
+                    {
+                        "stock_id": "6488",
+                        "date": "2026-12-15",
+                        "market": "TPEX",
+                        "open": 490.0,
+                        "high": 495.0,
+                        "low": 488.0,
+                        "close": 492.0,
+                        "volume_shares": 1_200_000,
+                        "turnover_twd": 590_000_000.0,
+                    },
+                ]
+            )
+            synced = store.sync_corporate_actions_range(date(2026, 12, 14), date(2026, 12, 15))
+            self.assertEqual(synced, 1)
+            bars = store.load_bars_dataframe("2026-12-01", "2026-12-20", stock_ids=["6488"], adjusted=True)
+            # 12/14 前複權收盤應乘以 0.98 -> 490.0；12/15 維持 492.0（消除假性除息跳空）
+            c_14 = float(bars.loc[bars["date"] == "2026-12-14", "close"].iloc[0])
+            c_15 = float(bars.loc[bars["date"] == "2026-12-15", "close"].iloc[0])
+            self.assertAlmostEqual(c_14, 490.0, places=2)
+            self.assertAlmostEqual(c_15, 492.0, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

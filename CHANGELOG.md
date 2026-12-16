@@ -4,6 +4,19 @@
 
 ---
 
+## [v7.5.1] - 2026-12-16
+跨市場除權息還原全面補洞：美股／海外 ETF（EWT、TSM、NVDA）美東時區含息還原＋私人戰情頁除息標註＋台股資料湖補齊 TPEx 上櫃除權息前複權。
+
+### 🔧 優化與修正
+- **Yahoo Finance 除息還原漲跌幅與美東時區對齊（[`taishin/macro_context.py`](/taishin/macro_context.py)、[`tests/test_phase05_data_fixes.py`](/tests/test_phase05_data_fixes.py)）**：
+  - `fetch_yahoo_quote_snapshot()` 請求 Yahoo v8 Chart API 新增 `events="div,split"`，新增 `_calc_dividend_adjusted_return()` 與 `_ts_to_market_date()`：除息日優先讀取 `events.dividends` 以 `((今日收盤 + 當日除息金額) - 昨日收盤) / 昨日收盤` 計算真實含息漲跌幅（無 `events.dividends` 時以 `indicators.adjclose` 自動備援），同時保留原始市價作為顯示收盤價。
+  - 所有美股交易日與除息日鍵值改採 `America/New_York`（或 `meta.exchangeTimezoneName`），避免美東盤後跨 UTC 午夜導致除息日期錯位漏配；改採美東交易日優先比對當日 K 棒是否已入列（取代原 3% 價差猜測）。
+  - 單日與近 3~5 日連續軌跡同步套用含息還原，並於除息日透明標註 `（除息 $X.XX 已還原）`／`除息$X.XX`。
+- **私人戰情總部除息徽章連動（[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)、[`web/private/index.html`](/web/private/index.html)）**：`us_indices` 補傳 `ex_dividend`，前端 `renderUsPill()` 於除息日顯示 `(除息)` 提示（向下相容舊 JSON）。
+- **本地資料湖補齊 TPEx 上櫃除權息前複權（[`quant/market_lake.py`](/quant/market_lake.py)、[`tests/test_market_lake.py`](/tests/test_market_lake.py)）**：新增 `parse_tpex_exright()`（相容新版 `www/zh-tw/exright/dailyQry` `tables` 與舊版 `exDailyQ_result.php` `aaData` 備援），納入 `sync_corporate_actions_range()` 自動重算上櫃個股前複權價格，消除 19:00 資料湖快路徑掃描時上櫃股除息假跳空。
+
+---
+
 ## [v7.5.0] - 2026-12-15
 `/stock_ai` 升級完整投資委員會分析管線（支援單股與最多 6 檔橫向比較、預設 Vertex Batch API 與 `online_mode` 即時切換）並於戰情總部新增「🔍 自選健診」獨立頁籤。
 

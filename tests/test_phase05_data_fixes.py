@@ -176,6 +176,149 @@ class MacroIntradayTests(unittest.TestCase):
         self.assertFalse(snap["intraday_dropped"])
         self.assertEqual(snap["price"], 96.5)  # 必須保留昨日完整收盤，不可誤砍變 98.0
 
+    def test_ewt_ex_dividend_return_adjusted_via_dividends_event(self) -> None:
+        """EWT 除息日（80.57 -> 70.92，配息 $8.40）須以 (curr + div - prev)/prev 還原為 -1.55%，而非假暴跌 -11.98%。"""
+        from taishin.macro_context import fetch_global_macro_context, fetch_yahoo_quote_snapshot
+
+        t_dec11 = int(datetime(2026, 12, 11, 14, 30, tzinfo=timezone.utc).timestamp())
+        t_dec14 = int(datetime(2026, 12, 14, 14, 30, tzinfo=timezone.utc).timestamp())
+        t_dec15 = int(datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc).timestamp())
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "regularMarketPrice": 70.92,
+                            "regularMarketTime": t_dec15,
+                            "currentTradingPeriod": {
+                                "regular": {"start": t_dec15, "end": t_dec15 + 6 * 3600},
+                            },
+                        },
+                        "timestamp": [t_dec11, t_dec14, t_dec15],
+                        "events": {
+                            "dividends": {
+                                str(t_dec15): {"amount": 8.40, "date": t_dec15},
+                            }
+                        },
+                        "indicators": {
+                            "quote": [{"close": [82.39, 80.57, 70.92]}],
+                            # 模擬 Yahoo 剛收盤時 adjclose 尚未更新之情境
+                            "adjclose": [{"adjclose": [82.39, 80.57, 70.92]}],
+                        },
+                    }
+                ]
+            }
+        }
+        sess = self._make_session(payload)
+        snap = fetch_yahoo_quote_snapshot("EWT", session=sess)
+        assert snap is not None
+        self.assertEqual(snap["price"], 70.92)
+        self.assertAlmostEqual(snap["ex_dividend"], 8.40, places=2)
+        # ((70.92 + 8.40) - 80.57) / 80.57 * 100 = -1.5514... -> -1.55%
+        self.assertAlmostEqual(snap["change_pct"], -1.55, places=2)
+        self.assertIn("除息$8.40", snap["trend_3d_str"])
+        self.assertNotIn("-11.98%", snap["trend_3d_str"])
+
+        # 確認 fetch_global_macro_context 摘要行會透明註記除息已還原
+        from unittest.mock import patch
+
+        with patch("taishin.macro_context.fetch_yahoo_quote_snapshot", side_effect=lambda s, session=None: snap if s == "EWT" else None):
+            ctx = fetch_global_macro_context(include_news=False)
+        self.assertIn("台灣ETF -1.55%（除息 $8.40 已還原）", ctx["compact_line"])
+
+    def test_adjclose_fallback_when_dividends_event_absent(self) -> None:
+        """若 Yahoo 未回傳 events.dividends 但已更新 adjclose，應自動以 adjclose 計算含息漲跌幅。"""
+        from taishin.macro_context import fetch_yahoo_quote_snapshot
+
+        t_dec14 = int(datetime(2026, 12, 14, 14, 30, tzinfo=timezone.utc).timestamp())
+        t_dec15 = int(datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc).timestamp())
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "regularMarketPrice": 70.92,
+                            "regularMarketTime": t_dec15,
+                        },
+                        "timestamp": [t_dec14, t_dec15],
+                        "indicators": {
+                            "quote": [{"close": [80.57, 70.92]}],
+                            "adjclose": [{"adjclose": [72.04, 70.92]}],
+                        },
+                    }
+                ]
+            }
+        }
+        snap = fetch_yahoo_quote_snapshot("EWT", session=self._make_session(payload))
+        assert snap is not None
+        self.assertEqual(snap["price"], 70.92)
+        # (70.92 - 72.04) / 72.04 * 100 = -1.55%
+        self.assertAlmostEqual(snap["change_pct"], -1.55, places=2)
+        self.assertEqual(snap["ex_dividend"], 0.0)
+
+    def test_ny_timezone_post_close_utc_rollover_and_date_first_matching(self) -> None:
+        """美東 19:30 EST（已跨 UTC 午夜 00:30）仍須對齊美東 12-15 除息日，且即使最後日 K 尚未刷新亦正確抓前收。"""
+        from services.my_stock_publisher import _build_macro_section
+        from taishin.macro_context import fetch_yahoo_quote_snapshot
+
+        t_dec14_open = int(datetime(2026, 12, 14, 14, 30, tzinfo=timezone.utc).timestamp())
+        t_dec15_open = int(datetime(2026, 12, 15, 14, 30, tzinfo=timezone.utc).timestamp())
+        # 美東 2026-12-15 19:30 EST == UTC 2026-12-16 00:30（舊版 UTC 換算會跨日變成 2026-12-16 漏配除息！）
+        t_dec15_post_close_ny = int(datetime(2026, 12, 16, 0, 30, tzinfo=timezone.utc).timestamp())
+
+        # Case 1: 最後日 K 已有 12-15，但 regularMarketTime 跨 UTC 午夜
+        payload_rollover = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "exchangeTimezoneName": "America/New_York",
+                            "regularMarketPrice": 70.92,
+                            "regularMarketTime": t_dec15_post_close_ny,
+                        },
+                        "timestamp": [t_dec14_open, t_dec15_open],
+                        "events": {"dividends": {str(t_dec15_open): {"amount": 8.40, "date": t_dec15_open}}},
+                        "indicators": {"quote": [{"close": [80.57, 70.92]}]},
+                    }
+                ]
+            }
+        }
+        snap1 = fetch_yahoo_quote_snapshot("EWT", session=self._make_session(payload_rollover))
+        assert snap1 is not None
+        self.assertEqual(snap1["as_of_date"], "2026-12-15")
+        self.assertAlmostEqual(snap1["ex_dividend"], 8.40, places=2)
+        self.assertAlmostEqual(snap1["change_pct"], -1.55, places=2)
+
+        # Case 2: 除息日最後日 K 尚未刷新（只到 12-14 80.57），regularMarketPrice 已是 12-15 70.92
+        payload_delayed_bar = {
+            "chart": {
+                "result": [
+                    {
+                        "meta": {
+                            "exchangeTimezoneName": "America/New_York",
+                            "regularMarketPrice": 70.92,
+                            "regularMarketTime": t_dec15_post_close_ny,
+                        },
+                        "timestamp": [t_dec14_open],
+                        "events": {"dividends": {str(t_dec15_open): {"amount": 8.40, "date": t_dec15_open}}},
+                        "indicators": {"quote": [{"close": [80.57]}]},
+                    }
+                ]
+            }
+        }
+        snap2 = fetch_yahoo_quote_snapshot("EWT", session=self._make_session(payload_delayed_bar))
+        assert snap2 is not None
+        self.assertEqual(snap2["prev_close"], 80.57)
+        self.assertAlmostEqual(snap2["change_pct"], -1.55, places=2)
+
+        # Case 3: 私人戰情總部 us_indices 正確透傳 ex_dividend
+        macro_out = _build_macro_section(
+            {"quotes": {"EWT": {**snap1, "label": "台灣ETF"}}},
+            {"light": "🔴紅燈"},
+        )
+        ewt_pill = next(u for u in macro_out["us_indices"] if u["key"] == "EWT")
+        self.assertAlmostEqual(ewt_pill["ex_dividend"], 8.40, places=2)
+
 
 class DeseasonalizedForwardEpsTests(unittest.TestCase):
     def test_seasonal_telecom_peak_not_inflated(self) -> None:

@@ -1211,9 +1211,11 @@
       const riskCls = m.risk_light === "RISK_ON" ? "badge-green" : (m.risk_light === "RISK_OFF" ? "badge-red" : "badge-amber");
       const renderUsPill = (u) => {
         const c = u.change_pct > 0 ? "up" : (u.change_pct < 0 ? "down" : "flat");
+        const exDiv = Number(u.ex_dividend || 0);
+        const divTag = exDiv > 0 ? " (除息)" : "";
         const valStr = (u.key === "VIX" || u.key === "USDTWD" || u.key === "TNX" || u.key === "DXY") && u.price != null
           ? `${u.price} (${fmtPct(u.change_pct)})`
-          : fmtPct(u.change_pct);
+          : `${fmtPct(u.change_pct)}${divTag}`;
         return `<span class="badge badge-muted">${esc(u.label)} <span class="${c} num">${esc(valStr)}</span></span>`;
       };
       const margin = tw.margin_chg_1d_yi;
