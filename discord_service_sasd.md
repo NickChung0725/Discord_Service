@@ -243,7 +243,7 @@ sequenceDiagram
     Core->>Data: 優先以官方 OpenAPI 同步 data/market_lake.sqlite3，計算 MA17/45/117/189、型態 A 反彈清單、潛伏雷達與大盤紅綠燈
     Core->>DC: 發布戰情總部（雙策略初選）並推播多頭與反彈掃描快報
     Timer->>Core: 21:15 觸發夜間雙軌 AI 整合 (analyze-all：順勢完畢自動接跑反彈，沿用 19:00 反彈清單)
-    Core->>Cache: 量化預篩與 Stage 0 補齊後，讀取/回補 12 分頁基本面與 30 日審計校準備忘錄
+    Core->>Cache: 量化預篩與 Stage 0 補齊後，讀取/回補 12 分頁基本面快取
     Core->>AI: Agent 1 單股深潛 ➔ Agent 2 跨股選拔 ➔ Agent 3 獨立紅軍 (Batch A2) ➔ Agent 4 CIO (5 動態劇本)
     AI-->>Core: 通過結構化 Pydantic Schema 與客觀風控護欄（-12%/-8% SL 上限、R/R 與風險權重上限）
     Core->>Cache: 回寫 00_Watchlist_Master、AI_Daily_Picks / Rebound_Watchlist 與 Signal_Audit_Log (含反事實)
@@ -335,7 +335,7 @@ flowchart TD
    ├─ `build_strategic_tech_and_chip_package()`：近 20 日價量/5線均線/KD/RSI/MACD/三大法人/融資對齊表 + 3 大大量支撐定位器 + RS/Beta + TDCC 大戶
    ├─ `build_market_daily_trend_block()` ＋ `get_market_breadth_snapshot()` ＋ `fetch_foreign_tx_futures_net_oi()`：統一 10 日台股雙指數結構卡、上市／上櫃市場寬度、拆分融資與有符號期貨未平倉
    ├─ `anonymize_exposure_for_prompt()`：源頭去識別化，只傳匿名現金水位、產業佔比與風險燈號，嚴禁送出個人持股代號與損益
-   └─ `build_recent_audit_calibration_memo()`：近 30 日各劇本實戰勝率／報酬／錯殺校準備忘錄（含樣本數 `< 15` 警告）
+   └─ `build_recent_audit_calibration_memo()`：僅供個人事後複盤查閱，預設不注入 AI Prompt（僅於 `AI_INJECT_AUDIT_CALIBRATION_MEMO=true` 或 `ai_inject_audit_calibration_memo: true` 時才選用注入）
    ↓
 [Agent 3: RED_TEAM (方案 A2)] (AI_MODEL_MID, Vertex Batch 50% off, 30分鐘逾時降級 Online)
    ├─ 識別碼：順勢 `AI_PICK_RED_TEAM` ／ 反彈 `REBOUND_RED_TEAM`（由 `AI_RED_TEAM_MODE=batch|online|off` 控制）
@@ -397,7 +397,7 @@ flowchart TD
 | **6. 現金流品質 (表 3)** | • 單季營業現金流 ($OCF$)、資本支出 ($CapEx$)、自由現金流 ($FCF$)、折舊攤銷、AR/存貨/AP 營運資金變動<br/>• **盈餘品質比率**：$\text{OCF} / \text{NI}$（%） | 近 8 季 |
 | **7. 償債與財務結構 (表 4)** | • 有息負債總額、淨負債比率 (`net_debt_ratio_pct`)、流動比率、速動比率、利息保障倍數、年化 ROE、EBITDA | 近 8 季 |
 | **8. 股利與法人/信用籌碼 (表 6)** | • 近 5 年現金/股票股利、配息率 (`payout_ratio_pct`)<br/>• 外資持股比與 20 日變化、外資/投信/自營商/三大法人近 5 日與 20 日買賣超（張）<br/>• 融資餘額、融資使用率、5D/20D 融資增減、券資比、估算融資維持率 (`est_margin_maint_pct`)、`chip_quadrant_tag` | 近 5 年配息 + 最新週/日籌碼 |
-| **9. 技術微結構、匿名曝險與校準回饋 (表 7 & 武器庫)** | • 收盤價、今日量/5日均量/20日均量、量比狀態與 **五條均線**：$\text{MA}_{3}, \text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$<br/>• **Agent 3 / 4 戰略武器庫**：近 20 日 OHLC+影線+法人+融資對齊大表、3 大大量支撐定位器（60D Volume POC / Lower Support POC #1/#2、爆量紅K低點、法人 VWAP）、黃金分割回檔、ATR14、處置過熱預警、同族群 17MA 廣度、RS/60D Beta、台股大盤 10 日趨勢＋隔夜美股 10 指標、匿名曝險等級（`anonymize_exposure_for_prompt()`）與近 30 日 `SignalAuditStore` 勝率校準備忘錄 | 近 5 ~ 120 交易日 |
+| **9. 技術微結構與匿名曝險 (表 7 & 武器庫)** | • 收盤價、今日量/5日均量/20日均量、量比狀態與 **五條均線**：$\text{MA}_{3}, \text{MA}_{17}, \text{MA}_{45}, \text{MA}_{117}, \text{MA}_{189}$<br/>• **Agent 3 / 4 戰略武器庫**：近 20 日 OHLC+影線+法人+融資對齊大表、3 大大量支撐定位器（60D Volume POC / Lower Support POC #1/#2、爆量紅K低點、法人 VWAP）、黃金分割回檔、ATR14、處置過熱預警、同族群 17MA 廣度、RS/60D Beta、台股大盤 10 日趨勢與匿名曝險等級（`anonymize_exposure_for_prompt()`）；歷史審計統計預設僅供投資人自行複盤，不注入 AI Prompt | 近 5 ~ 120 交易日 |
 
 * **Agent 1 (`STAGE1_DIAGNOSIS` / `STAGE1_GROUNDING`) 產出之 `===SUMMARY_JSON===` 欄位**：
   * `verdict`（一句話核心結論）、`score`（$0 \sim 100$ 整數）、`trend_tags`（`margin_trend` / `rev_momentum` / `fcf_nature`）。

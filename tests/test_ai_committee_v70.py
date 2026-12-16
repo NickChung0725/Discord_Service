@@ -452,5 +452,81 @@ class TestPhase0MorningAndMemoryAlignment(unittest.TestCase):
         self.assertIn("2330", joined)
 
 
+class TestAuditCalibrationMemoOptIn(unittest.TestCase):
+    def test_should_inject_audit_calibration_memo_defaults_false_and_respects_overrides(self) -> None:
+        from unittest.mock import patch
+        import alignment_ai_picker as picker
+
+        with patch.dict("os.environ", {}, clear=False):
+            import os
+
+            os.environ.pop("AI_INJECT_AUDIT_CALIBRATION_MEMO", None)
+            self.assertFalse(picker.should_inject_audit_calibration_memo(None))
+            self.assertFalse(picker.should_inject_audit_calibration_memo({}))
+            self.assertFalse(picker.should_inject_audit_calibration_memo({"ai_inject_audit_calibration_memo": False}))
+            self.assertTrue(picker.should_inject_audit_calibration_memo({"ai_inject_audit_calibration_memo": True}))
+
+        with patch.dict("os.environ", {"AI_INJECT_AUDIT_CALIBRATION_MEMO": "true"}):
+            self.assertTrue(picker.should_inject_audit_calibration_memo({"ai_inject_audit_calibration_memo": False}))
+
+        with patch.dict("os.environ", {"AI_INJECT_AUDIT_CALIBRATION_MEMO": "false"}):
+            self.assertFalse(picker.should_inject_audit_calibration_memo({"ai_inject_audit_calibration_memo": True}))
+
+    def test_prompts_and_schemas_do_not_expect_30d_calibration_by_default(self) -> None:
+        import asyncio
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+        import alignment_ai_picker as picker
+        from fundamental_config import PROMPT_TEMPLATES
+
+        for key in ("red_team_challenge", "strategic_layout_trend", "strategic_layout_rebound"):
+            self.assertNotIn("30 日實戰校準", PROMPT_TEMPLATES[key])
+            self.assertNotIn("30 日勝率", PROMPT_TEMPLATES[key])
+
+        self.assertNotIn("戰績校準", acs.RedTeamChallengeResponse.model_fields["macro_risk_assessment"].description or "")
+        self.assertNotIn("30日校準", acs.CIOExecutionResponse.model_fields["market_comment"].description or "")
+
+        captured_prompts: list[str] = []
+
+        async def _fake_ask(prompt: str, **kwargs: object) -> object:
+            captured_prompts.append(prompt)
+            return SimpleNamespace(text="{}", model_version="mock")
+
+        with (
+            patch.dict("os.environ", {"AI_RED_TEAM_MODE": "online"}),
+            patch.object(picker, "ask_vertex_ai_with_meta", new=AsyncMock(side_effect=_fake_ask)),
+        ):
+            asyncio.run(
+                picker.run_red_team_challenge(
+                    ["[2330] block"],
+                    cross_stock_pk_reasoning="PK reasoning",
+                    calibration_memo="",
+                    use_vertex_batch=False,
+                )
+            )
+            asyncio.run(
+                picker.run_strategic_entry_planner(
+                    ["[2330] block"],
+                    cross_stock_pk_reasoning="PK reasoning",
+                    red_team_block="RT block",
+                    calibration_memo="",
+                    use_vertex_batch=False,
+                )
+            )
+
+        self.assertEqual(len(captured_prompts), 2)
+        rt_prompt, cio_prompt = captured_prompts
+        self.assertNotIn("實戰結算校準備忘錄", rt_prompt)
+        self.assertIn("【一、台股大盤結構", rt_prompt)
+        self.assertIn("【二、產業研究總監跨股 PK 推理交棒】", rt_prompt)
+        self.assertIn("【三、待審查之 Top 候選股", rt_prompt)
+
+        self.assertNotIn("實戰結算校準備忘錄", cio_prompt)
+        self.assertIn("【一、台股大盤雙指數氣候", cio_prompt)
+        self.assertIn("【二、產業研究總監跨股 PK 推理與總評交棒】", cio_prompt)
+        self.assertIn("【三、獨立紅軍風控官逐檔質詢與進場節奏診斷】", cio_prompt)
+        self.assertIn("【四、入選 Top 績優股", cio_prompt)
+
+
 if __name__ == "__main__":
     unittest.main()

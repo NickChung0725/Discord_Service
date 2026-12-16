@@ -341,7 +341,7 @@ class RedTeamStockChallenge(BaseModel):
 
 class RedTeamChallengeResponse(BaseModel):
     """Agent 3 output: Taiwan market risk backdrop FIRST, then per-stock challenges."""
-    macro_risk_assessment: str = Field(..., description="從風控視角對台股大盤氣候、大盤融資與近期戰績校準的簡評，160字內")
+    macro_risk_assessment: str = Field(..., description="從風控視角對台股大盤氣候與大盤融資的簡評，160字內")
     stock_challenges: list[RedTeamStockChallenge] = Field(default_factory=list)
 
 
@@ -461,7 +461,7 @@ class FinalAllocationItem(BaseModel):
 
 class CIOExecutionResponse(BaseModel):
     """Agent 4 CIO final structured output (Night pure-TW blueprint)."""
-    market_comment: str = Field(..., description="台股大盤結構、大盤融資、30日校準與今日操作節奏總評，200字內")
+    market_comment: str = Field(..., description="台股大盤結構、大盤融資與今日操作節奏總評，200字內")
     market_light: str = Field(..., description="🟢綠燈 | 🟡黃燈 | 🔴紅燈")
     recommended_total_exposure_pct: int = Field(..., ge=0, le=100, description="今日主動波段資金池建議總投入上限 0~100%")
     strategic_picks: list[CIOStrategicPick] = Field(default_factory=list)

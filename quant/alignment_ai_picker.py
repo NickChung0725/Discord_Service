@@ -1633,6 +1633,24 @@ def parse_red_team_challenge_json(raw: str, valid_ids: set[str]) -> dict[str, An
     }
 
 
+def should_inject_audit_calibration_memo(config: Mapping[str, object] | None = None) -> bool:
+    """Return True only when explicitly opted in via env or scanner config.
+
+    Historical signal audit stats are intended for the user's own post-mortem review
+    and are NOT injected into AI prompts by default.
+    """
+    raw_env = os.getenv("AI_INJECT_AUDIT_CALIBRATION_MEMO")
+    if raw_env is not None and raw_env.strip() != "":
+        val = raw_env.strip().lower()
+        if val in ("1", "true", "yes", "on"):
+            return True
+        if val in ("0", "false", "no", "off"):
+            return False
+    if isinstance(config, Mapping) and "ai_inject_audit_calibration_memo" in config:
+        return bool(config.get("ai_inject_audit_calibration_memo"))
+    return False
+
+
 async def run_red_team_challenge(
     strategic_blocks: list[str],
     *,
@@ -1658,10 +1676,19 @@ async def run_red_team_challenge(
         if market_regime
         else "🟡黃燈"
     )
+    cn_nums = ("一", "二", "三", "四", "五", "六")
+    sec_idx = 0
+
+    def _next_sec(title: str) -> str:
+        nonlocal sec_idx
+        label = cn_nums[sec_idx] if sec_idx < len(cn_nums) else str(sec_idx + 1)
+        sec_idx += 1
+        return f"【{label}、{title}】"
+
     prompt_parts = [
         PROMPT_TEMPLATES["red_team_challenge"],
         "\n==================================================",
-        "【一、台股大盤結構與大盤融資背景（純台股盤後結構藍圖；隔夜美股由次日盤前終審）】",
+        _next_sec("台股大盤結構與大盤融資背景（純台股盤後結構藍圖；隔夜美股由次日盤前終審）"),
         f"- 大盤即時狀態：{market_light_str}",
         macro_block.strip() if macro_block and macro_block.strip() else "",
         market_daily_block.strip() or "",
@@ -1670,7 +1697,7 @@ async def run_red_team_challenge(
         prompt_parts.extend(
             [
                 "\n==================================================",
-                "【二、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
+                _next_sec("近 30 日實戰結算校準備忘錄（歷史結算回饋）"),
                 calibration_memo.strip(),
             ]
         )
@@ -1678,14 +1705,14 @@ async def run_red_team_challenge(
         prompt_parts.extend(
             [
                 "\n==================================================",
-                "【三、產業研究總監跨股 PK 推理交棒】",
+                _next_sec("產業研究總監跨股 PK 推理交棒"),
                 cross_stock_pk_reasoning.strip(),
             ]
         )
     prompt_parts.extend(
         [
             "\n==================================================",
-            f"【四、待審查之 Top 候選股（共 {len(strategic_blocks)} 檔，策略模式：{selection_mode}）】",
+            _next_sec(f"待審查之 Top 候選股（共 {len(strategic_blocks)} 檔，策略模式：{selection_mode}）"),
             "\n\n---\n\n".join(strategic_blocks),
         ]
     )
@@ -1901,6 +1928,15 @@ async def run_strategic_entry_planner(
         if market_regime
         else "🟡黃燈"
     )
+    cn_nums = ("一", "二", "三", "四", "五", "六")
+    sec_idx = 0
+
+    def _next_sec(title: str) -> str:
+        nonlocal sec_idx
+        label = cn_nums[sec_idx] if sec_idx < len(cn_nums) else str(sec_idx + 1)
+        sec_idx += 1
+        return f"【{label}、{title}】"
+
     sections = [
         PROMPT_TEMPLATES[template_key],
     ]
@@ -1915,7 +1951,7 @@ async def run_strategic_entry_planner(
     sections.extend(
         [
             "\n==================================================",
-            "【一、台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢（純台股盤後結構藍圖）】",
+            _next_sec("台股大盤雙指數氣候與近 10 交易日價量、均線及大盤整體融資趨勢（純台股盤後結構藍圖）"),
             f"- 大盤即時狀態：{market_light_str}",
             market_daily_block.strip() or "",
         ]
@@ -1924,7 +1960,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【二、近 30 日實戰結算校準備忘錄（歷史結算回饋）】",
+                _next_sec("近 30 日實戰結算校準備忘錄（歷史結算回饋）"),
                 calibration_memo.strip(),
             ]
         )
@@ -1932,7 +1968,7 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【三、產業研究總監跨股 PK 推理與總評交棒】",
+                _next_sec("產業研究總監跨股 PK 推理與總評交棒"),
                 f"- 跨股 PK 推理：{cross_stock_pk_reasoning.strip()}" if cross_stock_pk_reasoning.strip() else "",
                 f"- 產業趨勢總評：{selection_summary.strip()}" if selection_summary.strip() else "",
             ]
@@ -1941,14 +1977,14 @@ async def run_strategic_entry_planner(
         sections.extend(
             [
                 "\n==================================================",
-                "【四、獨立紅軍風控官逐檔質詢與進場節奏診斷】",
+                _next_sec("獨立紅軍風控官逐檔質詢與進場節奏診斷"),
                 red_team_block.strip(),
             ]
         )
     sections.extend(
         [
             "\n==================================================",
-            f"【五、入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 系統量化結構定位器】",
+            _next_sec(f"入選 Top 績優股（共 {len(strategic_blocks)} 檔）— 20日逐日價量均線指標籌碼合一表 ＋ 系統量化結構定位器"),
             "\n\n---\n\n".join(strategic_blocks),
         ]
     )
@@ -2538,15 +2574,18 @@ async def execute_v61_quality_and_strategic_pipeline(
         )
         strategic_blocks.append("\n".join(block_lines))
 
-    # Step 2.5: 0-Token 近 30 日戰績校準備忘錄 ＋ Agent 3 獨立紅軍風控官（方案 A2：AI_MODEL_MID Vertex Batch）
-    from signal_audit_service import build_recent_audit_calibration_memo
+    # Step 2.5: 預設不注入過去 30 日勝率校準備忘錄（審計紀錄僅供投資人自行複盤）；
+    # 僅於顯式啟用 `AI_INJECT_AUDIT_CALIBRATION_MEMO=true` 或 config `ai_inject_audit_calibration_memo=true` 時注入。
+    calibration_memo = ""
+    if should_inject_audit_calibration_memo(config):
+        from signal_audit_service import build_recent_audit_calibration_memo
 
-    strategy_id_str = "rebound_2200" if is_rebound else "alignment_2130"
-    calibration_memo = build_recent_audit_calibration_memo(
-        _resolve_audit_db_path(config, daily_dir.parent),
-        strategy_id=strategy_id_str,
-        lookback_days=30,
-    )
+        strategy_id_str = "rebound_2200" if is_rebound else "alignment_2130"
+        calibration_memo = build_recent_audit_calibration_memo(
+            _resolve_audit_db_path(config, daily_dir.parent),
+            strategy_id=strategy_id_str,
+            lookback_days=30,
+        )
     qp_ids = {str(it["stock_id"]) for it in quality_picks}
     rt_task_type = rt_task_type_resolved
     await _emit_progress("red_team", "獨立紅軍風控官壓力測試與節奏診斷中…")

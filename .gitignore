@@ -26,3 +26,5 @@ scripts/test_log.py
 scripts/
 sasd/
 _*.md
+
+graphify-out/

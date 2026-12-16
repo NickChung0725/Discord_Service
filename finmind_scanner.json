@@ -342,6 +342,7 @@
   "futures_net_short_surge_lots": 3500,
   "futures_total_net_short_limit": 42000,
   "enable_signal_audit": true,
+  "ai_inject_audit_calibration_memo": false,
   "signal_audit_db_path": "data/signal_audit.db",
   "signal_audit_gsheet_tab_name": "Signal_Audit_Log",
   "enable_portal_publish": true,

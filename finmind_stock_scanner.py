@@ -6179,6 +6179,7 @@ def load_scan_config(config_path: Path) -> dict[str, object]:
         "ai_picker_red_blue_audit",
         "enable_dual_index_regime_router",
         "enable_signal_audit",
+        "ai_inject_audit_calibration_memo",
         "enable_portal_publish",
         "discord_compact_mode",
         "rebound_enable_r2",

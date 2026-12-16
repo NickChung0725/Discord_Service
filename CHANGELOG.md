@@ -14,6 +14,9 @@
   - 單日與近 3~5 日連續軌跡同步套用含息還原，並於除息日透明標註 `（除息 $X.XX 已還原）`／`除息$X.XX`。
 - **私人戰情總部除息徽章連動（[`services/my_stock_publisher.py`](/services/my_stock_publisher.py)、[`web/private/index.html`](/web/private/index.html)）**：`us_indices` 補傳 `ex_dividend`，前端 `renderUsPill()` 於除息日顯示 `(除息)` 提示（向下相容舊 JSON）。
 - **本地資料湖補齊 TPEx 上櫃除權息前複權（[`quant/market_lake.py`](/quant/market_lake.py)、[`tests/test_market_lake.py`](/tests/test_market_lake.py)）**：新增 `parse_tpex_exright()`（相容新版 `www/zh-tw/exright/dailyQry` `tables` 與舊版 `exDailyQ_result.php` `aaData` 備援），納入 `sync_corporate_actions_range()` 自動重算上櫃個股前複權價格，消除 19:00 資料湖快路徑掃描時上櫃股除息假跳空。
+- **歷史審計校準備忘錄改為僅供自行複盤、預設不餵入 AI Prompt（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`quant/fundamental_config.py`](/quant/fundamental_config.py)、[`quant/ai_committee_schemas.py`](/quant/ai_committee_schemas.py)、[`finmind_scanner.json`](/finmind_scanner.json)、[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`.env.example`](/.env.example)、[`tests/test_ai_committee_v70.py`](/tests/test_ai_committee_v70.py)）**：
+  - 新增 `should_inject_audit_calibration_memo()`（對應 `.env` `AI_INJECT_AUDIT_CALIBRATION_MEMO` 與 `finmind_scanner.json` `ai_inject_audit_calibration_memo`，皆預設 `false`），預設不再將過去 30 日勝率／踏空率備忘錄注入 Agent 3 紅軍與 Agent 4 CIO Prompt（`signal_audit.db`、`Signal_Audit_Log` 與戰情總部複盤紀錄維持正常寫入供投資人自行核對）。
+  - 同步淨化紅軍與 CIO Prompt 模板及 Pydantic Schema 欄位說明，移除對「近 30 日校準統計」的預期描述，並將兩段 Prompt 的中文段號改為動態連續遞增避免缺號。
 
 ---
 
