@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-16",
+  "applies_to_date": "2026-12-17",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-16",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 36,866.52（17MA 39,169.62／45MA 41,958.62／117MA 44,324.44／189MA 42,599.19）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,180.5 億 單日 -16.1 億 / 上櫃融資 1,285.9 億 單日 -12.6 億（截至 12/15，兩市合計 5,466.4 億｜單日 -28.7 億 / 5日 -147.4 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 36866.52,
+      "change_pct": 2.12,
+      "change_base_date": "2026-12-15",
+      "ma17": 39169.62,
+      "ma45": 41958.62,
+      "ma117": 44324.44,
+      "ma189": 42599.19,
+      "ma17_up": true,
+      "ma45_down": true,
+      "margin_date": "2026-12-15",
+      "margin_total_yi": 5466.37,
+      "margin_chg_1d_yi": -28.66,
+      "margin_chg_5d_yi": -147.38,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2881",
+          "stock_name": "富邦金",
+          "sector": "綜合金融控股",
+          "close": 122.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "📈 溫和放量 (1.52x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2881/technical-chart",
+            "war_room": "charts/2881_fund.html"
+          }
+        },
+        {
+          "stock_id": "2379",
+          "stock_name": "瑞昱",
+          "sector": "網通與多媒體IC設計",
+          "close": 669.0,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "📈 溫和放量 (1.48x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2379/technical-chart",
+            "war_room": "charts/2379_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
