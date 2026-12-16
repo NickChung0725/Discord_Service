@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-16 19:06:24",
+  "updated_at": "2026-12-16 21:39:01",
   "available_dates": [
     "2026-12-16",
     "2026-12-15",
@@ -68,6 +68,21 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261216-2379",
+      "signal_date": "2026-12-16",
+      "strategy_id": "rebound_2200",
+      "stock_id": "2379",
+      "stock_name": "瑞昱",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 646.0,
+      "stop_loss": 605.0,
+      "tp1": 700.0,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261215-1216",
       "signal_date": "2026-12-15",
@@ -973,9 +988,9 @@
         {
           "date": "2026-12-16",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 76
         },
         {
           "date": "2026-11-17",
@@ -1388,7 +1403,7 @@
         {
           "date": "2026-12-16",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         },
