@@ -6,8 +6,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 50,
-    "summary": "🔴紅燈｜TAIEX 收盤 38,267.23（17MA 39,060.49／45MA 41,734.75／117MA 44,266.90／189MA 42,624.94）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,196.5 億 單日 +16.0 億 / 上櫃融資 1,279.1 億 單日 -6.8 億（截至 12/16，兩市合計 5,475.6 億｜單日 +9.2 億 / 5日 -152.1 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "recommended_exposure_pct": 35,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,267.23（17MA 39,060.49／45MA 41,734.75／117MA 44,266.90／189MA 42,624.94）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,245.3 億 單日 +48.8 億 / 上櫃融資 1,291.9 億 單日 +12.8 億（兩市合計 5,537.1 億｜單日 +61.6 億 / 5日 -139.7 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -20,10 +20,10 @@
       "ma189": 42624.94,
       "ma17_up": false,
       "ma45_down": true,
-      "margin_date": "2026-12-16",
-      "margin_total_yi": 5475.57,
-      "margin_chg_1d_yi": 9.2,
-      "margin_chg_5d_yi": -152.1,
+      "margin_date": "2026-12-17",
+      "margin_total_yi": 5537.15,
+      "margin_chg_1d_yi": 61.58,
+      "margin_chg_5d_yi": -139.66,
       "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
       "base_exposure": "35% ~ 50%"
     }
@@ -32,43 +32,144 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 2,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 2,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "大盤亮🔴紅燈，TAIEX收38,267點仍處45MA與189MA下之空頭下降結構，外資台指期淨空單高達101,935口且單日續加空，17MA(39,060)即為短線重壓。惟近5日兩市融資大減139.7億清洗浮額，腳3殺盤量縮且RSI底背離、KD低檔金叉，具跌深反彈契機。操作嚴禁追高，總投入上限嚴控35%，僅採低接拉回劇本並嚴守快砍停損紀律。",
+      "recommended_exposure_pct": 35,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
-          "stock_id": "2882",
-          "stock_name": "國泰金",
-          "sector": "金控與綜合金融服務",
-          "close": 94.5,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "💧 量縮整理 (0.48x)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2882/technical-chart",
-            "war_room": "charts/2882_fund.html"
-          }
-        },
-        {
+          "rank": 1,
           "stock_id": "6426",
           "stock_name": "統新",
           "sector": "光通訊薄膜濾光片與光學元件",
-          "close": 240.5,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "💧 量縮整理 (0.61x)",
+          "score": 78,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 15.0,
+          "tactical_type": "⚖️ 二階缺口與大量區低接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/6426/technical-chart",
             "war_room": "charts/6426_fund.html"
-          }
+          },
+          "predicted_plan": {
+            "close_at_pick": 240.5,
+            "chase_limit": 225.5,
+            "weighted_avg_entry": 220.25,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 225.5,
+                "weight_pct": 50.0,
+                "text": "對齊12/17向上跳空缺口下緣與12/16前高225.50元，盤中量縮回測不爆量下殺時承接第一批。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 215.0,
+                "weight_pct": 50.0,
+                "text": "對齊12/15收盤價與60日下檔大量支撐區(202.50~221.50)中軸，承接二次破線洗盤籌碼。"
+              }
+            ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
+            "tier1": {
+              "price": 225.5,
+              "text": "【第1批 50% 拉回限價】225.50元（對齊12/17向上跳空缺口下緣與12/16前高225.50元，盤中量縮回測不爆量下殺時承接第一批。）"
+            },
+            "tier2": {
+              "price": 215.0,
+              "text": "【第2批 50% 拉回限價】215.00元 [⏳低於今日跌停待後續交易日]（對齊12/15收盤價與60日下檔大量支撐區(202.50~221.50)中軸，承接二次破線洗盤籌碼。）"
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 250.0,
+            "tp2": 271.0,
+            "stop_loss": 207.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "專注光通訊鍍膜元件（營收佔比 99.98%），受惠高速光收發模組需求。2026Q3 毛利率 52.12%（YoY +9.66%）、營益率 37.57%（YoY +25.70%）、ROE 19.74%、TTM EPS 5.32 元；單季 FCF 0.93 億、OCF/NI 120.82%、淨負債比 -32.75% 財務極度健康。11 月營收 YoY +87.13%，Q4 前兩月已達 Q3 營收 74.7%，催化劑為 12 月營收與 Q4 季報獲利爆發。｜籌碼底氣：呈現標準「法人鎖碼、散戶退場」格局。2026-W51 三大法人近 5 日買超 430 張（外資買超 510.4 張），同期融資大減 292 張（20 日減 194 張），融資維持率 159.20% 浮額清洗有成，於 189MA 附近量縮（0.61x）收高顯示下檔承接力道。｜技術與支撐定位：股價自高點412元急跌回測189MA(239.48)，12/16長下影線(193.50)爆量承接，12/17跳空漲停(240.50)站回年線並留下225.50~228.50缺口，KD低檔金叉且MACD綠柱收斂。近5日外資買超510張、融資大減292張浮額清洗有成；惟漲停日量縮至1,008張且融資增167張，上方17MA(250.24)與12/11缺口(253.50)壓頂。",
+            "invalidation_rule": "反方風險在於前瞻 PE 30.5x 較同業中位數 21.0x 溢價 45%、PB 8.59x 且殖利率僅 0.21%，空頭環境下估值收斂風險大；另 Q3 毛利率季減 4.08% 且 DSO 升至 98.26 天。惟股價已自高點急跌 41.6% 回測 189MA，Q4 營收強勢季增確立且本業淨現金充沛，屬錯殺成長股，值得送審。｜失效退場：收盤跌破207.50元或放量跌破210元且外資轉連賣即停損；若反彈至250元未能帶量突破12/11缺口則先行獲利調節並將餘倉停損移至成本。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 高估值與高Beta風險：前瞻PE 30.5x、PB 8.59x缺乏殖利率保護，60日Beta 1.75在大盤空頭下極易補跌。；量價與籌碼隱憂：12/17漲停量縮(1,008張<20MA量1,656張)，且外資賣超11張、融資逆勢大增167張，非標準法人鎖碼上攻。；上方缺口與套牢重壓：上方緊鄰12/11向下跳空缺口(253.50~267.00)與17MA(250.24)反壓，且60日POC在375.50元，反彈空間受限。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對12/17量縮漲停、融資回補、高Beta(1.75)與上方17MA/缺口反壓之警示，拒絕於240.50追價。但考量基本面成長純度高與近5日法人鎖碼，將二階買點下移至缺口下緣與下檔大量區，確保風報比。",
+            "sl_basis": "跌破12/15低點(210.00)與下檔大量支撐區下緣緩衝防線",
+            "tp1_basis": "對齊上方17MA(250.24)反壓並提前於12/11向下缺口(253.50)前調節一半",
+            "overnight_contract": "費半 <= -2.50%或那斯達克 <= -2.00%或VIX >= 28.00；或隔夜美股光通訊或AI伺服器資本支出出現重大利空"
+          },
+          "signal_id": "20261217-6426"
+        },
+        {
+          "rank": 2,
+          "stock_id": "2882",
+          "stock_name": "國泰金",
+          "sector": "金控與綜合金融服務",
+          "score": 71,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 10.0,
+          "tactical_type": "🎯 年線下緣大量區單點狙擊",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2882/technical-chart",
+            "war_room": "charts/2882_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 94.5,
+            "chase_limit": 91.5,
+            "weighted_avg_entry": 91.2,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 91.2,
+                "weight_pct": 100.0,
+                "text": "精準掛於60日下檔大量支撐區(91.20~93.90)下緣暨12/17長紅低點91.00上方，量縮回測時一次承接。"
+              }
+            ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+            "tier1": {
+              "price": 91.2,
+              "text": "【第1批 100% 拉回限價】91.20元（精準掛於60日下檔大量支撐區(91.20~93.90)下緣暨12/17長紅低點91.00上方，量縮回測時一次承接。）"
+            },
+            "tier2": {
+              "price": null,
+              "text": ""
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 97.2,
+            "tp2": 102.5,
+            "stop_loss": 87.2
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "台灣壽險與銀行雙引擎龍頭，採金融業口徑評估：2026Q3 ROE 達 12.20%、營業費用率 28.99%、稅後淨利率 38.80%，本業獲利效率穩健。PB 僅 1.22x（每股淨值 77.62 元）、近一年現金殖利率 3.70%、配發率 49.58% 具穩定配息底氣。近期催化劑為 12 月營收與 2026Q4 自結獲利公布，檢驗獲利下檔支撐。｜籌碼底氣：近 20 日呈現土洋巨量對作（外資買超 14.0 萬張、投信賣超 18.6 萬張），研判含被動指數換股或套利因子；值得注意的是近 5 日投信已轉買 3,529 張，且融資使用率僅 0.13%、維持率 159.80% 無斷頭壓力，189MA 量縮（0.48x）止穩。｜技術與支撐定位：股價急跌測85.90元後於12/16留長下影線，12/17量縮長紅收94.50元逼近189MA(94.87)，KD低檔金叉、MACD綠柱收斂。400張以上大戶持股高達86%且融資使用率僅0.13%，近5日投信轉買3,529張；惟外資近5日仍賣超1.16萬張，且97.20~106.50元累積三重爆量套牢牆與17MA(97.38)壓頂。",
+            "invalidation_rule": "反方風險為 2026-11 營收年減 73.85%、Q4 前兩月營收僅達 Q3 之 51.0%，且近 20 日投信大賣 18.6 萬張壓抑股價。惟壽險金控月營收易受匯兌避險與金融資產評價波動干擾，公司 TTM EPS 9.16 元創近 8 季新高，PE 10.32x 低於近一年下緣 10.6x，具低估值防禦優勢，值得交棒審核。｜失效退場：跌破87.20元宣告4%殖利率鐵底失守立刻停損；若外資單日大賣逾2萬張且收盤跌破90.20元則提前減碼退場，反彈至97.20元不過即移保本。",
+            "committee_debate": "紅軍(MEDIUM/EXTENDED_OVERBOUGHT_WAIT_PULLBACK): 法人籌碼接力不順：投信賣壓剛緩，外資近5日卻轉賣1.16萬張，外資20日成本102.00元已成上方套牢壓力。；上方套牢牆厚重：現價94.50元仍低於70%籌碼密集區下緣VAL(99.30元)與POC(102.50元)，17MA(97.38)與45MA(105.83)下彎壓頂。；投組高度重疊風險：同細分產業已有2檔既有部位且相關係數達0.79，新增部位無法有效分散系統性風險。 ｜ CIO(ACCEPT_AND_ADJUST): 完全採納紅軍對外資近5日轉賣、97.20元以上套牢牆厚重及低Beta無急漲踏空風險之判斷，不於94.50元追價，採單點狙擊嚴等回測91.20元大量支撐下緣並依板塊集中度降權配置。",
+            "sl_basis": "跌破4%殖利率保護價(87.50)與前低左腳防守區緩衝",
+            "tp1_basis": "對齊12/03爆量套牢牆下緣(97.20)與17MA(97.38)雙重反壓先行調節",
+            "overnight_contract": "標普500 <= -2.00%或VIX >= 28.00或美元/台幣 >= 33.20；或隔夜美國金融股暴跌或美債殖利率劇烈異常波動"
+          },
+          "signal_id": "20261217-2882"
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }

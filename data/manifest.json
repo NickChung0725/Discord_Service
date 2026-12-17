@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-17 19:07:45",
+  "updated_at": "2026-12-17 21:39:32",
   "available_dates": [
     "2026-12-17",
     "2026-12-16",
@@ -52,8 +52,7 @@
     "2026-11-20": "r",
     "2026-11-19": "r",
     "2026-11-18": "r",
-    "2026-11-17": "r",
-    "2026-11-16": "r"
+    "2026-11-17": "r"
   },
   "strategies_catalog": [
     {
@@ -70,6 +69,36 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261217-2882",
+      "signal_date": "2026-12-17",
+      "strategy_id": "rebound_2200",
+      "stock_id": "2882",
+      "stock_name": "國泰金",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 91.2,
+      "stop_loss": 87.2,
+      "tp1": 97.2,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261217-6426",
+      "signal_date": "2026-12-17",
+      "strategy_id": "rebound_2200",
+      "stock_id": "6426",
+      "stock_name": "統新",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 225.5,
+      "stop_loss": 207.5,
+      "tp1": 250.0,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261216-2379",
       "signal_date": "2026-12-16",
@@ -242,82 +271,82 @@
       {
         "date": "2026-11-16",
         "cum_return_pct": -0.78,
-        "benchmark_pct": 0.0
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-17",
         "cum_return_pct": -1.33,
-        "benchmark_pct": -2.31
+        "benchmark_pct": 0.0
       },
       {
         "date": "2026-11-18",
         "cum_return_pct": -1.57,
-        "benchmark_pct": -2.06
+        "benchmark_pct": 0.26
       },
       {
         "date": "2026-11-19",
         "cum_return_pct": -1.42,
-        "benchmark_pct": -6.37
+        "benchmark_pct": -4.15
       },
       {
         "date": "2026-11-20",
         "cum_return_pct": -1.29,
-        "benchmark_pct": -12.2
+        "benchmark_pct": -10.12
       },
       {
         "date": "2026-11-24",
         "cum_return_pct": -0.72,
-        "benchmark_pct": -2.24
+        "benchmark_pct": 0.08
       },
       {
         "date": "2026-11-25",
         "cum_return_pct": -0.62,
-        "benchmark_pct": -6.93
+        "benchmark_pct": -4.73
       },
       {
         "date": "2026-11-26",
         "cum_return_pct": -0.09,
-        "benchmark_pct": -4.6
+        "benchmark_pct": -2.35
       },
       {
         "date": "2026-11-27",
         "cum_return_pct": 0.08,
-        "benchmark_pct": -4.22
+        "benchmark_pct": -1.96
       },
       {
         "date": "2026-11-30",
         "cum_return_pct": 0.05,
-        "benchmark_pct": 0.19
+        "benchmark_pct": 2.56
       },
       {
         "date": "2026-12-01",
         "cum_return_pct": 0.25,
-        "benchmark_pct": 1.22
+        "benchmark_pct": 3.61
       },
       {
         "date": "2026-12-02",
         "cum_return_pct": 0.42,
-        "benchmark_pct": 0.52
+        "benchmark_pct": 2.89
       },
       {
         "date": "2026-12-03",
         "cum_return_pct": 0.18,
-        "benchmark_pct": 2.44
+        "benchmark_pct": 4.87
       },
       {
         "date": "2026-12-04",
         "cum_return_pct": -0.05,
-        "benchmark_pct": -0.19
+        "benchmark_pct": 2.17
       },
       {
         "date": "2026-12-10",
         "cum_return_pct": -0.14,
-        "benchmark_pct": -5.26
+        "benchmark_pct": -3.02
       },
       {
         "date": "2026-12-11",
         "cum_return_pct": -0.2,
-        "benchmark_pct": -10.3
+        "benchmark_pct": -8.18
       }
     ]
   },
@@ -460,13 +489,6 @@
         {
           "date": "2026-11-16",
           "strategy_id": "alignment_2130",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -776,7 +798,7 @@
       "appearances": [
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -885,21 +907,6 @@
         }
       ]
     },
-    "2340": {
-      "stock_name": "台亞",
-      "sector": "光電-LED與感測元件",
-      "wantgoo_url": "https://www.wantgoo.com/stock/2340/technical-chart",
-      "war_room_url": "charts/2340_fund.html",
-      "appearances": [
-        {
-          "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "2357": {
       "stock_name": "華碩",
       "sector": "PC品牌與消費性電子",
@@ -1003,7 +1010,7 @@
       "appearances": [
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -1018,7 +1025,7 @@
       "appearances": [
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -1403,9 +1410,9 @@
         {
           "date": "2026-12-17",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 71
         },
         {
           "date": "2026-12-02",
@@ -1663,10 +1670,10 @@
       "appearances": [
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 82
+          "score": 0
         }
       ]
     },
@@ -1735,13 +1742,6 @@
       "appearances": [
         {
           "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-11-16",
           "strategy_id": "rebound_2200",
           "category": "AVOID",
           "rank": null,
@@ -1975,7 +1975,7 @@
         },
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -2396,7 +2396,7 @@
         },
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -2515,7 +2515,7 @@
         },
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -2531,9 +2531,9 @@
         {
           "date": "2026-12-17",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 78
         }
       ]
     },
@@ -2677,7 +2677,7 @@
       "appearances": [
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
@@ -2713,7 +2713,7 @@
         },
         {
           "date": "2026-11-16",
-          "strategy_id": "rebound_2200",
+          "strategy_id": "alignment_2130",
           "category": "AVOID",
           "rank": null,
           "score": null
