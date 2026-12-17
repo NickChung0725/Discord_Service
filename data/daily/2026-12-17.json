@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-17",
+  "applies_to_date": "2026-12-18",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-17",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,267.23（17MA 39,060.49／45MA 41,734.75／117MA 44,266.90／189MA 42,624.94）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,196.5 億 單日 +16.0 億 / 上櫃融資 1,279.1 億 單日 -6.8 億（截至 12/16，兩市合計 5,475.6 億｜單日 +9.2 億 / 5日 -152.1 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38267.23,
+      "change_pct": 3.8,
+      "change_base_date": "2026-12-16",
+      "ma17": 39060.49,
+      "ma45": 41734.75,
+      "ma117": 44266.9,
+      "ma189": 42624.94,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-16",
+      "margin_total_yi": 5475.57,
+      "margin_chg_1d_yi": 9.2,
+      "margin_chg_5d_yi": -152.1,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2882",
+          "stock_name": "國泰金",
+          "sector": "金控與綜合金融服務",
+          "close": 94.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.48x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2882/technical-chart",
+            "war_room": "charts/2882_fund.html"
+          }
+        },
+        {
+          "stock_id": "6426",
+          "stock_name": "統新",
+          "sector": "光通訊薄膜濾光片與光學元件",
+          "close": 240.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.61x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/6426/technical-chart",
+            "war_room": "charts/6426_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

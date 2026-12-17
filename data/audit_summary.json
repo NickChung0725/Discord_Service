@@ -1,16 +1,16 @@
 {
-  "updated_at": "2026-12-16 21:39:01",
+  "updated_at": "2026-12-17 19:07:45",
   "overall": {
-    "settled_trades": 73,
-    "win_rate_pct": 53.4,
-    "profit_factor": 0.95,
-    "false_negative_rate_pct": 21.1,
+    "settled_trades": 76,
+    "win_rate_pct": 53.9,
+    "profit_factor": 0.94,
+    "false_negative_rate_pct": 22.0,
     "whipsaw_count": 2
   },
   "by_strategy": {
     "alignment_2130": {
-      "settled_trades": 36,
-      "win_rate_pct": 47.2,
+      "settled_trades": 39,
+      "win_rate_pct": 48.7,
       "profit_factor": 0.7,
       "false_negative_rate_pct": 21.3,
       "whipsaw_count": 1
@@ -19,7 +19,7 @@
       "settled_trades": 37,
       "win_rate_pct": 59.5,
       "profit_factor": 1.32,
-      "false_negative_rate_pct": 20.7,
+      "false_negative_rate_pct": 23.3,
       "whipsaw_count": 1
     }
   },
@@ -42,10 +42,10 @@
     },
     {
       "period": "2026-W49",
-      "settled_trades": 26,
-      "win_rate_pct": 53.8,
-      "profit_factor": 0.88,
-      "false_negative_rate_pct": 25.0,
+      "settled_trades": 29,
+      "win_rate_pct": 55.2,
+      "profit_factor": 0.87,
+      "false_negative_rate_pct": 28.0,
       "whipsaw_count": 0
     },
     {
@@ -76,10 +76,10 @@
   "monthly": [
     {
       "period": "2026-12",
-      "settled_trades": 22,
-      "win_rate_pct": 50.0,
-      "profit_factor": 0.75,
-      "false_negative_rate_pct": 28.6,
+      "settled_trades": 25,
+      "win_rate_pct": 52.0,
+      "profit_factor": 0.74,
+      "false_negative_rate_pct": 31.8,
       "whipsaw_count": 0
     },
     {

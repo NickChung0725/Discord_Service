@@ -1,8 +1,8 @@
 {
   "date": "2026-12-16",
   "applies_to_date": "2026-12-17",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-16",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-17",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -94,8 +94,25 @@
             "stop_loss": 605.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 680.0,
+            "price_date": "12/17",
+            "period_low": 660.0,
+            "period_high": 694.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 660.0)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/17 收盤 680.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "網通與多媒體IC設計龍頭，ROE高達28.38%且淨負債比-6.83%財務極度穩健。2026Q3毛利率47.45%（QoQ+0.45%）與營益率10.98%（QoQ+1.06%）止穩回升，近8季FCF皆為正（Q3為9.54億）。11月營收YoY+55.15%、Q4前2月達成Q3營收68.3%動能強勁。前瞻PE 25.1x顯著低於同業33.7x，搭配3.74%殖利率保護，催化劑聚焦12月營收與Q4庫存去化。｜籌碼底氣：籌碼呈強烈土洋對作：外資近20日大買17,488張（5日買8,129張），持股比升至50.88%（20日+3.59%），逢年線明顯逢低承接；惟投信20日大賣14,842張致短線承壓。融資使用率僅1.74%且維持率159.4%無斷頭疑慮。｜技術與支撐定位：12/16帶量6,346張(高於20MA量4,276張)自607元拉出+6.36%實體長紅並收復上揚之189MA(659.78元)，MACD綠柱由-7.55收斂至-5.80、K9/D9低檔將金叉。籌碼呈劇烈土洋對作，外資近4日狂買8,825張(20日+17,488張)力守年線，惟投信近4日大砍9,179張且融資處20日92%高檔區，上方700元集結17MA與60日POC反壓。",
@@ -116,8 +133,25 @@
           "reason": "ROE 12.06%、PB 1.28x、PE 11.2x處近一年下緣，且具北富銀獲利創高與Q4採IRB法釋放資本空間等長線利多，絕非基本面地雷；惟壽險FVTPL佔比逾五成，受大盤重挫衝擊致9~11月營收YoY連降45%~72%（Q4前2月僅達Q3之38.3%），且外資20日續賣1.78萬張、投信買超夾雜被動指數換股雜訊，建議列觀察名單待Q4自結獲利與外資賣壓收斂後再評估。",
           "close_at_pick": 122.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 130.5,
+            "price_date": "12/17",
+            "period_low": 122.5,
+            "period_high": 131.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 122.5)",
+            "outcome_badge": "⏳ 觀察追蹤中 (第 1 日，12/17 收盤 130.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2881/technical-chart",
