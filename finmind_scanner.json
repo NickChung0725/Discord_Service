@@ -353,5 +353,15 @@
   "market_lake_min_trading_days": 200,
   "enable_early_radar": true,
   "early_radar_shadow_mode": true,
-  "early_radar_record_audit": false
+  "early_radar_record_audit": false,
+  "enable_asymmetry_track": true,
+  "asymmetry_max_daily_picks": 5,
+  "asymmetry_max_concurrent_positions": 8,
+  "asymmetry_max_gross_exposure_pct": 100,
+  "asymmetry_max_single_weight_pct": 25,
+  "asymmetry_max_per_sector": 3,
+  "asymmetry_same_stock_cooldown_days": 10,
+  "asymmetry_ledger_db_path": "data/asymmetry_ledger.sqlite3",
+  "asymmetry_post_to_discord": false,
+  "asymmetry_discord_channel_id": ""
 }

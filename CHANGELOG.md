@@ -4,6 +4,24 @@
 
 ---
 
+## [v7.6.0] - 2026-12-17
+新增完全隔離之「非對稱／高凸性獨立策略線」（Stage 1 MVP，0 AI Token）：核心幾何與 5 態無上限追蹤引擎 × 本地紙上複盤帳本 × 無未來函數回測與右側加碼消融實驗室。
+
+### ✨ 新增功能
+- **非對稱幾何與 5 態無上限追蹤核心（[`quant/asymmetry_engine.py`](/quant/asymmetry_engine.py)）**：
+  - 整合 `early_radar` 三軌（`VCP_COIL` / `FUND_CHIP_ACCUM` / `STAGE1_TURNAROUND`）與 19:00 順勢訊號，採前置去重（先排除處置股、觀察中、持倉中與 10 日冷卻股）後依多軌共振 ➔ 停損窄度 ➔ 20 日 RS 確定性排序取每日 Top 5。
+  - 實作雙模式凍結進場（潛伏型近 10 日高點樞紐突破 `T+1~T+5`、已表態型 `T+1` 開盤限價試單）、單一無矛盾硬停損 `SL_1 = clamp(low_10d * 0.995, 0.94 * plan, 0.975 * plan)`（且強制 `SL_1 < close_T`）、大盤三色燈動態風險縮放（綠 `1.0R` / 黃 `0.75R` / 紅 `0.5R` 且紅燈僅放行多軌共振或 `RS >= +5%`）。
+  - 統一精簡 5 態狀態機（`PENDING -> EXPIRED | HALF -> TRAIL -> CLOSED`）：含盤中左尾硬停損（跳空開低以開盤價算、跌停鎖死自動順延至打開日）、10 交易日未摸 `+0.5R` 死錢停損、收盤確認 `+1R` 且站上 `17MA` 後次日開盤優先執行閉式右側加碼（防分母 `<= 0` 與 100% 總曝險／25% 單股上限裁切），以及取消固定 TP1/TP2 之無上限單向棘輪 `max(SL_prev, BE, MA45, PeakClose - 3*ATR14)`；並預留 `AsymmetryGatekeeperProtocol` 擴充介面。
+- **獨立本地紙上複盤帳本與日報輸出（[`quant/asymmetry_ledger.py`](/quant/asymmetry_ledger.py)）**：
+  - 建立實體隔離之 `data/asymmetry_ledger.sqlite3`（僅 `asymmetry_watchlist` 與 `asymmetry_paper_positions` 兩張表，以 `(strategy_id, stock_id, signal_date)` 唯一鍵確保冪等），支援漏跑逐日補填、停牌日凍結、除權息 `corporate_actions` 同步換算 `EX_DIV_ADJUST` 防假停損，以及每日 `daily/{date}_asymmetry_watchlist.{csv,json,md}` 與 `asymmetry/ledger_review.md` 純業務語意報表（純供自行複盤，絕不寫入 `signal_audit.db`／Sheets／公開網頁，亦不餵入任何 AI；支援選填獨立 Discord 頻道推播）。
+- **無未來函數非對稱回測實驗室（[`quant/asymmetry_backtest.py`](/quant/asymmetry_backtest.py)）**：
+  - 複用資料湖含下市股日線、`0.585%` 雙邊摩擦成本與共用 `classify_ma_regime_light()` 均線燈號純函式，輸出四節研究報告：各來源全訊號 R 分佈（含前 10% 右尾獲利佔比）、兩階右側加碼 vs 單筆 100% 不加碼消融、綠／黃／紅燈三層對照與 100% 總曝險模擬資金池淨值及最大回撤；資料湖交易日不足時友善提示不崩潰。
+- **排程錯誤隔離掛接與獨立 CLI（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`finmind_scanner.json`](/finmind_scanner.json)）**：
+  - `evaluate_market_regime()` 委派共用 `classify_ma_regime_light()` 確保實盤與回測均線燈號 100% 同口徑；19:00 `scan-all` 尾端新增 `enable_asymmetry_track` 錯誤隔離掛接（同步納入 30 日日報清理）；新增 `asymmetry-scan`、`asymmetry-backtest`、`asymmetry-review` 三支 CLI 與 10 個精簡設定鍵。
+- **離線單元測試（[`tests/test_asymmetry_track.py`](/tests/test_asymmetry_track.py)）**：新增 11 項 100% 離線測試覆蓋均線燈號一致性、停損夾緊與除零防呆、跳空／跌停鎖死、加碼優先權與無上限棘輪、死錢停損、停牌凍結、帳本冪等與除權息換算、以及合成多月完整回測。
+
+---
+
 ## [v7.5.1] - 2026-12-16
 跨市場除權息還原全面補洞：美股／海外 ETF（EWT、TSM、NVDA）美東時區含息還原＋私人戰情頁除息標註＋台股資料湖補齊 TPEx 上櫃除權息前複權。
 

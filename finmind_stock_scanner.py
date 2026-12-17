@@ -4051,14 +4051,14 @@ def evaluate_market_regime(
     ma17_up = ma17 >= prev_ma17
     ma45_down = ma45 < prev_ma45
 
-    if close < ma45 and ma45_down:
-        light = "🔴紅燈"
+    from asymmetry_engine import classify_ma_regime_light
+
+    light = classify_ma_regime_light(close, ma17, prev_ma17, ma45, prev_ma45)
+    if light == "🔴紅燈":
         status = "空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）"
-    elif close >= ma17 and close >= ma45 and ma17_up:
-        light = "🟢綠燈"
+    elif light == "🟢綠燈":
         status = "偏多順勢環境（站上 17MA 與 45MA 且短均向上，主推 17/45MA 金叉突破）"
     else:
-        light = "🟡黃燈"
         status = "震盪盤整環境（跌破或測試 17MA 但守住長均線，提高型態 A 反彈權重）"
 
     ma189_text = f"{ma189:,.2f}" if ma189 is not None else "資料不足"  # 夜間管線由 backfill_market_regime_ma189 以 TAIEX 日線補齊
@@ -6188,6 +6188,8 @@ def load_scan_config(config_path: Path) -> dict[str, object]:
         "enable_early_radar",
         "early_radar_shadow_mode",
         "early_radar_record_audit",
+        "enable_asymmetry_track",
+        "asymmetry_post_to_discord",
     ):
         if bool_key in config and not isinstance(config.get(bool_key), bool):
             raise ValueError(f"設定 {bool_key} 必須是布林值。")
@@ -6207,12 +6209,27 @@ def load_scan_config(config_path: Path) -> dict[str, object]:
         "futures_total_net_short_limit",
         "portal_retention_trading_days",
         "market_lake_min_trading_days",
+        "asymmetry_max_daily_picks",
+        "asymmetry_max_concurrent_positions",
+        "asymmetry_max_gross_exposure_pct",
+        "asymmetry_max_single_weight_pct",
+        "asymmetry_max_per_sector",
+        "asymmetry_same_stock_cooldown_days",
     ):
         if num_key in config and (
             not isinstance(config.get(num_key), (int, float))
             or isinstance(config.get(num_key), bool)
         ):
             raise ValueError(f"設定 {num_key} 必須是數字。")
+    if "asymmetry_discord_channel_id" in config:
+        asym_cid = config.get("asymmetry_discord_channel_id")
+        if not isinstance(asym_cid, str) or (asym_cid.strip() and not asym_cid.strip().isdigit()):
+            raise ValueError("設定 asymmetry_discord_channel_id 必須是空字串或數字 ID 字串。")
+    if "asymmetry_ledger_db_path" in config and (
+        not isinstance(config.get("asymmetry_ledger_db_path"), str)
+        or not str(config.get("asymmetry_ledger_db_path")).strip()
+    ):
+        raise ValueError("設定 asymmetry_ledger_db_path 必須是非空路徑字串。")
     if "liquidity_tiers" in config and (
         not isinstance(config.get("liquidity_tiers"), list)
         or not all(isinstance(t, dict) for t in config["liquidity_tiers"])
@@ -6339,8 +6356,8 @@ def _cleanup_old_daily_reports(
     cutoff = as_of - timedelta(days=retention_days)
     filename_pattern = re.compile(
         r"^\d{4}-\d{2}-\d{2}_("
-        r"(prices|alignment_signals|failures|rebound_signals|rebound_failures|early_radar_signals)\.csv|"
-        r"(ai_recommendations|rebound_ai_recommendations)\.(json|md)|"
+        r"(prices|alignment_signals|failures|rebound_signals|rebound_failures|early_radar_signals|asymmetry_watchlist)\.csv|"
+        r"(ai_recommendations|rebound_ai_recommendations|asymmetry_watchlist)\.(json|md)|"
         r"market_regime\.json"
         r")$"
     )
@@ -7098,6 +7115,7 @@ def scan_configured_universe(
             _atomic_write_csv(frame, report_paths[name])
 
         # SASD v6.5.0：三軌「起漲前」早期潛伏雷達（預設 Shadow 模式，僅寫本地 CSV，0 AI Token）
+        er_df: pd.DataFrame | None = None
         if config.get("enable_early_radar") and not report_files["prices"].empty:
             try:
                 from early_radar import scan_early_radars
@@ -7114,6 +7132,47 @@ def scan_configured_universe(
                 print(f"[early-radar] Shadow 掃描完成：命中 {len(er_df)} 檔 → {er_path.name}")
             except Exception:
                 logger.warning("Early radar shadow 掃描略過", exc_info=True)
+
+        # 非對稱／高凸性獨立策略線（0 Token，完全錯誤隔離，不影響主線）
+        if config.get("enable_asymmetry_track") and not report_files["prices"].empty:
+            try:
+                from asymmetry_ledger import run_daily_asymmetry_pipeline
+
+                asym_bench_id = str(config.get("market_benchmark_id") or "TAIEX")
+                asym_bench_sub = report_files["prices"][
+                    report_files["prices"]["stock_id"].astype(str).str.strip() == asym_bench_id
+                ].copy()
+                asym_bench_series = None
+                if not asym_bench_sub.empty:
+                    asym_bench_sub["_dt"] = pd.to_datetime(
+                        asym_bench_sub["date"], errors="coerce"
+                    ).dt.strftime("%Y-%m-%d")
+                    asym_bench_sub = asym_bench_sub.dropna(subset=["_dt"]).sort_values("_dt")
+                    asym_bench_series = pd.Series(
+                        pd.to_numeric(asym_bench_sub["close"], errors="coerce").to_numpy(),
+                        index=asym_bench_sub["_dt"].to_numpy(),
+                    ).dropna()
+                asym_light = str((market_regime or {}).get("light") or "🟡黃燈")
+                asym_res = run_daily_asymmetry_pipeline(
+                    signal_date=today.isoformat(),
+                    prices_df=report_files["prices"],
+                    early_radar_df=er_df,
+                    alignment_df=report_files["alignment_signals"],
+                    market_light=asym_light,
+                    benchmark_close=asym_bench_series,
+                    config=config,
+                    output_dir=output_root,
+                    lake_store=lake_store,
+                    dry_run=False,
+                )
+                if asym_res.get("paths", {}).get("watchlist_md"):
+                    report_paths["asymmetry_watchlist"] = asym_res["paths"]["watchlist_md"]
+                print(
+                    f"[asymmetry] 盤後獨立清單完成：精選 {asym_res['candidate_count']} 檔"
+                    f"（補填 {asym_res['backfill_summary']['days_replayed']} 日）。"
+                )
+            except Exception:
+                logger.warning("盤後非對稱獨立清單執行略過（不影響主流程）", exc_info=True)
 
         # 型態 A 高點回跌回踩長均線反彈清單（純本地 prices.csv 運算，0 額外 FinMind 額度）
         rebound_signals: pd.DataFrame | None = None
@@ -7941,6 +8000,41 @@ def _make_parser() -> argparse.ArgumentParser:
     bt_parser.add_argument("--include-private", action="store_true", help="audit-ai 附掛個人隔離 DB 行為復盤（另存 PRIVATE_ 檔）")
     bt_parser.add_argument("--private-db-path", type=Path, help="覆寫 private_trades_local.sqlite3 路徑")
     bt_parser.add_argument("--output", type=Path, help="覆寫輸出 Markdown 報告路徑")
+
+    # --- 非對稱／高凸性獨立策略線 CLI（0 Token，完全隔離於既有主線） ---
+    ascan_parser = subparsers.add_parser(
+        "asymmetry-scan",
+        help="產出每日非對稱波段潛伏獨立清單並回填本地紙上複盤帳本（不影響現有主線）",
+    )
+    ascan_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    ascan_parser.add_argument("--date", help="指定基準日 YYYY-MM-DD（預設今日）")
+    ascan_parser.add_argument("--output-dir", type=Path, help="覆寫 output_directory")
+    ascan_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    ascan_parser.add_argument("--ledger-db-path", type=Path, help="覆寫 asymmetry_ledger.sqlite3 路徑")
+    ascan_parser.add_argument("--dry-run", action="store_true", help="僅於終端機預覽，不寫入帳本與檔案")
+    ascan_parser.add_argument("--post-discord", action="store_true", help="強制推播至設定之獨立 Discord 頻道")
+
+    abt_parser = subparsers.add_parser(
+        "asymmetry-backtest",
+        help="以本地資料湖執行無未來函數非對稱策略回測（全訊號 R 分佈＋加碼消融＋模擬資金池）",
+    )
+    abt_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    abt_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    abt_parser.add_argument("--from-date", help="回測起始日 YYYY-MM-DD")
+    abt_parser.add_argument("--to-date", help="回測結束日 YYYY-MM-DD")
+    abt_parser.add_argument("--friction-pct", type=float, default=0.585, help="雙邊摩擦成本 %%（預設 0.585）")
+    abt_parser.add_argument("--output", type=Path, help="覆寫輸出 Markdown 報告路徑")
+
+    arev_parser = subparsers.add_parser(
+        "asymmetry-review",
+        help="補填本地非對稱紙上複盤帳本至指定日期並輸出個人複盤報表",
+    )
+    arev_parser.add_argument("--config", type=Path, default=Path("finmind_scanner.json"))
+    arev_parser.add_argument("--date", help="指定複盤基準日 YYYY-MM-DD（預設今日）")
+    arev_parser.add_argument("--output-dir", type=Path, help="覆寫 output_directory")
+    arev_parser.add_argument("--db-path", type=Path, help="覆寫 market_lake.sqlite3 路徑")
+    arev_parser.add_argument("--ledger-db-path", type=Path, help="覆寫 asymmetry_ledger.sqlite3 路徑")
+    arev_parser.add_argument("--dry-run", action="store_true", help="僅檢視現況，不執行補填與寫檔")
     return parser
 
 
@@ -8319,6 +8413,186 @@ def main(argv: list[str] | None = None) -> int:
                     output_path=args.output,
                 )
                 print(f"[backtest-lab] AI 審計報告完成（audit={res['audit_rows']} / picks={res['picks_rows']}）→ {res['report_path']}")
+            return 0
+
+        if args.command == "asymmetry-scan":
+            from asymmetry_engine import classify_index_series_regimes
+            from asymmetry_ledger import run_daily_asymmetry_pipeline
+            from early_radar import scan_early_radars
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore
+
+            config = load_scan_config(args.config)
+            if args.ledger_db_path:
+                config["asymmetry_ledger_db_path"] = str(args.ledger_db_path)
+            output_root = args.output_dir or Path(str(config["output_directory"]))
+            daily_dir = output_root / "daily"
+            as_of_dt = date.fromisoformat(args.date) if args.date else _today_in_taipei()
+            dt_iso = as_of_dt.isoformat()
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            lake_opt = MarketLakeStore(db_p) if db_p.is_file() else None
+
+            prices_path = daily_dir / f"{dt_iso}_prices.csv"
+            if prices_path.is_file():
+                prices_df = pd.read_csv(prices_path, dtype={"stock_id": str})
+            elif lake_opt is not None and lake_opt.trading_day_count() >= 60:
+                f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=INDICATOR_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+                prices_df = lake_opt.load_bars_dataframe(f_start, dt_iso, adjusted=True, include_delisted=False)
+            else:
+                raise FileNotFoundError(f"找不到 {prices_path} 且本地資料湖交易日不足 60 日。")
+
+            bench_id = str(config.get("market_benchmark_id") or "TAIEX")
+            bench_series = None
+            if lake_opt is not None:
+                f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=INDICATOR_HISTORY_MONTHS)).strftime("%Y-%m-%d")
+                idx_s = lake_opt.load_index_close_series(bench_id, f_start, dt_iso)
+                if not idx_s.empty:
+                    bench_series = idx_s
+            if bench_series is None and "stock_id" in prices_df.columns:
+                bsub = prices_df[prices_df["stock_id"].astype(str).str.strip() == bench_id].copy()
+                if not bsub.empty:
+                    bsub["_dt"] = pd.to_datetime(bsub["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                    bsub = bsub.dropna(subset=["_dt"]).sort_values("_dt")
+                    bench_series = pd.Series(
+                        pd.to_numeric(bsub["close"], errors="coerce").to_numpy(),
+                        index=bsub["_dt"].to_numpy(),
+                    ).dropna()
+
+            er_path = daily_dir / f"{dt_iso}_early_radar_signals.csv"
+            if er_path.is_file():
+                er_df = pd.read_csv(er_path, dtype={"stock_id": str})
+            else:
+                er_df = scan_early_radars(
+                    prices_df,
+                    as_of=as_of_dt,
+                    config=config,
+                    lake_store=lake_opt,
+                    benchmark_close=bench_series.reset_index(drop=True) if bench_series is not None else None,
+                )
+
+            al_path = daily_dir / f"{dt_iso}_alignment_signals.csv"
+            al_df = pd.read_csv(al_path, dtype={"stock_id": str}) if al_path.is_file() else None
+
+            regime_light = "🟡黃燈"
+            mr_path = daily_dir / f"{dt_iso}_market_regime.json"
+            if mr_path.is_file():
+                try:
+                    mr_json = json.loads(mr_path.read_text(encoding="utf-8"))
+                    regime_light = str(mr_json.get("light") or regime_light)
+                except Exception:  # noqa: BLE001
+                    pass
+            elif bench_series is not None and not bench_series.empty:
+                rmap = classify_index_series_regimes(bench_series)
+                regime_light = rmap.get(dt_iso, list(rmap.values())[-1] if rmap else regime_light)
+
+            res = run_daily_asymmetry_pipeline(
+                signal_date=dt_iso,
+                prices_df=prices_df,
+                early_radar_df=er_df,
+                alignment_df=al_df,
+                market_light=regime_light,
+                benchmark_close=bench_series,
+                config=config,
+                output_dir=output_root,
+                lake_store=lake_opt,
+                dry_run=bool(args.dry_run),
+                post_discord=True if args.post_discord else None,
+            )
+            print(res["watchlist_markdown"])
+            if not args.dry_run and res.get("paths"):
+                for k, p in res["paths"].items():
+                    print(f"[asymmetry-scan] {k}: {p}")
+            return 0
+
+        if args.command == "asymmetry-backtest":
+            from asymmetry_backtest import run_asymmetry_backtest
+            from market_lake import DEFAULT_MARKET_LAKE_PATH
+
+            config = load_scan_config(args.config)
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            res = run_asymmetry_backtest(
+                db_p,
+                from_date=args.from_date,
+                to_date=args.to_date,
+                config=config,
+                output_path=args.output,
+                friction_pct=float(args.friction_pct),
+            )
+            print(f"[asymmetry-backtest] 狀態={res['status']} → {res['report_path']}")
+            if res["status"] != "OK":
+                print(res["markdown"])
+            return 0
+
+        if args.command == "asymmetry-review":
+            from asymmetry_engine import AsymmetryConfig, classify_index_series_regimes
+            from asymmetry_ledger import (
+                AsymmetryLedgerStore,
+                format_ledger_review_markdown,
+            )
+            from market_lake import DEFAULT_MARKET_LAKE_PATH, MarketLakeStore
+
+            config = load_scan_config(args.config)
+            if args.ledger_db_path:
+                config["asymmetry_ledger_db_path"] = str(args.ledger_db_path)
+            asym_cfg = AsymmetryConfig.from_scanner_config(config)
+            output_root = args.output_dir or Path(str(config["output_directory"]))
+            daily_dir = output_root / "daily"
+            as_of_dt = date.fromisoformat(args.date) if args.date else _today_in_taipei()
+            dt_iso = as_of_dt.isoformat()
+            db_p = args.db_path or Path(str(config.get("market_lake_db_path") or DEFAULT_MARKET_LAKE_PATH))
+            lake_opt = MarketLakeStore(db_p) if db_p.is_file() else None
+
+            ledger_p = Path(asym_cfg.ledger_db_path)
+            if args.dry_run and not ledger_p.is_file():
+                print(f"# 📒 非對稱波段個人複盤帳本（截至 {dt_iso}）\n\n- 尚無本地紙上複盤帳本（{ledger_p}）。")
+                return 0
+            store = AsymmetryLedgerStore(ledger_p)
+            prices_df = pd.DataFrame()
+            prices_path = daily_dir / f"{dt_iso}_prices.csv"
+            if prices_path.is_file():
+                prices_df = pd.read_csv(prices_path, dtype={"stock_id": str})
+            elif lake_opt is not None and lake_opt.trading_day_count() > 0:
+                f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=6)).strftime("%Y-%m-%d")
+                prices_df = lake_opt.load_bars_dataframe(f_start, dt_iso, adjusted=True, include_delisted=True)
+
+            latest_closes: dict[str, float] = {}
+            if not prices_df.empty:
+                tmp = prices_df.copy()
+                tmp["_dt"] = pd.to_datetime(tmp["date"], errors="coerce").dt.strftime("%Y-%m-%d")
+                tmp = tmp.dropna(subset=["_dt"])
+                tmp = tmp[tmp["_dt"] <= dt_iso]
+                for row in tmp.sort_values("_dt").groupby("stock_id", sort=False).tail(1).to_dict("records"):
+                    sid = str(row.get("stock_id") or "").strip()
+                    try:
+                        cl = float(row.get("close"))
+                        if cl > 0:
+                            latest_closes[sid] = cl
+                    except (TypeError, ValueError):
+                        pass
+
+            if not args.dry_run and not prices_df.empty:
+                bench_id = str(config.get("market_benchmark_id") or "TAIEX")
+                rmap: dict[str, str] = {}
+                if lake_opt is not None:
+                    f_start = (pd.Timestamp(as_of_dt) - pd.DateOffset(months=6)).strftime("%Y-%m-%d")
+                    idx_s = lake_opt.load_index_close_series(bench_id, f_start, dt_iso)
+                    if not idx_s.empty:
+                        rmap = classify_index_series_regimes(idx_s)
+                bf = store.backfill_until(
+                    as_of_date=dt_iso,
+                    prices_df=prices_df,
+                    cfg=asym_cfg,
+                    regime_by_date=rmap,
+                    lake_store=lake_opt,
+                )
+                print(f"[asymmetry-review] 補填完成：{bf}")
+
+            rev_md = format_ledger_review_markdown(store, as_of_date=dt_iso, latest_closes=latest_closes)
+            print(rev_md)
+            if not args.dry_run:
+                rev_path = output_root / "asymmetry" / "ledger_review.md"
+                rev_path.parent.mkdir(parents=True, exist_ok=True)
+                rev_path.write_text(rev_md, encoding="utf-8")
+                print(f"[asymmetry-review] 已更新 {rev_path}")
             return 0
 
         if args.command == "init-universe":

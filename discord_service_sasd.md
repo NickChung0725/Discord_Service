@@ -1,8 +1,8 @@
 # Discord_Service 系統分析與設計規格書 (SASD)
 
 * **專案名稱**：Discord_Service — 台股量化分析、AI 雙層診斷與台新證券智慧作戰系統
-* **版本**：v7.5.1 (跨市場除權息還原補洞：美股/ETF 美東時區含息還原、私人戰情頁除息標註與資料湖 TPEx 上櫃除權息)
-* **最後更新日期**：2026-12-16
+* **版本**：v7.6.0 (非對稱／高凸性獨立策略線 Stage 1 MVP：0-Token 核心幾何引擎 × 本地紙上複盤帳本 × 無未來函數回測實驗室)
+* **最後更新日期**：2026-12-17
 * **運行環境**：Google Cloud Platform (GCP Compute Engine) + Linux `systemd` + Python 3.11 (`uv`)
 
 ---
@@ -102,6 +102,7 @@ graph TB
         BOT["bot_server.py / services/bot.py<br/>(Discord 互動指令與常駐排程)"]
         SCAN["finmind_stock_scanner.py<br/>(大盤紅綠燈 + 17/45/117/189MA 掃描)"]
         LAKE["quant/market_lake.py + early_radar.py<br/>(SQLite 資料湖 + 潛伏雷達)"]
+        ASYM["quant/asymmetry_{engine,ledger,backtest}.py<br/>(非對稱獨立策略線：5態棘輪 + 紙上帳本 + 回測)"]
         PICK["quant/alignment_ai_picker.py + ai_committee_schemas.py<br/>(4-Agent 投委會 + 組合層紅15%/黃30%/綠50% 確定性風控)"]
         AUDIT["quant/signal_audit_service.py<br/>(彈性 1~3 階結算 + 0-Token 反事實 + 30日校準)"]
         FA["quant/fundamental_analyzer.py<br/>(脈絡組裝 + 金融股規則 + 雙層財報真實性與後置校驗)"]
@@ -198,6 +199,7 @@ graph TB
 #### C. 本地資料湖與 BigQuery 稽核表 (`Market Lake & BigQuery`)
 * `data/market_lake.sqlite3`：全市場公用 SQLite WAL 資料湖（13 張公用表，含全市場日線、三大法人、資券、TDCC、月營收與除權息／減資前複權），支援 19:00 0-FinMind 額度秒級掃描與 `backtest-lab` 歷史回測。
 * `data/private_trades_local.sqlite3`：私人對帳單與庫存實體隔離鏡像（`lake-sync-sheets --include-private`，不寫入公用資料湖且已將 `data/` 列入 `.gitignore`）。
+* `data/asymmetry_ledger.sqlite3`：[v7.6.0] 非對稱獨立策略線本地紙上複盤帳本（`asymmetry_watchlist` + `asymmetry_paper_positions` 兩張表，支援冪等補填與除權息 `EX_DIV_ADJUST` 換算；純供個人查閱達標狀況，與 `signal_audit.db` 及 AI 管線 100% 實體隔離）。
 * BigQuery `discord_service.ai_prompt_logs`：全系統 14 欄位（含 `thought_tokens`、`total_tokens`，啟用 `SchemaUpdateOption.ALLOW_FIELD_ADDITION` 自動擴欄）AI 呼叫永久稽核表；Batch 交換暫存置於 `vertex_batch_staging.input_*` / `predictions_*`（5 天自動到期）。
 
 ---
@@ -501,6 +503,7 @@ flowchart TD
 
 | 版本號 | 發布日期 | 核心架構決策與改版重點 (Key Changes & ADRs) | 影響模組 |
 | :--- | :--- | :--- | :--- |
+| **v7.6.0** | 2026-12-17 | **非對稱／高凸性獨立策略線（Stage 1 MVP，0 AI Token，與既有主線 100% 實體隔離）**：<br/>1. **核心幾何與精簡 5 態狀態機（ADR：左尾機械硬停損＋右側加碼＋無上限追蹤）**：新增 `quant/asymmetry_engine.py`，整合 `early_radar` 三軌與順勢訊號（前置去重後取確定性 Top 5），採雙模式凍結進場（潛伏型 10 日高樞紐突破 `T+1~T+5`／已表態型 `T+1` 開盤試單）、單一夾緊停損 `SL_1 ∈ [-6%, -2.5%]`（強制 `< close_T`）、共用 `classify_ma_regime_light()` 均線三色燈風險縮放（綠 `1.0R`/黃 `0.75R`/紅 `0.5R`）、閉式右側加碼公式（開盤優先於新單、受 100% 總曝險與 25% 單股上限裁切）、10 日死錢停損、跌停鎖死順延與 `max(SL_prev, BE, MA45, PeakClose - 3×ATR14)` 無上限單向棘輪，並預留 `AsymmetryGatekeeperProtocol` 擴充點。<br/>2. **獨立紙上帳本與無未來函數回測**：新增 `quant/asymmetry_ledger.py`（`data/asymmetry_ledger.sqlite3` 兩表冪等設計、漏跑逐日補填、除權息 `EX_DIV_ADJUST` 防假停損、純業務語意日報與複盤表）與 `quant/asymmetry_backtest.py`（全訊號 R 分佈、兩階加碼 vs 單筆消融、三色燈分層與模擬資金池淨值/MDD），19:00 `scan-all` 以錯誤隔離模式掛接並新增 `asymmetry-scan` / `asymmetry-backtest` / `asymmetry-review` CLI。 | `quant/asymmetry_engine.py`<br>`quant/asymmetry_ledger.py`<br>`quant/asymmetry_backtest.py`<br>`finmind_stock_scanner.py`<br>`finmind_scanner.json`<br>`tests/test_asymmetry_track.py` |
 | **v7.5.1** | 2026-12-16 | **跨市場除權息還原全面補洞（美股/ETF 含息還原 × 私人戰情頁連動 × 台股資料湖補上櫃除權息）**：<br/>1. **美股／海外 ETF 除息還原與美東時區對齊**：`taishin/macro_context.py` 的 `fetch_yahoo_quote_snapshot()` 改帶 `events="div,split"`，新增 `_calc_dividend_adjusted_return()`（優先 `((curr + div) - prev) / prev`，次以 `adjclose` 備援）與 `_ts_to_market_date()`（改採 `America/New_York` 防盤後跨 UTC 午夜漏配除息，並以美東日期優先比對當日 K 棒是否已入列取代 3% 價差猜測）。<br/>2. **私人戰情頁前後端連動**：`services/my_stock_publisher.py` `us_indices` 補傳 `ex_dividend`，`web/private/index.html` `renderUsPill()` 於除息日顯示 `(除息)` 提示。<br/>3. **本地資料湖補齊 TPEx 上櫃除權息**：`quant/market_lake.py` 新增 `parse_tpex_exright()`（相容 `www/zh-tw/exright/dailyQry` 與舊版 `exDailyQ_result.php` 備援）納入 `sync_corporate_actions_range()` 自動重算上櫃個股前複權價。 | `taishin/macro_context.py`<br>`services/my_stock_publisher.py`<br>`web/private/index.html`<br>`quant/market_lake.py`<br>`tests/test_phase05_data_fixes.py`<br>`tests/test_market_lake.py` |
 | **v7.4.4** | 2026-12-15 | **夜間投委會三項純 Python 補洞（零 Prompt 變更封版收尾）**：<br/>1. **反彈初篩子型態直通紅軍與 CIO**：`quant/alignment_ai_picker.py` 新增 `_format_rebound_subtype_line()`，將既有的 `REBOUND_TOUCH_HOLD`／`W_BOTTOM_PULLBACK_SETUP` 與防守均線乖離印入 `strategic_blocks`。<br/>2. **單股快速通道評級修復**：新增 `_resolve_single_fastpath_quality_grade()`，依 `is_financial_entity()`、`valuation_regime` 與戰術定位正確分流 `A_TIER_DEFENSIVE`（修正金融／高息防禦股誤貼 `A_TIER_GROWTH`）。<br/>3. **Stage 1 表頭補印 `peer_avg_pe`**：`quant/taxonomy_service.py` `format_stage1_taxonomy_header()` 補印 `同業參考PE`，讓 v7.4.3 之歷史／同業 PE 校準閉環。 | `quant/alignment_ai_picker.py`<br>`quant/taxonomy_service.py`<br>`tests/test_rebound_v6.py` |
 | **v7.4.3** | 2026-12-15 | **實盤晨報回饋階段 1 修正（資料正確性 × 各價位獨立 R/R × 解除靜態規則錨定）**：<br/>1. **期貨與盤後新聞時戳修正**：`build_market_structure_summary_lines()` 修正外資淨空單日變動未變號 Bug（改以 `-c_oi` 並加註 `加空／回補`）；`stock_card_to_alignable_items()` 改優先保留含 `%H:%M` 之 `pub_date`，`align_news_with_price_action()` 依台股時段標註 `盤前／盤中／盤後`，盤後新聞嚴格對齊次一交易日（未開盤則標待驗證）。<br/>2. **防賣飛 4/4 與獨立 R/R**：`compute_anti_early_exit_profile()` 門檻收緊為 `4/4` 與憲法對齊並改輸出鎖利比例（去除零股股數微管理）；新增 `compute_per_price_rr_summary()` 於盤前交棒卡明列各批次與追價上限之獨立 R/R。<br/>3. **Prompt 與文案中性化**：晨報憲法移除靜態 `🔴紅燈 <= 25%` 寫死改依標頭動態上限且禁因同產業拒給價位；Stage 1 改以個股近一年真實 PE 區間優先校準；ZigZag 未確認末段四象限全面改為「暫定低點／暫定高點」中性文案。 | `finmind_stock_scanner.py`<br>`services/news_intel_service.py`<br>`taishin_portfolio_service.py`<br>`taishin/taishin_config.py`<br>`quant/fundamental_config.py`<br>`tests/test_market_zigzag.py` |
