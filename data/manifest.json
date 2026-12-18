@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-18 19:08:30",
+  "updated_at": "2026-12-18 21:30:23",
   "available_dates": [
     "2026-12-18",
     "2026-12-17",
@@ -53,8 +53,7 @@
     "2026-11-23": "r",
     "2026-11-20": "r",
     "2026-11-19": "r",
-    "2026-11-18": "r",
-    "2026-11-17": "r"
+    "2026-11-18": "r"
   },
   "strategies_catalog": [
     {
@@ -71,6 +70,21 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261218-2615",
+      "signal_date": "2026-12-18",
+      "strategy_id": "rebound_2200",
+      "stock_id": "2615",
+      "stock_name": "萬海",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 92.7,
+      "stop_loss": 88.2,
+      "tp1": 100.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261217-2882",
       "signal_date": "2026-12-17",
@@ -218,82 +232,82 @@
       {
         "date": "2026-11-17",
         "cum_return_pct": -1.27,
-        "benchmark_pct": 0.0
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-18",
         "cum_return_pct": -1.5,
-        "benchmark_pct": 0.26
+        "benchmark_pct": 0.0
       },
       {
         "date": "2026-11-19",
         "cum_return_pct": -1.35,
-        "benchmark_pct": -4.15
+        "benchmark_pct": -4.4
       },
       {
         "date": "2026-11-20",
         "cum_return_pct": -1.22,
-        "benchmark_pct": -10.12
+        "benchmark_pct": -10.35
       },
       {
         "date": "2026-11-24",
         "cum_return_pct": -0.68,
-        "benchmark_pct": 0.08
+        "benchmark_pct": -0.18
       },
       {
         "date": "2026-11-25",
         "cum_return_pct": -0.59,
-        "benchmark_pct": -4.73
+        "benchmark_pct": -4.97
       },
       {
         "date": "2026-11-26",
         "cum_return_pct": -0.09,
-        "benchmark_pct": -2.35
+        "benchmark_pct": -2.6
       },
       {
         "date": "2026-11-27",
         "cum_return_pct": 0.08,
-        "benchmark_pct": -1.96
+        "benchmark_pct": -2.21
       },
       {
         "date": "2026-11-30",
         "cum_return_pct": 0.05,
-        "benchmark_pct": 2.56
+        "benchmark_pct": 2.3
       },
       {
         "date": "2026-12-01",
         "cum_return_pct": 0.24,
-        "benchmark_pct": 3.61
+        "benchmark_pct": 3.35
       },
       {
         "date": "2026-12-02",
         "cum_return_pct": 0.4,
-        "benchmark_pct": 2.89
+        "benchmark_pct": 2.63
       },
       {
         "date": "2026-12-03",
         "cum_return_pct": 0.2,
-        "benchmark_pct": 4.87
+        "benchmark_pct": 4.6
       },
       {
         "date": "2026-12-04",
         "cum_return_pct": -0.02,
-        "benchmark_pct": 2.17
+        "benchmark_pct": 1.91
       },
       {
         "date": "2026-12-10",
         "cum_return_pct": -0.1,
-        "benchmark_pct": -3.02
+        "benchmark_pct": -3.27
       },
       {
         "date": "2026-12-11",
         "cum_return_pct": -0.16,
-        "benchmark_pct": -8.18
+        "benchmark_pct": -8.41
       },
       {
         "date": "2026-12-15",
         "cum_return_pct": -0.21,
-        "benchmark_pct": -9.95
+        "benchmark_pct": -10.18
       }
     ]
   },
@@ -481,8 +495,8 @@
           "date": "2026-11-17",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 5,
-          "score": 82
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-16",
@@ -907,8 +921,8 @@
           "date": "2026-11-17",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 85
+          "rank": 1,
+          "score": 0
         }
       ]
     },
@@ -1097,8 +1111,8 @@
           "date": "2026-11-17",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 88
+          "rank": 2,
+          "score": 0
         }
       ]
     },
@@ -1133,9 +1147,9 @@
         {
           "date": "2026-12-18",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 72
         },
         {
           "date": "2026-11-30",
@@ -1751,8 +1765,8 @@
           "date": "2026-11-17",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 3,
-          "score": 87
+          "rank": 2,
+          "score": 0
         },
         {
           "date": "2026-11-16",
@@ -1902,8 +1916,8 @@
           "date": "2026-11-17",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 90
+          "rank": 3,
+          "score": 0
         }
       ]
     },
@@ -1953,8 +1967,8 @@
           "date": "2026-11-17",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 89
+          "rank": 4,
+          "score": 0
         },
         {
           "date": "2026-11-16",
@@ -2077,8 +2091,8 @@
           "date": "2026-11-17",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 95
+          "rank": 5,
+          "score": 0
         },
         {
           "date": "2026-11-16",
