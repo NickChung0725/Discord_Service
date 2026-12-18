@@ -1,8 +1,8 @@
 {
   "date": "2026-12-17",
   "applies_to_date": "2026-12-18",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-17",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-18",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -94,8 +94,25 @@
             "stop_loss": 207.5
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 245.5,
+            "price_date": "12/18",
+            "period_low": 233.5,
+            "period_high": 260.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 233.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/18 收盤 245.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "專注光通訊鍍膜元件（營收佔比 99.98%），受惠高速光收發模組需求。2026Q3 毛利率 52.12%（YoY +9.66%）、營益率 37.57%（YoY +25.70%）、ROE 19.74%、TTM EPS 5.32 元；單季 FCF 0.93 億、OCF/NI 120.82%、淨負債比 -32.75% 財務極度健康。11 月營收 YoY +87.13%，Q4 前兩月已達 Q3 營收 74.7%，催化劑為 12 月營收與 Q4 季報獲利爆發。｜籌碼底氣：呈現標準「法人鎖碼、散戶退場」格局。2026-W51 三大法人近 5 日買超 430 張（外資買超 510.4 張），同期融資大減 292 張（20 日減 194 張），融資維持率 159.20% 浮額清洗有成，於 189MA 附近量縮（0.61x）收高顯示下檔承接力道。｜技術與支撐定位：股價自高點412元急跌回測189MA(239.48)，12/16長下影線(193.50)爆量承接，12/17跳空漲停(240.50)站回年線並留下225.50~228.50缺口，KD低檔金叉且MACD綠柱收斂。近5日外資買超510張、融資大減292張浮額清洗有成；惟漲停日量縮至1,008張且融資增167張，上方17MA(250.24)與12/11缺口(253.50)壓頂。",
@@ -153,8 +170,25 @@
             "stop_loss": 87.2
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 94.2,
+            "price_date": "12/18",
+            "period_low": 93.6,
+            "period_high": 96.9,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 93.6)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/18 收盤 94.2)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "台灣壽險與銀行雙引擎龍頭，採金融業口徑評估：2026Q3 ROE 達 12.20%、營業費用率 28.99%、稅後淨利率 38.80%，本業獲利效率穩健。PB 僅 1.22x（每股淨值 77.62 元）、近一年現金殖利率 3.70%、配發率 49.58% 具穩定配息底氣。近期催化劑為 12 月營收與 2026Q4 自結獲利公布，檢驗獲利下檔支撐。｜籌碼底氣：近 20 日呈現土洋巨量對作（外資買超 14.0 萬張、投信賣超 18.6 萬張），研判含被動指數換股或套利因子；值得注意的是近 5 日投信已轉買 3,529 張，且融資使用率僅 0.13%、維持率 159.80% 無斷頭壓力，189MA 量縮（0.48x）止穩。｜技術與支撐定位：股價急跌測85.90元後於12/16留長下影線，12/17量縮長紅收94.50元逼近189MA(94.87)，KD低檔金叉、MACD綠柱收斂。400張以上大戶持股高達86%且融資使用率僅0.13%，近5日投信轉買3,529張；惟外資近5日仍賣超1.16萬張，且97.20~106.50元累積三重爆量套牢牆與17MA(97.38)壓頂。",
