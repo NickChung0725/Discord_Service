@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-21 21:39:25",
+  "updated_at": "2026-12-21 22:03:52",
   "available_dates": [
     "2026-12-21",
     "2026-12-18",
@@ -95,6 +95,36 @@
       "entry_price": 812.0,
       "stop_loss": 760.0,
       "tp1": 900.0,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261221-5876",
+      "signal_date": "2026-12-21",
+      "strategy_id": "rebound_2200",
+      "stock_id": "5876",
+      "stock_name": "上海商銀",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 49.0,
+      "stop_loss": 46.8,
+      "tp1": 52.0,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261221-6505",
+      "signal_date": "2026-12-21",
+      "strategy_id": "rebound_2200",
+      "stock_id": "6505",
+      "stock_name": "台塑化",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 71.5,
+      "stop_loss": 67.5,
+      "tp1": 80.5,
       "latest_close": null,
       "price_date": "",
       "trading_days_elapsed": 0
@@ -1660,7 +1690,7 @@
         {
           "date": "2026-12-21",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         },
@@ -2453,9 +2483,9 @@
         {
           "date": "2026-12-21",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 74
         },
         {
           "date": "2026-11-19",
@@ -2652,9 +2682,9 @@
         {
           "date": "2026-12-21",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 80
         },
         {
           "date": "2026-12-04",

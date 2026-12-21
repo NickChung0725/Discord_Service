@@ -174,55 +174,161 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 3,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 3,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "大盤處🔴紅燈空頭下降結構，雖自34,848點反彈站回17MA(39,096)，但仍壓於45MA(41,342)與下彎季線下，且反彈量縮至0.95倍均量。兩市融資逆勢增至5,555億顯示散戶凹單未洗清，外資期貨淨空單擴大至10.7萬口，須防無量反彈後多殺多急殺。操作嚴守防禦紀律，總投入上限控於20%內，全面禁用直接追價，僅鎖定基本面現金流強或低Beta權值股於長均線精準狙擊。",
+      "recommended_exposure_pct": 20,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
+          "stock_id": "6505",
+          "stock_name": "台塑化",
+          "sector": "石化基礎原料與煉油",
+          "score": 80,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 12.0,
+          "tactical_type": "🎯 年線單點鐵板狙擊",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/6505/technical-chart",
+            "war_room": "charts/6505_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 73.0,
+            "chase_limit": 72.5,
+            "weighted_avg_entry": 71.5,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 71.5,
+                "weight_pct": 100.0,
+                "text": "預掛189MA(71.45)上方一檔及12/18至12/21投信換手低點防線承接，避開追價並以最小停損距離測試年線支撐。"
+              }
+            ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+            "tier1": {
+              "price": 71.5,
+              "text": "【第1批 100% 拉回限價】71.50元（預掛189MA(71.45)上方一檔及12/18至12/21投信換手低點防線承接，避開追價並以最小停損距離測試年線支撐。）"
+            },
+            "tier2": {
+              "price": null,
+              "text": ""
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 80.5,
+            "tp2": 83.8,
+            "stop_loss": 67.5
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "台灣煉油與輕裂龍頭具規模經濟。2026Q3三率擴張，毛利率14.42%(YoY+7.11%)、營益率13.17%(YoY+7.49%)，業外佔比僅2.17%純度極高；TTM EPS達7.62元、ROE升至13.97%。單季FCF高達391.03億元(OCF/NI 161%)、淨負債比-11.7%。催化劑為12月營收、Q4財報及明年高獲利帶動之股利政策。｜籌碼底氣：千張大戶持股高達95.98%籌碼鎖定；2026-W52投信單週大買29,935張與外資賣超25,889張呈土洋對作，三大法人近5日仍淨買超5,095張。融資使用率僅0.23%且維持率151.6%，無散戶斷頭風險。｜技術與支撐定位：股價自129元急跌回測189MA(71.45)止穩，12/16與12/21連現長下影線承接，KD低檔金叉且MACD綠柱連三日收斂。籌碼呈土洋對作，外資連兩日大賣4.7萬張但投信大買5.2萬張力守72.9元成本線，千張大戶持股95.98%且融資使用率僅0.23%極乾淨。惟現價下方65.7至71元為量能空洞，189MA為關鍵單一防線。",
+            "invalidation_rule": "反方擔憂10~11月營收連兩月MoM衰退(-10.79%、-7.42%)恐反映煉油利差見頂，且近5日外資大賣2.58萬張、殖利率僅1.64%。但單月YoY仍逾53%，前瞻PE僅8.2倍已大幅反映景氣波動，且單季FCF達391億元呈淨現金，明年具高配息調升空間，回測189MA具波段投資價值。｜失效退場：收盤連續兩日跌破189MA(71.45)或盤中觸及67.5元硬停損即全數出清；若投信由大買轉為單日賣超逾5千張且外資續砍，不待觸價提前減倉。",
+            "committee_debate": "紅軍(MEDIUM/SINGLE_SUPPORT_BINARY_LEVEL): 外資近兩日狂賣47,483張，若投信承接結束恐引發補跌；下檔量能真空(Support POC空洞)，跌破189MA缺乏厚實籌碼牆；次日盤前須緊盯國際原油報價與成品油煉油利差(Crack Spread)變化 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對外資連兩日賣超4.7萬張及189MA下方量能真空之警示，放棄三階向下攤平，改採單點狙擊並嚴守停損。惟Q3單季FCF達391億、前瞻PE僅8.2倍且投信大舉換手護盤，守穩189MA具高度錯殺反彈價值。",
+            "sl_basis": "跌破189MA(71.45)與布林下軌(67.88)，確認年線支撐失效即撤退",
+            "tp1_basis": "對齊上方17MA(80.86)反壓與黃金分割0.236(80.60)，到價先減碼半數並移保本",
+            "overnight_contract": "標普500 <= -2.00%或VIX >= 28.00；或國際原油單日重挫逾5%或亞洲煉油利差出現重大利空"
+          },
+          "signal_id": "20261221-6505"
+        },
+        {
+          "rank": 2,
           "stock_id": "5876",
           "stock_name": "上海商銀",
           "sector": "商銀與金融控股",
-          "close": 50.8,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.64x)",
+          "score": 74,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 6.0,
+          "tactical_type": "⚖️ 二階防禦低接布局",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/5876/technical-chart",
             "war_room": "charts/5876_fund.html"
-          }
-        },
+          },
+          "predicted_plan": {
+            "close_at_pick": 50.8,
+            "chase_limit": 49.0,
+            "weighted_avg_entry": 48.45,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 49.0,
+                "weight_pct": 50.0,
+                "text": "預掛布林下軌(48.91)與11/27爆量紅K防守低點(48.80)上方承接，回測大量區下緣不追高。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 47.9,
+                "weight_pct": 50.0,
+                "text": "預掛117MA(47.84)與近60日低點(47.90)雙重鐵板支撐區，承接紅燈盤勢可能之破線洗盤。"
+              }
+            ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
+            "tier1": {
+              "price": 49.0,
+              "text": "【第1批 50% 拉回限價】49.00元（預掛布林下軌(48.91)與11/27爆量紅K防守低點(48.80)上方承接，回測大量區下緣不追高。）"
+            },
+            "tier2": {
+              "price": 47.9,
+              "text": "【第2批 50% 拉回限價】47.90元（預掛117MA(47.84)與近60日低點(47.90)雙重鐵板支撐區，承接紅燈盤勢可能之破線洗盤。）"
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 52.0,
+            "tp2": 54.3,
+            "stop_loss": 46.8
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "深耕企金與跨境外匯具利基護城河。2026Q1~Q3單季EPS連三季站穩1.03~1.05元，TTM EPS達3.62元，ROE自2024Q4的6.89%穩步擴張至8.22%。估值PB 1.16倍、PE 14.03倍處合理區間，連5年配發現金股利1.80元(殖利率3.54%、配發率58.8%)。催化劑為1月上旬12月營收及Q4獲利表現。｜籌碼底氣：外資持股57.72%且近20日大買52,620張，千張大戶增至84.01%，三大法人近5日淨買超946張；雖有投信近20日賣超52,312張之土洋對作，但融資使用率僅0.02%、維持率167.6%，籌碼極度乾淨。｜技術與支撐定位：空頭環境僅回檔10%展現低Beta(0.37)防禦力，現價50.8元正好位於17MA(50.82)與60日最大量POC(50.80)交會處，下檔49.35至50.8元累積35.6%極厚籌碼牆。外資20日大買5.2萬張承接投信換股賣壓，融資僅302張極乾淨。惟量能萎縮且45MA(51.96)反壓在即，短線宜待回測支撐承接。",
+            "invalidation_rule": "反方擔憂10~11月營收動能趨緩(11月YoY僅+0.99%)、投信近20日賣超5.23萬張形成上方45MA反壓，且財報缺營業費用率明細。然其在空頭市場僅回檔10%展現極強抗跌性，PB 1.16倍具低估值保護且外資大買承接，連5年穩定配息1.8元，適合作為紅燈盤勢之防禦核心。｜失效退場：收盤跌破117MA(47.84)兩日或觸及46.8元硬停損即撤退；若外資轉為連三日賣超逾3千張或12月營收年減擴大，則反彈至50.8元POC即提前保本退場。",
+            "committee_debate": "紅軍(LOW/TWO_SPEED_UNCERTAIN): 45MA(51.96)反壓在即且量能萎縮，短線缺乏強攻動能；10~11月營收動能趨緩，Q4單季EPS能否守穩1元仍待驗證；次日盤前須盯防美債殖利率與匯率波動對銀行外匯淨收益之影響 ｜ CIO(ACCEPT_AND_ADJUST): 完全採納紅軍對45MA反壓迫近與量縮難強攻之判斷，嚴禁於現價50.8元追進。透過將兩階買點下移至49.0元與117MA(47.9元)拉開風報比，並因應投組同產業集中度風險顯著調降配重，僅作低波動防禦配置。",
+            "sl_basis": "有效跌破117MA(47.84)與近60日波段低點(47.90)，宣告W底結構失敗",
+            "tp1_basis": "對齊45MA(51.96)反壓與黃金分割0.500(52.20)前緣，到價先調節半數保本",
+            "overnight_contract": "標普500 <= -2.50%或VIX >= 30.00；或隔夜美歐金融股爆發系統性流動性或信用利空"
+          },
+          "signal_id": "20261221-5876"
+        }
+      ],
+      "watchlist": [
         {
           "stock_id": "2892",
           "stock_name": "第一金",
           "sector": "大型公股金控與商業銀行",
-          "close": 34.5,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.45x)",
+          "reason": "ROE連續兩季站穩10.30%且營業費用率改善至44.34%、配息穩健(殖利率3.77%)，體質良好；但PB 1.60倍與PE 15.83倍估值高於同業及上海商銀，且9~11月連3月營收年減(Q4前兩月僅達Q3之55.2%)，法說外幣放款高成長指引尚待驗證，加上近20日外資大賣36.7萬張，列觀察名單待12月營收止跌回升再行評估。",
+          "close_at_pick": 34.5,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2892/technical-chart",
             "war_room": "charts/2892_fund.html"
-          }
-        },
-        {
-          "stock_id": "6505",
-          "stock_name": "台塑化",
-          "sector": "石化基礎原料與煉油",
-          "close": 73.0,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "📈 溫和放量 (1.81x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/6505/technical-chart",
-            "war_room": "charts/6505_fund.html"
-          }
+          },
+          "signal_id": "20261221-2892"
         }
-      ]
+      ],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }
