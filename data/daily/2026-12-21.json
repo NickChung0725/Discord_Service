@@ -6,8 +6,8 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 50,
-    "summary": "🔴紅燈｜TAIEX 收盤 39,520.69（17MA 39,096.42／45MA 41,342.80／117MA 44,137.09／189MA 42,681.97）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,219.6 億 單日 -25.6 億 / 上櫃融資 1,292.5 億 單日 +0.7 億（截至 12/18，兩市合計 5,512.2 億｜單日 -25.0 億 / 5日 -42.6 億｜🟢 籌碼逐步沉澱）｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 39,520.69（17MA 39,096.42／45MA 41,342.80／117MA 44,137.09／189MA 42,681.97）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,240.1 億 單日 +20.3 億 / 上櫃融資 1,315.0 億 單日 +22.5 億（兩市合計 5,555.1 億｜單日 +42.8 億 / 5日 +60.1 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -20,55 +20,156 @@
       "ma189": 42681.97,
       "ma17_up": true,
       "ma45_down": true,
-      "margin_date": "2026-12-18",
-      "margin_total_yi": 5512.19,
-      "margin_chg_1d_yi": -24.96,
-      "margin_chg_5d_yi": -42.63,
-      "margin_regime": "🟢 籌碼逐步沉澱",
-      "base_exposure": "35% ~ 50%"
+      "margin_date": "2026-12-21",
+      "margin_total_yi": 5555.1,
+      "margin_chg_1d_yi": 42.83,
+      "margin_chg_5d_yi": 60.07,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
     }
   },
   "strategies": [
     {
       "id": "alignment_2130",
       "tab_name": "🔥 右側順勢強勢股",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 2,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 2,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股收39520.69點雖反彈站回17MA(39096)，但仍處45MA(41343)與189MA(42682)下方，屬道氏空頭下降結構。兩市融資合計5555.1億且單日再增42.8億，散戶凹單未洗清，外資台指期淨空單擴大至10.75萬口。大盤維持紅燈防禦警戒，主動波段總資金上限嚴控25%以內，嚴禁盤中追高，僅針對低Beta、淨現金且法人鎖碼之績優股採回測支撐限價低接。",
+      "recommended_exposure_pct": 25,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
-          "stock_id": "2618",
-          "stock_name": "長榮航",
-          "sector": "航空客貨運",
-          "close": 47.65,
-          "signal": "剛金叉起漲",
-          "vol_status": "📈 溫和放量 (1.57x｜5MA>20MA)",
-          "links": {
-            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
-            "war_room": "charts/2618_fund.html"
-          }
-        },
-        {
+          "rank": 1,
           "stock_id": "3293",
           "stock_name": "鈊象",
           "sector": "數位遊戲研發與博弈授權",
-          "close": 839.0,
-          "signal": "剛金叉起漲",
-          "vol_status": "📈 溫和放量 (1.71x｜5MA>20MA)",
+          "score": 85,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 15.0,
+          "tactical_type": "⚖️ 低Beta核心股雙支撐二階低接",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
             "war_room": "charts/3293_fund.html"
-          }
+          },
+          "predicted_plan": {
+            "close_at_pick": 839.0,
+            "chase_limit": 820.0,
+            "weighted_avg_entry": 802.0,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 812.0,
+                "weight_pct": 50.0,
+                "text": "對應0.236黃金分割810元、外資20日成本809元及上升17MA(807.53元)之大量支撐區上緣，盤中量縮回測即預掛限價承接。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 792.0,
+                "weight_pct": 50.0,
+                "text": "對應45MA季線791.11元、0.382回檔788元與60日最大量POC 787元雙重支撐帶，遇大盤震盪急殺時分批加碼。"
+              }
+            ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
+            "tier1": {
+              "price": 812.0,
+              "text": "【第1批 50% 拉回限價】812.00元（對應0.236黃金分割810元、外資20日成本809元及上升17MA(807.53元)之大量支撐區上緣，盤中量縮回測即預掛限價承接。）"
+            },
+            "tier2": {
+              "price": 792.0,
+              "text": "【第2批 50% 拉回限價】792.00元（對應45MA季線791.11元、0.382回檔788元與60日最大量POC 787元雙重支撐帶，遇大盤震盪急殺時分批加碼。）"
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 900.0,
+            "tp2": 950.0,
+            "stop_loss": 760.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "網路遊戲授權佔比67.97%具高轉換成本與規模護城河，2026Q3毛利率97.60%、營益率連三季擴張至61.65%，ROE高達76.50%，TTM EPS 45.84元。合約負債3.29億元創近8季新高，11月營收YoY+20.43%，Q4前兩月達Q3之66.3%。淨負債比-10.59%、殖利率4.29%，催化劑為1月上旬公布12月及Q4營收。｜籌碼底氣：籌碼屬「法人鎖碼」，外資近5日買超5,893張、近20日大買10,540張，持股拉升至39.67%；雖投信近5日賣超5,012張，但三大法人近5日仍淨買超1,132張。融資使用率僅1.91%且微減，維持率172.30%，籌碼安定。｜技術與支撐定位：12/21放量3780張實體長紅創波段高844元收839元，五線均線完美多頭排列，KD與MACD柱狀體同步翻揚，60日Beta僅0.46具防禦性。外資近20日大買10540張、12/21再買2250張，融資降至1347張處近20日低檔，雖投信近5日賣超5012張且400張以上大戶週微減0.4%至61.5%，下檔795至808元累積24.3%大量支撐與法人成本區穩固。",
+            "invalidation_rule": "投信近20日賣超6,143張引發土洋對作，且2026Q3單季OCF/NI降至23.09%，加上大盤處於空頭警戒恐壓抑高價股估值。惟公司連8季FCF為正、零有息負債、外資近20日大買逾萬張且融資遞減，17.1x前瞻PE具折價保護，基本面純度頂尖，仍值得送交投委會審查。｜失效退場：若帶量收盤跌破45MA(791元)且外資轉為連三日大賣超逾千張，或融資逆勢暴增破壞籌碼安定度，即視為多頭結構失效，反彈減碼或觸及760元硬停損退場。",
+            "committee_debate": "紅軍(LOW/TWO_SPEED_UNCERTAIN): 投信連賣土洋對作：投信近5日賣超5,012張，12/18與12/21連兩日大賣1,467與1,394張，內資調節壓力未歇。；高檔乖離與上軌壓力：現價839元逼近布林上軌841.7元及前高844元，短線乖離MA17達+3.9%，追價空間有限。；大盤空頭系統性風險：大盤處紅燈空頭結構且外資期貨淨空單逾10.7萬口，高價股易受估值壓抑。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對布林上軌841.7元壓力、投信連賣與紅燈大盤之警示，絕不在839元追價；惟外資強勢吸籌逾萬張、融資遞減且前瞻PE僅17.1倍具低Beta防禦優勢，調整為二階拉回限價承接，兼顧防踏空與成本保護。",
+            "sl_basis": "跌破117MA(761.01元)、布林下軌762.7元與12/16低點769元防線",
+            "tp1_basis": "對應4%現金殖利率保護價900元整數關卡與前瞻PE 18.3倍合理區間",
+            "overnight_contract": "VIX >= 30.00或台灣ETF <= -2.50%或標普500 <= -2.50%；或隔夜歐美或亞洲博弈遊戲監管突發重大利空"
+          },
+          "signal_id": "20261221-3293"
+        },
+        {
+          "rank": 2,
+          "stock_id": "2618",
+          "stock_name": "長榮航",
+          "sector": "航空客貨運",
+          "score": 76,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 8.0,
+          "tactical_type": "🎯 均線與外資成本匯聚點單點狙擊",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
+            "war_room": "charts/2618_fund.html"
+          },
+          "predicted_plan": {
+            "close_at_pick": 47.65,
+            "chase_limit": 46.1,
+            "weighted_avg_entry": 45.5,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 45.5,
+                "weight_pct": 100.0,
+                "text": "精準鎖定外資20日成本45.45元、17MA(45.38元)、布林中軌45.59元及60日大量支撐區(44.95至45.65元)核心匯聚位，預掛限價等待換手回測。"
+              }
+            ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+            "tier1": {
+              "price": 45.5,
+              "text": "【第1批 100% 拉回限價】45.50元（精準鎖定外資20日成本45.45元、17MA(45.38元)、布林中軌45.59元及60日大量支撐區(44.95至45.65元)核心匯聚位，預掛限價等待換手回測。）"
+            },
+            "tier2": {
+              "price": null,
+              "text": ""
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 50.5,
+            "tp2": 54.0,
+            "stop_loss": 42.8
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "客運(63.7%)與貨運(24.9%)雙引擎受惠高運價與旺季需求，2026Q3毛利率20.90%(QoQ+6.77%)、營益率14.13%(QoQ+5.69%)呈三率擴張，ROE 18.53%。合約負債349.38億處高檔，11月營收YoY+26.61%，Q4前兩月達Q3之70.5%。單季FCF 153.54億(OCF/NI 234%)、殖利率4.20%，催化劑為12月營收與Q4毛利續航。｜籌碼底氣：籌碼呈現巨量土洋對作，外資近5日大買9.34萬張、近20日買超10.45萬張，持股升至38.14%；投信近5日卻大賣10.64萬張，研判涉年底ETF被動換股。融資使用率僅0.84%且近5日大減2,064張，浮額清洗乾淨。｜技術與支撐定位：12/21爆量78111張長紅突破17MA(45.38)與45MA(45.00)糾結區收47.65元，MACD柱翻紅且KD向上，惟盤中創48.95元留上影線並逼近60日VAH 47.80元。籌碼呈劇烈土洋換手，外資近5日大買9.34萬張對決投信大賣10.64萬張，融資近5日大減2064張至11349張處低水位，12/18單週快照400張以上大戶持股達86.0%。",
+            "invalidation_rule": "投信近5日大賣10.64萬張造成劇烈土洋對作，且2026Q2毛利率曾驟降至14.13%，目前PE 9.7x逼近近一年區間上緣(10.2x)。惟Q3三率強勁修復、單季FCF高達153.54億且淨負債比-29.81%，前瞻PE僅8.7x具安全邊際，獲利與現金流底氣紮實，值得入選審查。｜失效退場：若帶量收盤跌破45MA(45.00元)且外資由買轉賣、投信賣壓持續未減，代表土洋換手失敗，嚴守42.80元硬停損退場。",
+            "committee_debate": "紅軍(MEDIUM/EXTENDED_OVERBOUGHT_WAIT_PULLBACK): 投信巨量賣壓未竭：投信近5日大賣10.64萬張，12/21仍賣超24,333張，換手過程恐造成股價劇烈震盪。；短線爆量上影線與乖離：12/21爆量78,111張創高48.95元後留上影線收47.65元，接近60日VAH 47.80元與上軌49.27元。；循環股估值天花板：Trailing PE 9.7x逼近近一年區間上緣10.2x，空頭大盤下追價容錯率較低。 ｜ CIO(ACCEPT_AND_ADJUST): 完全採納紅軍對投信巨量賣壓未竭、12/21上影線及景氣循環股估值上緣之警示，嚴禁於47.65元追高；但外資強力承接、融資洗淨且前瞻PE 8.7倍具現金流保護，採單點鐵板狙擊等回測均線核心支撐。",
+            "sl_basis": "跌破117MA(43.17元)、0.786回檔43.25元及12/16低點42.80元",
+            "tp1_basis": "突破60日高點49.95元、4%殖利率50元及樂觀估值50.08元關卡",
+            "overnight_contract": "標普500 <= -2.00%或台灣ETF <= -2.00%或VIX >= 28.00；或隔夜國際原油單日飆漲逾4%或重大航空運價利空"
+          },
+          "signal_id": "20261221-2618"
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     },
     {
       "id": "rebound_2200",
