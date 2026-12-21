@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-21",
+  "applies_to_date": "2026-12-22",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-21",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 39,520.69（17MA 39,096.42／45MA 41,342.80／117MA 44,137.09／189MA 42,681.97）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,219.6 億 單日 -25.6 億 / 上櫃融資 1,292.5 億 單日 +0.7 億（截至 12/18，兩市合計 5,512.2 億｜單日 -25.0 億 / 5日 -42.6 億｜🟢 籌碼逐步沉澱）｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 39520.69,
+      "change_pct": 2.82,
+      "change_base_date": "2026-12-18",
+      "ma17": 39096.42,
+      "ma45": 41342.8,
+      "ma117": 44137.09,
+      "ma189": 42681.97,
+      "ma17_up": true,
+      "ma45_down": true,
+      "margin_date": "2026-12-18",
+      "margin_total_yi": 5512.19,
+      "margin_chg_1d_yi": -24.96,
+      "margin_chg_5d_yi": -42.63,
+      "margin_regime": "🟢 籌碼逐步沉澱",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2618",
+          "stock_name": "長榮航",
+          "sector": "航空客貨運",
+          "close": 47.65,
+          "signal": "剛金叉起漲",
+          "vol_status": "📈 溫和放量 (1.57x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
+            "war_room": "charts/2618_fund.html"
+          }
+        },
+        {
+          "stock_id": "3293",
+          "stock_name": "鈊象",
+          "sector": "數位遊戲研發與博弈授權",
+          "close": 839.0,
+          "signal": "剛金叉起漲",
+          "vol_status": "📈 溫和放量 (1.71x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3293/technical-chart",
+            "war_room": "charts/3293_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 3,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "5876",
+          "stock_name": "上海商銀",
+          "sector": "商銀與金融控股",
+          "close": 50.8,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.64x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/5876/technical-chart",
+            "war_room": "charts/5876_fund.html"
+          }
+        },
+        {
+          "stock_id": "2892",
+          "stock_name": "第一金",
+          "sector": "大型公股金控與商業銀行",
+          "close": 34.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.45x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2892/technical-chart",
+            "war_room": "charts/2892_fund.html"
+          }
+        },
+        {
+          "stock_id": "6505",
+          "stock_name": "台塑化",
+          "sector": "石化基礎原料與煉油",
+          "close": 73.0,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "📈 溫和放量 (1.81x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/6505/technical-chart",
+            "war_room": "charts/6505_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

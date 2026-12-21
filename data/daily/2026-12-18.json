@@ -1,8 +1,8 @@
 {
   "date": "2026-12-18",
   "applies_to_date": "2026-12-21",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-18",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-21",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -87,8 +87,25 @@
             "stop_loss": 88.2
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 104.0,
+            "price_date": "12/21",
+            "period_low": 99.5,
+            "period_high": 105.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 99.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/21 收盤 104.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業獲利與月營收加速爆發、財務與現金流極度穩健，短線回測年線止穩且籌碼轉買，適合逢回分批波段布局。｜2026Q3 ROE回升至17.06%，自由現金流259.64億元(OCF/NI 143.46%)，屬充沛正現金流。｜籌碼底氣：2025年現金殖利率3.05%；2026-W51三大法人5日買超2,828.30張且融資減203張(法人鎖碼)，但20日仍賣超27,638張。｜技術與支撐定位：12/16回測年線189MA(92.48元)留下影線低點88.50元後，12/17長紅反彈，但12/18觸及17MA(100.47元)放量收黑至98.50元，短線解套賣壓湧現。KD低檔金叉、MACD柱微翻紅，近5日三大法人轉買2,828張且融資減203張、400張大戶持股達90%；然近20日外資仍大賣2.37萬張，101~106.5元為爆量套牢牆且下檔91.9~95.3元量能偏薄。",

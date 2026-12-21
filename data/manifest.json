@@ -1,6 +1,7 @@
 {
-  "updated_at": "2026-12-18 21:30:23",
+  "updated_at": "2026-12-21 19:06:33",
   "available_dates": [
+    "2026-12-21",
     "2026-12-18",
     "2026-12-17",
     "2026-12-16",
@@ -31,6 +32,7 @@
     "2026-11-11"
   ],
   "date_lights": {
+    "2026-12-21": "r",
     "2026-12-18": "r",
     "2026-12-17": "r",
     "2026-12-16": "r",
@@ -81,9 +83,9 @@
       "entry_price": 92.7,
       "stop_loss": 88.2,
       "tp1": 100.5,
-      "latest_close": null,
-      "price_date": "",
-      "trading_days_elapsed": 0
+      "latest_close": 104.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 1
     },
     {
       "signal_id": "20261217-2882",
@@ -96,9 +98,9 @@
       "entry_price": 91.2,
       "stop_loss": 87.2,
       "tp1": 97.2,
-      "latest_close": 94.2,
-      "price_date": "12/18",
-      "trading_days_elapsed": 1
+      "latest_close": 96.5,
+      "price_date": "12/21",
+      "trading_days_elapsed": 2
     },
     {
       "signal_id": "20261217-6426",
@@ -111,9 +113,9 @@
       "entry_price": 225.5,
       "stop_loss": 207.5,
       "tp1": 250.0,
-      "latest_close": 245.5,
-      "price_date": "12/18",
-      "trading_days_elapsed": 1
+      "latest_close": 270.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 2
     },
     {
       "signal_id": "20261216-2379",
@@ -126,9 +128,9 @@
       "entry_price": 646.0,
       "stop_loss": 605.0,
       "tp1": 700.0,
-      "latest_close": 703.0,
-      "price_date": "12/18",
-      "trading_days_elapsed": 2
+      "latest_close": 773.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 3
     },
     {
       "signal_id": "20261215-1216",
@@ -141,9 +143,9 @@
       "entry_price": 77.99,
       "stop_loss": 74.1,
       "tp1": 83.0,
-      "latest_close": 77.2,
-      "price_date": "12/18",
-      "trading_days_elapsed": 3
+      "latest_close": 77.4,
+      "price_date": "12/21",
+      "trading_days_elapsed": 4
     },
     {
       "signal_id": "20261214-2886",
@@ -156,9 +158,9 @@
       "entry_price": 45.48,
       "stop_loss": 43.5,
       "tp1": 48.35,
-      "latest_close": 44.75,
-      "price_date": "12/18",
-      "trading_days_elapsed": 4
+      "latest_close": 44.35,
+      "price_date": "12/21",
+      "trading_days_elapsed": 5
     },
     {
       "signal_id": "20261209-3293",
@@ -171,9 +173,9 @@
       "entry_price": 799.48,
       "stop_loss": 748.0,
       "tp1": 890.0,
-      "latest_close": 817.0,
-      "price_date": "12/18",
-      "trading_days_elapsed": 6
+      "latest_close": 839.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 7
     },
     {
       "signal_id": "20261208-3293",
@@ -186,9 +188,9 @@
       "entry_price": 799.48,
       "stop_loss": 749.0,
       "tp1": 885.0,
-      "latest_close": 817.0,
-      "price_date": "12/18",
-      "trading_days_elapsed": 7
+      "latest_close": 839.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 8
     },
     {
       "signal_id": "20261207-3293",
@@ -201,9 +203,9 @@
       "entry_price": 792.08,
       "stop_loss": 730.0,
       "tp1": 860.0,
-      "latest_close": 817.0,
-      "price_date": "12/18",
-      "trading_days_elapsed": 8
+      "latest_close": 839.0,
+      "price_date": "12/21",
+      "trading_days_elapsed": 9
     }
   ],
   "rolling_30d_summary": {
@@ -1188,6 +1190,13 @@
       "war_room_url": "charts/2618_fund.html",
       "appearances": [
         {
+          "date": "2026-12-21",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-12",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
@@ -1622,6 +1631,13 @@
       "war_room_url": "charts/2892_fund.html",
       "appearances": [
         {
+          "date": "2026-12-21",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-12-10",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -1835,6 +1851,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/3293/technical-chart",
       "war_room_url": "charts/3293_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-21",
+          "strategy_id": "alignment_2130",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-09",
           "strategy_id": "alignment_2130",
@@ -2401,6 +2424,13 @@
       "war_room_url": "charts/5876_fund.html",
       "appearances": [
         {
+          "date": "2026-12-21",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
+        {
           "date": "2026-11-19",
           "strategy_id": "alignment_2130",
           "category": "WATCHLIST",
@@ -2592,6 +2622,13 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/6505/technical-chart",
       "war_room_url": "charts/6505_fund.html",
       "appearances": [
+        {
+          "date": "2026-12-21",
+          "strategy_id": "rebound_2200",
+          "category": "PENDING_SCAN",
+          "rank": null,
+          "score": null
+        },
         {
           "date": "2026-12-04",
           "strategy_id": "rebound_2200",
