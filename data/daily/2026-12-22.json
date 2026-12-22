@@ -6,7 +6,7 @@
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": 25,
+    "recommended_exposure_pct": 20,
     "summary": "🔴紅燈｜TAIEX 收盤 38,667.49（17MA 39,058.74／45MA 41,155.16／117MA 44,068.06／189MA 42,704.82）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,240.1 億 單日 +20.3 億 / 上櫃融資 1,315.0 億 單日 +22.5 億（截至 12/21，兩市合計 5,555.1 億｜單日 +42.8 億 / 5日 +60.1 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
     "us_market": "",
     "metrics": {
@@ -32,31 +32,78 @@
     {
       "id": "alignment_2130",
       "tab_name": "🔥 右側順勢強勢股",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股收38,667.49點跌2.16%，維持紅燈空頭防禦警戒，45MA連破45日且季線下彎。兩市融資5,555.1億近5日續增60.1億，顯示散戶凹單未洗清，外資期指淨空單仍逾10.5萬口，系統性多殺多風險未除。今日主動波段總投入嚴控於20%以內，絕不追價，僅鎖定低Beta、正現金流且具法人鎖碼之防禦標的，耐心於關鍵支撐掛單低接。",
+      "recommended_exposure_pct": 20,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "2412",
           "stock_name": "中華電",
           "sector": "通信網路業",
-          "close": 172.5,
-          "signal": "剛金叉起漲",
-          "vol_status": "💧 量縮整理 (0.31x)",
+          "score": 78,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 15.0,
+          "tactical_type": "🎯 法人成本與17MA單點鐵板狙擊",
+          "execution_playbook": "SINGLE_SNIPER_PULLBACK",
+          "execution_playbook_label": "🎯 單點鐵板狙擊",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2412/technical-chart",
             "war_room": "charts/2412_fund.html"
-          }
+          },
+          "predicted_plan": {
+            "close_at_pick": 172.5,
+            "chase_limit": 167.5,
+            "weighted_avg_entry": 166.5,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 166.5,
+                "weight_pct": 100.0,
+                "text": "預掛投信20日VWAP(166.50)與60日第一大量支撐區上緣(164.00至166.50)，緊鄰上升17MA(167.50)與0.236回檔位(167.00)，以固定限價靜待量縮回測成交。"
+              }
+            ],
+            "entry_mode": "單點限價低接（只等一個關鍵支撐，不往下攤平）",
+            "tier1": {
+              "price": 166.5,
+              "text": "【第1批 100% 拉回限價】166.50元（預掛投信20日VWAP(166.50)與60日第一大量支撐區上緣(164.00至166.50)，緊鄰上升17MA(167.50)與0.236回檔位(167.00)，以固定限價靜待量縮回測成交。）"
+            },
+            "tier2": {
+              "price": null,
+              "text": ""
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 181.5,
+            "tp2": 187.5,
+            "stop_loss": 157.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "本業獲利與合約負債雙創近年新高、法人重倉鎖碼推升多頭排列，惟 PE 已逼近歷史區間上緣，宜採拉回 17MA 支撐區間低接操作。｜2026Q3 FCF 達 117.67 億元且近 8 季全數為正，屬充沛正現金流；ROE 11.35% 創近 8 季新高，淨負債比 -4.30% 財務極穩健。｜籌碼底氣：2025 年現金股利 5.20 元(殖利率 3.01%)；2026-W52 外資、投信、自營商同步買超，融資維持率 172.40%，屬法人鎖碼散戶退場。｜技術與支撐定位：收172.50元，五線均線呈多頭排列且全數上揚，惟近6日受阻174.50元前高，12/22量縮至7,422張，K9/D9於80附近高檔交叉向下，短線動能鈍化。籌碼面極佳，近20日外資與投信持續鎖碼，融資餘額降至900張處低檔區間，12/18單週集保400張以上大戶持股達80.9%。下檔164.00至169.00元為60日大量密集區，17MA(167.50)與法人20日成本(166.00至166.50)具強支撐。",
+            "invalidation_rule": "最新 PE 31.65x 逼近近一年真實 PE 區間上緣(32.1x)，殖利率收斂至 3.01%；2026Q3 CCC 拉長至 50.17 天(DIO 升至 39.41 天)，須追蹤存貨去化節奏｜失效退場：若放量收盤跌破45MA(163.51)且外資與投信轉為連續同步大賣超，或收盤跌破157.00元硬停損線，代表多頭防禦結構破壞，應無條件執行退場。",
+            "committee_debate": "紅軍(LOW/EXTENDED_OVERBOUGHT_WAIT_PULLBACK): 估值與殖利率保護薄弱：PE 31.65x 逼近近一年區間上緣，殖利率僅 3.01%，距離 4% 殖利率保護價 130.00 元空間甚遠。；高檔量縮且動能鈍化：12/22 成交量驟縮至 7,422 張（遠低於 20MA 量 23,705 張），K9/D9 於 80 附近高檔交叉向下，174.50 元前高屢攻不過。；營運週轉天數拉長：2026Q3 CCC 升至 50.17 天（DIO 39.41 天），若後續營收未能配合，高估值將面臨修正壓力。 ｜ CIO(ACCEPT_AND_ADJUST): 全面採納紅軍對PE 31.65倍逼近上緣、殖利率僅3.01%、Q3 CCC拉長至50.17天及高檔量縮鈍化之警示，放棄市價追高。然其60日Beta為-0.08且獲法人重倉鎖碼，紅燈盤勢具避險價值，故調整為166.50元單點鐵板狙擊並嚴控倉位至15%。",
+            "sl_basis": "跌破12/03長下影低點157.50元及60日籌碼密集區下緣VAL 159.00元。",
+            "tp1_basis": "前瞻EPS 6.05元給予30倍PE，對應突破174.50元前高後約2倍ATR波段測幅。",
+            "overnight_contract": "美債10年殖利率 >= 4.75或VIX >= 30.00或台灣ETF <= -3.00%；或隔夜美債殖利率急彈或台股電信股出現重大資安、法規與資本支出利空"
+          },
+          "signal_id": "20261222-2412"
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     },
     {
       "id": "rebound_2200",
