@@ -76,7 +76,8 @@ Discord_Service/
 ├── finmind_stock_scanner.py     # [量化主入口] 19:00 五線順勢＋型態A反彈掃描、21:15 夜間雙軌AI整合 (`analyze-all`)、大盤紅綠燈與 CLI 入口
 ├── taishin_portfolio_service.py # [帳務主入口] 07:30 開盤作戰晨報 (Vertex Batch)、13:15 0050 定投、22:45 建倉記憶歸因同步、歷史回補與 CLI 入口
 ├── .agent/skills/               # [Antigravity 本地專屬技能]
-│   └── portfolio-advisor/       # 個人台新庫存與嚴選建倉記憶顧問 Skill (透過 dump-context 唯讀調閱個人持股與國際盤)
+│   ├── portfolio-advisor/       # 個人台新庫存與嚴選建倉記憶顧問 Skill (透過 dump-context 唯讀調閱個人持股與國際盤)
+│   └── gcp-vm-ops/              # GCP VM 遠端維運與檔案傳輸 Skill (plink/pscp 一鍵部署、服務重啟、日誌查詢、SQLite 熱備份與報表下載)
 ├── services/                    # [Discord 指令與共用外部服務層]
 │   ├── __init__.py
 │   ├── ai_service.py            # 雙軌 AI 服務：免費版 Google AI Studio 與付費版 Vertex AI 呼叫封裝與 /ai 指令
