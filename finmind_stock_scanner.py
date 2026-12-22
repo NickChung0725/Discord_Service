@@ -1504,6 +1504,7 @@ def build_strategic_tech_and_chip_package(
         "stock_id": stock_id,
         "close_t": round(close_t, 2),
         "atr_14": round(atr, 2),
+        "rsi_14": round(float(last_r["RSI14"]), 1),
         "poc_60d": round_tw_tick(poc_60d),
         "val_60d": val_60d,
         "vah_60d": vah_60d,
@@ -2065,6 +2066,68 @@ def build_market_structure_summary_lines(
     return out
 
 
+def _parse_positive_margin(value: Any) -> float | None:
+    """僅接受大於 0 的合法融資餘額（億元），0 或負值視為資料缺漏。"""
+    v = _parse_optional_float(value)
+    return v if (v is not None and v > 0.0) else None
+
+
+def _sanitize_margin_record(rec: Mapping[str, Any] | None) -> dict[str, Any]:
+    """清理單筆融資歷史紀錄：將 <= 0 缺值正規化為 None，並阻擋單市數值偽裝為兩市合計。"""
+    if not isinstance(rec, Mapping):
+        return {}
+    out: dict[str, Any] = dict(rec)
+    has_split_keys = ("twse_margin_yi" in rec) or ("tpex_margin_yi" in rec)
+    twse = _parse_positive_margin(rec.get("twse_margin_yi"))
+    tpex = _parse_positive_margin(rec.get("tpex_margin_yi"))
+    tot = _parse_positive_margin(rec.get("total_margin_yi"))
+
+    if has_split_keys:
+        out["twse_margin_yi"] = round(twse, 2) if twse is not None else None
+        out["tpex_margin_yi"] = round(tpex, 2) if tpex is not None else None
+        if twse is not None and tpex is not None:
+            if tot is not None and abs(tot - (twse + tpex)) <= 0.15:
+                out["total_margin_yi"] = round(tot, 2)
+            else:
+                out["total_margin_yi"] = round(twse + tpex, 2)
+        else:
+            out["total_margin_yi"] = None
+            out.pop("margin_chg_1d_yi", None)
+    else:
+        out["total_margin_yi"] = round(tot, 2) if tot is not None else None
+
+    if out.get("twse_margin_yi") is None:
+        out.pop("twse_chg_1d_yi", None)
+    if out.get("tpex_margin_yi") is None:
+        out.pop("tpex_chg_1d_yi", None)
+    if out.get("total_margin_yi") is None:
+        out.pop("margin_chg_1d_yi", None)
+    return out
+
+
+def _resolve_margin_window_base(
+    sorted_dates: Sequence[str],
+    history: Mapping[str, Mapping[str, Any]],
+    cur_idx: int,
+    field: str,
+    *,
+    lookback: int = 5,
+) -> float | None:
+    """取得距 cur_idx 往前 lookback 交易日之有效融資基準；若邊界日缺值則跳過缺值日取最近有效日。"""
+    if cur_idx <= 0:
+        return None
+    target_idx = max(0, cur_idx - lookback)
+    for j in range(target_idx, -1, -1):
+        val = _parse_positive_margin((history.get(sorted_dates[j]) or {}).get(field))
+        if val is not None:
+            return val
+    for j in range(target_idx + 1, cur_idx):
+        val = _parse_positive_margin((history.get(sorted_dates[j]) or {}).get(field))
+        if val is not None:
+            return val
+    return None
+
+
 def build_market_daily_trend_block(
     prices: pd.DataFrame | None,
     *,
@@ -2080,7 +2143,11 @@ def build_market_daily_trend_block(
         try:
             raw_m = json.loads(margin_history_path.read_text(encoding="utf-8"))
             if isinstance(raw_m, dict):
-                margin_map = raw_m
+                margin_map = {
+                    str(k): _sanitize_margin_record(v)
+                    for k, v in raw_m.items()
+                    if isinstance(v, Mapping)
+                }
         except Exception:  # noqa: BLE001
             margin_map = {}
 
@@ -2090,31 +2157,31 @@ def build_market_daily_trend_block(
     tpex_chg_by_date: dict[str, float] = {}
     for idx, d_key in enumerate(sorted_m_dates):
         rec = margin_map.get(d_key) or {}
-        explicit_chg = _parse_optional_float(rec.get("margin_chg_1d_yi"))
+        cur_tot = _parse_positive_margin(rec.get("total_margin_yi"))
+        explicit_chg = _parse_optional_float(rec.get("margin_chg_1d_yi")) if cur_tot is not None else None
         if explicit_chg is not None:
             margin_chg_by_date[d_key] = round(explicit_chg, 2)
-        elif idx > 0:
-            cur_tot = _parse_optional_float(rec.get("total_margin_yi"))
-            prev_tot = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("total_margin_yi"))
-            if cur_tot is not None and prev_tot is not None:
+        elif idx > 0 and cur_tot is not None:
+            prev_tot = _parse_positive_margin((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("total_margin_yi"))
+            if prev_tot is not None:
                 margin_chg_by_date[d_key] = round(cur_tot - prev_tot, 2)
 
-        exp_twse = _parse_optional_float(rec.get("twse_chg_1d_yi"))
+        c_tw = _parse_positive_margin(rec.get("twse_margin_yi"))
+        exp_twse = _parse_optional_float(rec.get("twse_chg_1d_yi")) if c_tw is not None else None
         if exp_twse is not None:
             twse_chg_by_date[d_key] = round(exp_twse, 2)
-        elif idx > 0:
-            c_tw = _parse_optional_float(rec.get("twse_margin_yi"))
-            p_tw = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("twse_margin_yi"))
-            if c_tw is not None and p_tw is not None:
+        elif idx > 0 and c_tw is not None:
+            p_tw = _parse_positive_margin((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("twse_margin_yi"))
+            if p_tw is not None:
                 twse_chg_by_date[d_key] = round(c_tw - p_tw, 2)
 
-        exp_tpex = _parse_optional_float(rec.get("tpex_chg_1d_yi"))
+        c_tp = _parse_positive_margin(rec.get("tpex_margin_yi"))
+        exp_tpex = _parse_optional_float(rec.get("tpex_chg_1d_yi")) if c_tp is not None else None
         if exp_tpex is not None:
             tpex_chg_by_date[d_key] = round(exp_tpex, 2)
-        elif idx > 0:
-            c_tp = _parse_optional_float(rec.get("tpex_margin_yi"))
-            p_tp = _parse_optional_float((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("tpex_margin_yi"))
-            if c_tp is not None and p_tp is not None:
+        elif idx > 0 and c_tp is not None:
+            p_tp = _parse_positive_margin((margin_map.get(sorted_m_dates[idx - 1]) or {}).get("tpex_margin_yi"))
+            if p_tp is not None:
                 tpex_chg_by_date[d_key] = round(c_tp - p_tp, 2)
 
     if prices is None or prices.empty:
@@ -2172,20 +2239,22 @@ def build_market_daily_trend_block(
         ])
         for _, r in recent.iterrows():
             ds = str(r["date_str"])
+            has_rec = ds in margin_map
+            missing_tok = "N/A" if has_rec else "-"
             m_rec = margin_map.get(ds) or {}
-            m_twse = _parse_optional_float(m_rec.get("twse_margin_yi"))
-            m_twse_chg = twse_chg_by_date.get(ds)
-            m_tpex = _parse_optional_float(m_rec.get("tpex_margin_yi"))
-            m_tpex_chg = tpex_chg_by_date.get(ds)
+            m_twse = _parse_positive_margin(m_rec.get("twse_margin_yi"))
+            m_twse_chg = twse_chg_by_date.get(ds) if m_twse is not None else None
+            m_tpex = _parse_positive_margin(m_rec.get("tpex_margin_yi"))
+            m_tpex_chg = tpex_chg_by_date.get(ds) if m_tpex is not None else None
             lines.append(
                 f"| {ds} | {float(r['close']):.2f} | {float(r['pct_chg']):+.2f}% | "
                 f"{float(r['MA3']):.2f} | {float(r['MA17']):.2f} | {float(r['MA45']):.2f} | "
                 f"{float(r['MA117']):.2f} | {float(r['MA189']):.2f} | "
                 f"{float(r['K9']):.1f}/{float(r['D9']):.1f} | {float(r['RSI14']):.1f} | {float(r['MACD_OSC']):+.2f} | "
-                f"{f'{m_twse:.1f}' if m_twse is not None else '-'} | "
-                f"{f'{m_twse_chg:+.1f}' if m_twse_chg is not None else '-'} | "
-                f"{f'{m_tpex:.1f}' if m_tpex is not None else '-'} | "
-                f"{f'{m_tpex_chg:+.1f}' if m_tpex_chg is not None else '-'} |"
+                f"{f'{m_twse:.1f}' if m_twse is not None else missing_tok} | "
+                f"{f'{m_twse_chg:+.1f}' if m_twse_chg is not None else missing_tok} | "
+                f"{f'{m_tpex:.1f}' if m_tpex is not None else missing_tok} | "
+                f"{f'{m_tpex_chg:+.1f}' if m_tpex_chg is not None else missing_tok} |"
             )
     else:
         lines.extend([
@@ -2196,15 +2265,17 @@ def build_market_daily_trend_block(
         ])
         for _, r in recent.iterrows():
             ds = str(r["date_str"])
+            has_rec = ds in margin_map
+            missing_tok = "N/A" if has_rec else "-"
             m_rec = margin_map.get(ds) or {}
-            m_tot = _parse_optional_float(m_rec.get("total_margin_yi"))
-            m_chg = margin_chg_by_date.get(ds)
+            m_tot = _parse_positive_margin(m_rec.get("total_margin_yi"))
+            m_chg = margin_chg_by_date.get(ds) if m_tot is not None else None
             lines.append(
                 f"| {ds} | {float(r['close']):.2f} | {float(r['pct_chg']):+.2f}% | "
                 f"{float(r['MA3']):.2f} | {float(r['MA17']):.2f} | {float(r['MA45']):.2f} | "
                 f"{float(r['MA117']):.2f} | {float(r['MA189']):.2f} | "
                 f"{float(r['K9']):.1f}/{float(r['D9']):.1f} | {float(r['RSI14']):.1f} | {float(r['MACD_OSC']):+.2f} | "
-                f"{f'{m_tot:.1f}' if m_tot is not None else '-'} | {f'{m_chg:+.1f}' if m_chg is not None else '-'} |"
+                f"{f'{m_tot:.1f}' if m_tot is not None else missing_tok} | {f'{m_chg:+.1f}' if m_chg is not None else missing_tok} |"
             )
 
     # 補充 OTC 櫃買指數近 5 日摘要（若有本地日線則提供，若無則明確聲明以避免 AI 腦補）
@@ -3766,10 +3837,13 @@ def fetch_market_margin_snapshot(
                         if isinstance(row, list) and len(row) >= 6 and "融資金額" in str(row[0]):
                             prev_val = str(row[4]).replace(",", "").strip()
                             today_val = str(row[5]).replace(",", "").strip()
-                            twse_prev_yi = float(prev_val) / 100000.0
-                            twse_today_yi = float(today_val) / 100000.0
-                            twse_date = parsed_d
-                            break
+                            p_yi = float(prev_val) / 100000.0 if prev_val else 0.0
+                            t_yi = float(today_val) / 100000.0 if today_val else 0.0
+                            if t_yi > 0:
+                                twse_prev_yi = p_yi if p_yi > 0 else None
+                                twse_today_yi = t_yi
+                                twse_date = parsed_d
+                                break
                     if twse_today_yi is not None:
                         break
             elif isinstance(data, list):
@@ -3779,10 +3853,13 @@ def fetch_market_margin_snapshot(
                         prev_val = str(row.get("前日餘額") or row.get("融資前日餘額") or "").replace(",", "").strip()
                         today_val = str(row.get("今日餘額") or row.get("融資今日餘額") or "").replace(",", "").strip()
                         if prev_val and today_val:
-                            twse_prev_yi = float(prev_val) / 100000.0
-                            twse_today_yi = float(today_val) / 100000.0
-                            twse_date = _parse_tw_api_date(row.get("日期") or row.get("Date"))
-                            break
+                            p_yi = float(prev_val) / 100000.0
+                            t_yi = float(today_val) / 100000.0
+                            if t_yi > 0:
+                                twse_prev_yi = p_yi if p_yi > 0 else None
+                                twse_today_yi = t_yi
+                                twse_date = _parse_tw_api_date(row.get("日期") or row.get("Date"))
+                                break
             if twse_today_yi is not None:
                 break
         except Exception:
@@ -3809,10 +3886,13 @@ def fetch_market_margin_snapshot(
                             prev_val = str(srow[2]).replace(",", "").strip()
                             today_val = str(srow[6]).replace(",", "").strip()
                             if prev_val and today_val:
-                                tpex_prev_yi = float(prev_val) / 100000.0
-                                tpex_today_yi = float(today_val) / 100000.0
-                                tpex_date = table_d
-                                break
+                                p_yi = float(prev_val) / 100000.0
+                                t_yi = float(today_val) / 100000.0
+                                if t_yi > 0:
+                                    tpex_prev_yi = p_yi if p_yi > 0 else None
+                                    tpex_today_yi = t_yi
+                                    tpex_date = table_d
+                                    break
                     if tpex_today_yi is not None:
                         break
             elif isinstance(data, list):
@@ -3822,10 +3902,13 @@ def fetch_market_margin_snapshot(
                         prev_val = str(row.get("MarginPurchaseBalancePreviousDay") or "").replace(",", "").strip()
                         today_val = str(row.get("MarginPurchaseBalance") or "").replace(",", "").strip()
                         if prev_val and today_val:
-                            tpex_prev_yi = float(prev_val) / 100000.0
-                            tpex_today_yi = float(today_val) / 100000.0
-                            tpex_date = _parse_tw_api_date(row.get("Date"))
-                            break
+                            p_yi = float(prev_val) / 100000.0
+                            t_yi = float(today_val) / 100000.0
+                            if t_yi > 0:
+                                tpex_prev_yi = p_yi if p_yi > 0 else None
+                                tpex_today_yi = t_yi
+                                tpex_date = _parse_tw_api_date(row.get("Date"))
+                                break
             if tpex_today_yi is not None:
                 break
         except Exception:
@@ -3853,39 +3936,90 @@ def fetch_market_margin_snapshot(
     else:
         data_date = twse_date or tpex_date or today_str
 
-    twse_margin_yi = round(twse_today_yi or 0.0, 2)
-    tpex_margin_yi = round(tpex_today_yi or 0.0, 2)
-    total_margin_yi = round(twse_margin_yi + tpex_margin_yi, 2)
-
-    # 若雙市皆未跨日回退且各有前日餘額，直接以官方前日餘額計算最精確單日增減
-    official_chg_1d: float | None = None
-    official_twse_chg_1d: float | None = None
-    official_tpex_chg_1d: float | None = None
-    if not aligned_fallback:
-        if twse_today_yi is not None and twse_prev_yi is not None:
-            official_twse_chg_1d = round(twse_margin_yi - twse_prev_yi, 2)
-        if tpex_today_yi is not None and tpex_prev_yi is not None:
-            official_tpex_chg_1d = round(tpex_margin_yi - tpex_prev_yi, 2)
-        if twse_today_yi is not None and tpex_today_yi is not None:
-            if twse_prev_yi is not None and tpex_prev_yi is not None:
-                official_chg_1d = round(total_margin_yi - (twse_prev_yi + tpex_prev_yi), 2)
-        elif official_twse_chg_1d is not None:
-            official_chg_1d = official_twse_chg_1d
-        elif official_tpex_chg_1d is not None:
-            official_chg_1d = official_tpex_chg_1d
-
-    # 3. 本地滾動歷史紀錄 (保留近 90 個交易日，嚴格以實際交易日 data_date 為 key)
+    # 3. 先讀取並清理本地滾動歷史紀錄（防止單市抓取失敗時以 0.0 覆寫既有正確紀錄）
     hist_file = history_path or Path("finmind_reports/.state/market_margin_history.json")
     history: dict[str, dict[str, Any]] = {}
     if hist_file.is_file():
         try:
             loaded = json.loads(hist_file.read_text(encoding="utf-8"))
             if isinstance(loaded, dict):
-                history = loaded
+                history = {
+                    str(k): _sanitize_margin_record(v)
+                    for k, v in loaded.items()
+                    if isinstance(v, Mapping)
+                }
             elif isinstance(loaded, list):
-                history = {str(item.get("date")): item for item in loaded if item.get("date")}
+                history = {
+                    str(item.get("date")): _sanitize_margin_record(item)
+                    for item in loaded
+                    if isinstance(item, Mapping) and item.get("date")
+                }
         except Exception:
             logger.debug("Failed to load existing margin history from %s", hist_file, exc_info=True)
+
+    existing_today = history.get(data_date) or {}
+    preserved_twse = False
+    preserved_tpex = False
+    if twse_today_yi is None:
+        prev_saved_twse = _parse_positive_margin(existing_today.get("twse_margin_yi"))
+        if prev_saved_twse is not None:
+            twse_today_yi = prev_saved_twse
+            preserved_twse = True
+    if tpex_today_yi is None:
+        prev_saved_tpex = _parse_positive_margin(existing_today.get("tpex_margin_yi"))
+        if prev_saved_tpex is not None:
+            tpex_today_yi = prev_saved_tpex
+            preserved_tpex = True
+
+    twse_margin_yi = round(twse_today_yi, 2) if (twse_today_yi is not None and twse_today_yi > 0) else None
+    tpex_margin_yi = round(tpex_today_yi, 2) if (tpex_today_yi is not None and tpex_today_yi > 0) else None
+    total_margin_yi = (
+        round(twse_margin_yi + tpex_margin_yi, 2)
+        if (twse_margin_yi is not None and tpex_margin_yi is not None)
+        else None
+    )
+
+    # 若雙市皆未跨日回退且各有前日餘額，直接以官方前日餘額計算最精確單日增減
+    official_chg_1d: float | None = None
+    official_twse_chg_1d: float | None = None
+    official_tpex_chg_1d: float | None = None
+    if not aligned_fallback:
+        if twse_margin_yi is not None and twse_prev_yi is not None:
+            official_twse_chg_1d = round(twse_margin_yi - twse_prev_yi, 2)
+        elif preserved_twse:
+            official_twse_chg_1d = _parse_optional_float(existing_today.get("twse_chg_1d_yi"))
+
+        if tpex_margin_yi is not None and tpex_prev_yi is not None:
+            official_tpex_chg_1d = round(tpex_margin_yi - tpex_prev_yi, 2)
+        elif preserved_tpex:
+            official_tpex_chg_1d = _parse_optional_float(existing_today.get("tpex_chg_1d_yi"))
+
+        if total_margin_yi is not None:
+            if twse_prev_yi is not None and tpex_prev_yi is not None:
+                official_chg_1d = round(total_margin_yi - (twse_prev_yi + tpex_prev_yi), 2)
+            elif official_twse_chg_1d is not None and official_tpex_chg_1d is not None:
+                official_chg_1d = round(official_twse_chg_1d + official_tpex_chg_1d, 2)
+
+    # 若官方帶回前日餘額，順手修補前一個鄰近交易日（<= 5 曆日）可能缺漏的單邊餘額
+    if not aligned_fallback and (twse_prev_yi is not None or tpex_prev_yi is not None):
+        prior_dates = sorted(d for d in history if d < data_date)
+        if prior_dates:
+            prev_d = prior_dates[-1]
+            try:
+                gap_days = (date.fromisoformat(data_date) - date.fromisoformat(prev_d)).days
+            except ValueError:
+                gap_days = 99
+            if 0 < gap_days <= 5:
+                prev_rec = dict(history[prev_d])
+                healed = False
+                if twse_prev_yi is not None and _parse_positive_margin(prev_rec.get("twse_margin_yi")) is None:
+                    prev_rec["twse_margin_yi"] = round(twse_prev_yi, 2)
+                    healed = True
+                if tpex_prev_yi is not None and _parse_positive_margin(prev_rec.get("tpex_margin_yi")) is None:
+                    prev_rec["tpex_margin_yi"] = round(tpex_prev_yi, 2)
+                    healed = True
+                if healed:
+                    history[prev_d] = _sanitize_margin_record(prev_rec)
 
     entry: dict[str, Any] = {
         "date": data_date,
@@ -3893,11 +4027,11 @@ def fetch_market_margin_snapshot(
         "tpex_margin_yi": tpex_margin_yi,
         "total_margin_yi": total_margin_yi,
     }
-    if official_chg_1d is not None:
+    if official_chg_1d is not None and total_margin_yi is not None:
         entry["margin_chg_1d_yi"] = official_chg_1d
-    if official_twse_chg_1d is not None:
+    if official_twse_chg_1d is not None and twse_margin_yi is not None:
         entry["twse_chg_1d_yi"] = official_twse_chg_1d
-    if official_tpex_chg_1d is not None:
+    if official_tpex_chg_1d is not None and tpex_margin_yi is not None:
         entry["tpex_chg_1d_yi"] = official_tpex_chg_1d
     history[data_date] = entry
 
@@ -3913,57 +4047,64 @@ def fetch_market_margin_snapshot(
         logger.debug("Failed to persist margin history to %s", hist_file, exc_info=True)
 
     cur_idx = sorted_dates.index(data_date) if data_date in sorted_dates else len(sorted_dates) - 1
-    if official_chg_1d is not None:
-        margin_chg_1d_yi = official_chg_1d
-    elif cur_idx >= 1:
-        prev_d = sorted_dates[cur_idx - 1]
-        prev_tot = float(history[prev_d].get("total_margin_yi") or 0.0)
-        margin_chg_1d_yi = round(total_margin_yi - prev_tot, 2)
-    else:
-        margin_chg_1d_yi = 0.0
 
-    if official_twse_chg_1d is not None:
-        twse_chg_1d_yi = official_twse_chg_1d
-    elif cur_idx >= 1 and history[sorted_dates[cur_idx - 1]].get("twse_margin_yi") is not None:
-        twse_chg_1d_yi = round(twse_margin_yi - float(history[sorted_dates[cur_idx - 1]].get("twse_margin_yi") or 0.0), 2)
-    else:
-        twse_chg_1d_yi = 0.0
+    margin_chg_1d_yi: float | None = None
+    if total_margin_yi is not None:
+        if official_chg_1d is not None:
+            margin_chg_1d_yi = official_chg_1d
+        elif cur_idx >= 1:
+            prev_tot = _parse_positive_margin((history.get(sorted_dates[cur_idx - 1]) or {}).get("total_margin_yi"))
+            margin_chg_1d_yi = round(total_margin_yi - prev_tot, 2) if prev_tot is not None else 0.0
+        else:
+            margin_chg_1d_yi = 0.0
 
-    if official_tpex_chg_1d is not None:
-        tpex_chg_1d_yi = official_tpex_chg_1d
-    elif cur_idx >= 1 and history[sorted_dates[cur_idx - 1]].get("tpex_margin_yi") is not None:
-        tpex_chg_1d_yi = round(tpex_margin_yi - float(history[sorted_dates[cur_idx - 1]].get("tpex_margin_yi") or 0.0), 2)
-    else:
-        tpex_chg_1d_yi = 0.0
+    twse_chg_1d_yi: float | None = None
+    if twse_margin_yi is not None:
+        if official_twse_chg_1d is not None:
+            twse_chg_1d_yi = official_twse_chg_1d
+        elif cur_idx >= 1:
+            prev_twse = _parse_positive_margin((history.get(sorted_dates[cur_idx - 1]) or {}).get("twse_margin_yi"))
+            twse_chg_1d_yi = round(twse_margin_yi - prev_twse, 2) if prev_twse is not None else 0.0
+        else:
+            twse_chg_1d_yi = 0.0
 
-    if cur_idx >= 5:
-        d5 = sorted_dates[cur_idx - 5]
-        tot5 = float(history[d5].get("total_margin_yi") or 0.0)
-        margin_chg_5d_yi = round(total_margin_yi - tot5, 2)
-        twse_5 = _parse_optional_float(history[d5].get("twse_margin_yi"))
-        tpex_5 = _parse_optional_float(history[d5].get("tpex_margin_yi"))
-        twse_chg_5d_yi = round(twse_margin_yi - twse_5, 2) if twse_5 is not None else twse_chg_1d_yi
-        tpex_chg_5d_yi = round(tpex_margin_yi - tpex_5, 2) if tpex_5 is not None else tpex_chg_1d_yi
-    elif cur_idx > 0:
-        d0 = sorted_dates[0]
-        tot0 = float(history[d0].get("total_margin_yi") or 0.0)
-        margin_chg_5d_yi = round(total_margin_yi - tot0, 2)
-        twse_0 = _parse_optional_float(history[d0].get("twse_margin_yi"))
-        tpex_0 = _parse_optional_float(history[d0].get("tpex_margin_yi"))
-        twse_chg_5d_yi = round(twse_margin_yi - twse_0, 2) if twse_0 is not None else twse_chg_1d_yi
-        tpex_chg_5d_yi = round(tpex_margin_yi - tpex_0, 2) if tpex_0 is not None else tpex_chg_1d_yi
-    else:
-        margin_chg_5d_yi = margin_chg_1d_yi
-        twse_chg_5d_yi = twse_chg_1d_yi
-        tpex_chg_5d_yi = tpex_chg_1d_yi
+    tpex_chg_1d_yi: float | None = None
+    if tpex_margin_yi is not None:
+        if official_tpex_chg_1d is not None:
+            tpex_chg_1d_yi = official_tpex_chg_1d
+        elif cur_idx >= 1:
+            prev_tpex = _parse_positive_margin((history.get(sorted_dates[cur_idx - 1]) or {}).get("tpex_margin_yi"))
+            tpex_chg_1d_yi = round(tpex_margin_yi - prev_tpex, 2) if prev_tpex is not None else 0.0
+        else:
+            tpex_chg_1d_yi = 0.0
+
+    tot_base_5 = _resolve_margin_window_base(sorted_dates, history, cur_idx, "total_margin_yi", lookback=5)
+    twse_base_5 = _resolve_margin_window_base(sorted_dates, history, cur_idx, "twse_margin_yi", lookback=5)
+    tpex_base_5 = _resolve_margin_window_base(sorted_dates, history, cur_idx, "tpex_margin_yi", lookback=5)
+
+    margin_chg_5d_yi = (
+        round(total_margin_yi - tot_base_5, 2)
+        if (total_margin_yi is not None and tot_base_5 is not None)
+        else margin_chg_1d_yi
+    )
+    twse_chg_5d_yi = (
+        round(twse_margin_yi - twse_base_5, 2)
+        if (twse_margin_yi is not None and twse_base_5 is not None)
+        else twse_chg_1d_yi
+    )
+    tpex_chg_5d_yi = (
+        round(tpex_margin_yi - tpex_base_5, 2)
+        if (tpex_margin_yi is not None and tpex_base_5 is not None)
+        else tpex_chg_1d_yi
+    )
 
     twse_60_vals = [
-        float(history[d]["twse_margin_yi"])
+        v
         for d in sorted_dates[-60:]
-        if _parse_optional_float((history.get(d) or {}).get("twse_margin_yi"))
+        if (v := _parse_positive_margin((history.get(d) or {}).get("twse_margin_yi"))) is not None
     ]
     twse_dd_pct: float | None = None
-    if len(twse_60_vals) >= 10 and max(twse_60_vals) > 0:
+    if twse_margin_yi is not None and len(twse_60_vals) >= 10 and max(twse_60_vals) > 0:
         twse_dd_pct = round((twse_margin_yi - max(twse_60_vals)) / max(twse_60_vals) * 100.0, 2)
 
     return {
@@ -4109,7 +4250,7 @@ def evaluate_market_regime(
         tpex_yi = _parse_optional_float(margin_info.get("tpex_margin_yi"))
         twse_1d = _parse_optional_float(margin_info.get("twse_chg_1d_yi"))
         tpex_1d = _parse_optional_float(margin_info.get("tpex_chg_1d_yi"))
-        if twse_yi is not None and tpex_yi is not None and (twse_yi > 0 or tpex_yi > 0):
+        if twse_yi is not None and tpex_yi is not None and twse_yi > 0 and tpex_yi > 0:
             twse_1d_txt = f" 單日 {twse_1d:+.1f} 億" if twse_1d is not None else ""
             tpex_1d_txt = f" 單日 {tpex_1d:+.1f} 億" if tpex_1d is not None else ""
             summary += (

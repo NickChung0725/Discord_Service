@@ -4,6 +4,21 @@
 
 ---
 
+## [v7.6.1] - 2026-12-22
+晨報實測三項數據層與口徑缺陷修復：上櫃融資缺值防覆寫與 5 日增減跳過缺值日 × 全站 RSI(14) 統一 Wilder EMA × 波段淨損益兩平價計入買進手續費與賣出稅費。
+
+### 🔧 優化與修正
+- **大盤融資缺值防呆與自動修復（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`tests/test_margin_features.py`](/tests/test_margin_features.py)）**：
+  - 新增 `_parse_positive_margin()`、`_sanitize_margin_record()` 與 `_resolve_margin_window_base()`：單一市場抓取失敗或回傳 `<= 0` 時不再強轉 `0.0` 或覆寫 `market_margin_history.json` 既有合法餘額，亦不將單市餘額偽裝為兩市合計 `total_margin_yi`；次日官方帶回前日餘額時自動修補前一日單邊缺漏。
+  - `build_market_daily_trend_block()` 對單邊 `<= 0` 或缺值列改標 `N/A` 並於單日／5 日差值計算跳過缺值日（防止邊界日切到缺值日導致 5 日融資假暴增）；`evaluate_market_regime()` 拆市顯示條件收緊為 `twse_yi > 0 and tpex_yi > 0`。
+- **全站 `RSI(14)` 統一為 Wilder EMA 口徑（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`tests/test_taishin_nova.py`](/tests/test_taishin_nova.py)）**：
+  - 新增 `_compute_wilder_rsi14()`，將 `load_local_technical_context()`（持股技術快取）與 `compute_0050_technical_indicators()`（0050 每週定投觸發）原採用的 14 日簡單移動平均（SMA）統一改為與 `add_momentum_indicators()` 一致的 Wilder EMA（`ewm(alpha=1/14, adjust=False)`）。
+  - `build_strategic_tech_and_chip_package()` 同步輸出 `rsi_14`，晨報持股區在有 `strategic_tech_pkg`（含除權息還原序列）時優先對齊同口徑數值，徹底消除快取與 5 日逐日表落差。
+- **波段淨損益兩平價計入買進手續費與賣出稅費（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`tests/test_taishin_nova.py`](/tests/test_taishin_nova.py)）**：
+  - `compute_holding_waves_from_statements()` 買進累計成本 `running_cost` 計入對帳單實際 `fee`（缺值時以 `STANDARD_FEE_RATE` 估算），減碼損益計算不再重複扣除買進費；`wave_net_breakeven_price` 改按 `(running_cost - wave_realized_pnl) / (running_qty * (1 - STANDARD_FEE_RATE - tax_rate))`（個股 `0.3%`、ETF `0.1%`）換算真實淨保本賣價，修正未減碼時兩平價低於券商買入均價的矛盾，並維持 `wave_buy_log` 顯示原始成交單價不變。
+
+---
+
 ## [v7.6.0] - 2026-12-17
 新增完全隔離之「非對稱／高凸性獨立策略線」（Stage 1 MVP，0 AI Token）：核心幾何與 5 態無上限追蹤引擎 × 本地紙上複盤帳本 × 無未來函數回測與右側加碼消融實驗室。
 

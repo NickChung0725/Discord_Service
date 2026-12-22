@@ -2491,6 +2491,99 @@ class TestTaishinNova(unittest.TestCase):
         self.assertEqual(headline, "Batch 逾時已自動降級 Online 產出完整晨報。")
         self.assertIn("Online 備援續抱", decisions["6526"]["order_instruction"])
 
+    def test_rsi14_wilder_ema_matches_scanner_daily_table_and_0050(self) -> None:
+        from pathlib import Path
+        import tempfile
+        from finmind_stock_scanner import add_momentum_indicators, build_strategic_tech_and_chip_package
+        from taishin_portfolio_service import load_local_technical_context
+
+        # 刻意構造前段急跌、近兩週震盪的序列，讓 SMA-14 與 Wilder EMA-14 明顯分歧
+        closes = [
+            48.5, 48.0, 47.2, 46.5, 45.8, 44.0, 43.2, 42.1, 41.0, 40.5,
+            39.8, 39.2, 38.6, 38.4, 38.9, 39.5, 39.1, 38.25, 37.6, 37.4,
+            37.95, 38.0, 38.2,
+        ]
+        dates = pd.bdate_range("2026-11-18", periods=len(closes))
+        df_stock = pd.DataFrame(
+            {
+                "stock_id": ["2884"] * len(closes),
+                "date": dates.strftime("%Y-%m-%d"),
+                "open": closes,
+                "max": [c + 0.4 for c in closes],
+                "min": [c - 0.4 for c in closes],
+                "close": closes,
+                "Trading_Volume": [35_000_000] * len(closes),
+            }
+        )
+
+        # 1) 基準：finmind_stock_scanner 逐日表 Wilder EMA RSI(14)
+        mom_df = add_momentum_indicators(df_stock)
+        expected_rsi_1d = round(float(mom_df["RSI14"].iloc[-1]), 1)
+        expected_rsi_2d = round(float(mom_df["RSI14"].iloc[-1]), 2)
+
+        # 2) load_local_technical_context 快取應與逐日表完全一致
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            daily_dir = root / "daily"
+            daily_dir.mkdir(parents=True, exist_ok=True)
+            df_stock.to_csv(daily_dir / "2026-12-21_prices.csv", index=False)
+            tech_map, _ = load_local_technical_context(reports_dir=root, as_of=date(2026, 12, 21))
+
+        self.assertEqual(tech_map["2884"]["rsi_14"], expected_rsi_1d)
+
+        # 3) build_strategic_tech_and_chip_package 應回傳同口徑 rsi_14
+        pkg = build_strategic_tech_and_chip_package("2884", "玉山金", df_stock, table_days=5)
+        self.assertEqual(pkg["rsi_14"], expected_rsi_1d)
+
+        # 4) compute_0050_technical_indicators 亦應統一為 Wilder EMA
+        dca_metrics = compute_0050_technical_indicators(df_stock)
+        self.assertAlmostEqual(dca_metrics["rsi_14"], expected_rsi_2d, places=2)
+
+    def test_wave_net_breakeven_price_includes_buy_fee_and_sell_fee_tax(self) -> None:
+        from taishin_portfolio_service import compute_holding_waves_from_statements
+
+        # 情境 1：2884 玉山金單筆買進 1,000 股 @ 38.10（實付買進手續費 54 元），尚未減碼
+        stmts_2884 = [
+            {
+                "trade_date": "2026-12-14",
+                "order_no": "A001",
+                "stock_no": "2884",
+                "action": "BUY",
+                "filled_qty": 1000,
+                "filled_price": 38.10,
+                "fee": 54,
+            }
+        ]
+        w_2884 = compute_holding_waves_from_statements(stmts_2884)["2884"]
+        # (38100 + 54) / (1000 * (1 - 0.001425 - 0.003)) = 38.3236 -> 38.32（嚴格高於券商買入均價 38.15）
+        self.assertAlmostEqual(w_2884["wave_net_breakeven_price"], 38.32, places=2)
+        self.assertGreater(w_2884["wave_net_breakeven_price"], 38.15)
+        # 買進明細仍維持實際成交價 38.1
+        self.assertIn("@ 38.1 元", w_2884["wave_buy_log"])
+
+        # 情境 2：未提供 fee 時，自動以表定費率估算買進手續費，結果同樣精確
+        stmts_no_fee = [
+            {
+                "trade_date": "2026-12-14",
+                "order_no": "A002",
+                "stock_no": "2884",
+                "action": "BUY",
+                "filled_qty": 1000,
+                "filled_price": 38.10,
+            }
+        ]
+        w_no_fee = compute_holding_waves_from_statements(stmts_no_fee)["2884"]
+        self.assertAlmostEqual(w_no_fee["wave_net_breakeven_price"], 38.32, places=2)
+
+        # 情境 3：00 開頭 ETF 證交稅採 0.1%（顯著低於個股 0.3%）
+        stmts_etf = [
+            {"trade_date": "2026-12-14", "order_no": "E1", "stock_no": "0050", "action": "BUY", "filled_qty": 1000, "filled_price": 100.0},
+            {"trade_date": "2026-12-14", "order_no": "S1", "stock_no": "2330", "action": "BUY", "filled_qty": 1000, "filled_price": 100.0},
+        ]
+        waves_pair = compute_holding_waves_from_statements(stmts_etf)
+        self.assertAlmostEqual(waves_pair["0050"]["wave_net_breakeven_price"], 100.39, places=2)
+        self.assertAlmostEqual(waves_pair["2330"]["wave_net_breakeven_price"], 100.59, places=2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -28,3 +28,4 @@ sasd/
 _*.md
 
 graphify-out/
+.agents

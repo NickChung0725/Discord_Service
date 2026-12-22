@@ -568,6 +568,153 @@ class TestMarginFeatures(unittest.TestCase):
             self.assertIn("💳 上市櫃總融資 5,554.8 億", str(loaded_taishin.get("summary") or ""))
             self.assertNotIn("💳 大盤融資 ", str(loaded_taishin.get("summary") or ""))
 
+    def test_tpex_missing_zero_sanitized_no_overwrite_and_5d_skips_missing_day(self):
+        import tempfile
+        from finmind_stock_scanner import build_market_daily_trend_block
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            hist_p = Path(tmpdir) / "market_margin_history.json"
+
+            # 1) 既有完整 12/17 紀錄不得因隔日重抓時 TPEx 失敗而被 0.0 覆寫
+            hist_p.write_text(
+                json.dumps(
+                    {
+                        "2026-12-16": {
+                            "date": "2026-12-16",
+                            "twse_margin_yi": 4196.5,
+                            "tpex_margin_yi": 1279.1,
+                            "total_margin_yi": 5475.6,
+                            "twse_chg_1d_yi": 16.0,
+                            "tpex_chg_1d_yi": -6.8,
+                            "margin_chg_1d_yi": 9.2,
+                        },
+                        "2026-12-17": {
+                            "date": "2026-12-17",
+                            "twse_margin_yi": 4245.3,
+                            "tpex_margin_yi": 1291.9,
+                            "total_margin_yi": 5537.2,
+                            "twse_chg_1d_yi": 48.8,
+                            "tpex_chg_1d_yi": 12.8,
+                            "margin_chg_1d_yi": 61.6,
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            twse_1217 = {
+                "date": "20261217",
+                "tables": [{"data": [["融資金額(仟元)", "0", "0", "0", "419650000", "424530000"]]}],
+            }
+            with patch("finmind_stock_scanner.urlopen") as mock_url:
+                r_twse = MagicMock()
+                r_twse.read.return_value = json.dumps(twse_1217).encode("utf-8")
+                mock_url.side_effect = [
+                    MagicMock(__enter__=MagicMock(return_value=r_twse)),
+                    OSError("tpex rwd down"),
+                    OSError("tpex openapi down"),
+                ]
+                res_keep = fetch_market_margin_snapshot(history_path=hist_p, as_of=date(2026, 12, 18))
+
+            self.assertAlmostEqual(res_keep["tpex_margin_yi"], 1291.9, places=1)
+            self.assertAlmostEqual(res_keep["total_margin_yi"], 5537.2, places=1)
+            saved_keep = json.loads(hist_p.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(saved_keep["2026-12-17"]["tpex_margin_yi"], 1291.9, places=1)
+
+            # 2) 全新日期單市失敗時，tpex_margin_yi 與 total_margin_yi 存為 None（不強轉 0.0）
+            hist_fresh = Path(tmpdir) / "fresh_margin.json"
+            with patch("finmind_stock_scanner.urlopen") as mock_url:
+                r_twse = MagicMock()
+                r_twse.read.return_value = json.dumps(twse_1217).encode("utf-8")
+                mock_url.side_effect = [
+                    MagicMock(__enter__=MagicMock(return_value=r_twse)),
+                    OSError("tpex rwd down"),
+                    OSError("tpex openapi down"),
+                ]
+                res_partial = fetch_market_margin_snapshot(history_path=hist_fresh, as_of=date(2026, 12, 17))
+            self.assertAlmostEqual(res_partial["twse_margin_yi"], 4245.3, places=1)
+            self.assertIsNone(res_partial["tpex_margin_yi"])
+            self.assertIsNone(res_partial["total_margin_yi"])
+
+            # 次日 12/18 雙市恢復時，利用官方前日餘額自動回補 12/17 缺漏之 tpex 與 total
+            twse_1218 = {
+                "date": "20261218",
+                "tables": [{"data": [["融資金額(仟元)", "0", "0", "0", "424530000", "421960000"]]}],
+            }
+            tpex_1218 = {
+                "date": "20261218",
+                "tables": [{"date": "115/12/18", "summary": [["", "融資金(仟元)", "129180000", "0", "0", "0", "129250000"]]}],
+            }
+            with patch("finmind_stock_scanner.urlopen") as mock_url:
+                r1, r2 = MagicMock(), MagicMock()
+                r1.read.return_value = json.dumps(twse_1218).encode("utf-8")
+                r2.read.return_value = json.dumps(tpex_1218).encode("utf-8")
+                mock_url.side_effect = [
+                    MagicMock(__enter__=MagicMock(return_value=r1)),
+                    MagicMock(__enter__=MagicMock(return_value=r2)),
+                ]
+                fetch_market_margin_snapshot(history_path=hist_fresh, as_of=date(2026, 12, 18))
+            healed_hist = json.loads(hist_fresh.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(healed_hist["2026-12-17"]["tpex_margin_yi"], 1291.8, places=1)
+            self.assertAlmostEqual(healed_hist["2026-12-17"]["total_margin_yi"], 5537.1, places=1)
+
+            # 3) 既已寫壞成 0.0 的 2026-12-17：表格改標 N/A 且不出現 -1279.1，且 12/24 算近 5 日增減跳過缺值日
+            hist_corrupt = Path(tmpdir) / "corrupt_margin.json"
+            hist_corrupt.write_text(
+                json.dumps(
+                    {
+                        "2026-12-15": {"date": "2026-12-15", "twse_margin_yi": 4180.5, "tpex_margin_yi": 1285.9, "total_margin_yi": 5466.4, "twse_chg_1d_yi": -16.1, "tpex_chg_1d_yi": -12.6, "margin_chg_1d_yi": -28.7},
+                        "2026-12-16": {"date": "2026-12-16", "twse_margin_yi": 4196.5, "tpex_margin_yi": 1279.1, "total_margin_yi": 5475.6, "twse_chg_1d_yi": 16.0, "tpex_chg_1d_yi": -6.8, "margin_chg_1d_yi": 9.2},
+                        "2026-12-17": {"date": "2026-12-17", "twse_margin_yi": 4245.3, "tpex_margin_yi": 0.0, "total_margin_yi": 4245.3, "twse_chg_1d_yi": 48.8, "margin_chg_1d_yi": 48.8},
+                        "2026-12-18": {"date": "2026-12-18", "twse_margin_yi": 4219.6, "tpex_margin_yi": 1292.5, "total_margin_yi": 5512.2, "twse_chg_1d_yi": -25.6, "tpex_chg_1d_yi": 0.7, "margin_chg_1d_yi": -25.0},
+                        "2026-12-21": {"date": "2026-12-21", "twse_margin_yi": 4240.1, "tpex_margin_yi": 1315.0, "total_margin_yi": 5555.1, "twse_chg_1d_yi": 20.3, "tpex_chg_1d_yi": 22.5, "margin_chg_1d_yi": 42.8},
+                        "2026-12-22": {"date": "2026-12-22", "twse_margin_yi": 4250.0, "tpex_margin_yi": 1320.0, "total_margin_yi": 5570.0, "twse_chg_1d_yi": 9.9, "tpex_chg_1d_yi": 5.0, "margin_chg_1d_yi": 14.9},
+                        "2026-12-23": {"date": "2026-12-23", "twse_margin_yi": 4260.0, "tpex_margin_yi": 1325.0, "total_margin_yi": 5585.0, "twse_chg_1d_yi": 10.0, "tpex_chg_1d_yi": 5.0, "margin_chg_1d_yi": 15.0},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            dates = pd.bdate_range("2026-11-10", "2026-12-23")
+            closes = [38000.0 + i * 20.0 for i in range(len(dates))]
+            df_taiex = pd.DataFrame(
+                {
+                    "stock_id": ["TAIEX"] * len(dates),
+                    "date": dates.strftime("%Y-%m-%d"),
+                    "open": closes,
+                    "max": [c + 100.0 for c in closes],
+                    "min": [c - 100.0 for c in closes],
+                    "close": closes,
+                    "Trading_Volume": [10_000_000_000] * len(dates),
+                    "Trading_money": [700_000_000_000.0] * len(dates),
+                }
+            )
+            blk = build_market_daily_trend_block(df_taiex, benchmark_id="TAIEX", margin_history_path=hist_corrupt, days=10)
+            row_1217 = [ln for ln in blk.splitlines() if ln.startswith("| 2026-12-17 |")][0]
+            self.assertIn("| 4245.3 | +48.8 | N/A | N/A |", row_1217)
+            self.assertNotIn("-1279.1", blk)
+
+            # 2026-12-24 當天 cur_idx - 5 正好切到壞掉的 2026-12-17 -> 必須跳過改比 2026-12-16 (5475.6)
+            twse_1224 = {
+                "date": "20261224",
+                "tables": [{"data": [["融資金額(仟元)", "0", "0", "0", "426000000", "427000000"]]}],
+            }
+            tpex_1224 = {
+                "date": "20261224",
+                "tables": [{"date": "115/12/24", "summary": [["", "融資金(仟元)", "132500000", "0", "0", "0", "133000000"]]}],
+            }
+            with patch("finmind_stock_scanner.urlopen") as mock_url:
+                r1, r2 = MagicMock(), MagicMock()
+                r1.read.return_value = json.dumps(twse_1224).encode("utf-8")
+                r2.read.return_value = json.dumps(tpex_1224).encode("utf-8")
+                mock_url.side_effect = [
+                    MagicMock(__enter__=MagicMock(return_value=r1)),
+                    MagicMock(__enter__=MagicMock(return_value=r2)),
+                ]
+                res_1224 = fetch_market_margin_snapshot(history_path=hist_corrupt, as_of=date(2026, 12, 24))
+            # 5600.0 - 5475.6 = +124.4 億，而非 5600.0 - 4245.3 = +1354.7 億
+            self.assertAlmostEqual(res_1224["total_margin_yi"], 5600.0, places=1)
+            self.assertAlmostEqual(res_1224["margin_chg_5d_yi"], 124.4, places=1)
+            self.assertAlmostEqual(res_1224["tpex_chg_5d_yi"], 50.9, places=1)
+
 
 if __name__ == "__main__":
     unittest.main()

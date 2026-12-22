@@ -830,6 +830,27 @@ def backfill_history(
 # --------------------------------------------------------------------------- #
 # Section 4.2: Daily Accounting Sync & AI Holdings Diagnosis (`sync-daily`)
 # --------------------------------------------------------------------------- #
+def _compute_wilder_rsi14(closes: pd.Series) -> float:
+    """Compute Wilder's EMA RSI(14), aligned with `finmind_stock_scanner.add_momentum_indicators`."""
+    s = pd.to_numeric(closes, errors="coerce").dropna()
+    if len(s) < 2:
+        return 50.0
+    delta = s.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / 14.0, min_periods=1, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / 14.0, min_periods=1, adjust=False).mean()
+    last_gain = float(avg_gain.iloc[-1])
+    last_loss = float(avg_loss.iloc[-1])
+    if pd.isna(last_gain) or pd.isna(last_loss):
+        return 50.0
+    if last_loss == 0.0:
+        return 100.0 if last_gain > 0.0 else 50.0
+    rs = last_gain / last_loss
+    rsi = 100.0 - (100.0 / (1.0 + rs))
+    return float(min(100.0, max(0.0, rsi)))
+
+
 def load_local_technical_context(
     reports_dir: Path | None = None,
     as_of: date | None = None,
@@ -987,17 +1008,8 @@ def load_local_technical_context(
                                     2,
                                 )
 
-                    # RSI(14) calculation
-                    delta = closes.diff()
-                    gain = delta.clip(lower=0.0)
-                    loss = -delta.clip(upper=0.0)
-                    avg_gain = float(gain.rolling(window=14, min_periods=1).mean().iloc[-1])
-                    avg_loss = float(loss.rolling(window=14, min_periods=1).mean().iloc[-1])
-                    if avg_loss == 0:
-                        rsi_14 = 100.0 if avg_gain > 0 else 50.0
-                    else:
-                        rs = avg_gain / avg_loss
-                        rsi_14 = 100.0 - (100.0 / (1.0 + rs))
+                    # RSI(14) calculation (Wilder EMA, aligned with finmind_stock_scanner.add_momentum_indicators)
+                    rsi_14 = _compute_wilder_rsi14(closes)
 
                     # Recent 10 trading-day bars for deterministic rolling battle log close-fact reconstruction
                     recent_bars_by_date: dict[str, dict[str, float]] = {}
@@ -3207,17 +3219,8 @@ def compute_0050_technical_indicators(price_df: pd.DataFrame) -> dict[str, float
     ref_low = min(close_price, intraday_low)
     drop_10d_pct = ((recent_10d_high - ref_low) / recent_10d_high * 100.0) if recent_10d_high > 0 else 0.0
 
-    # RSI(14)
-    delta = closes.diff()
-    gain = delta.clip(lower=0.0)
-    loss = -delta.clip(upper=0.0)
-    avg_gain = gain.rolling(window=14, min_periods=1).mean().iloc[-1]
-    avg_loss = loss.rolling(window=14, min_periods=1).mean().iloc[-1]
-    if avg_loss == 0:
-        rsi_14 = 100.0 if avg_gain > 0 else 50.0
-    else:
-        rs = float(avg_gain) / float(avg_loss)
-        rsi_14 = 100.0 - (100.0 / (1.0 + rs))
+    # RSI(14) (Wilder EMA, aligned with finmind_stock_scanner.add_momentum_indicators)
+    rsi_14 = _compute_wilder_rsi14(closes)
 
     # KD_K (9-day RSV, 1/3 smoothing)
     k_val = 50.0
@@ -3655,12 +3658,16 @@ def compute_holding_waves_from_statements(
             },
         )
         if action == "BUY":
+            gross_buy = qty * price if price > 0 else 0.0
+            raw_buy_fee = _to_float(r.get("fee"), 0.0)
+            buy_fee = raw_buy_fee if raw_buy_fee > 0 else (gross_buy * STANDARD_FEE_RATE if gross_buy > 0 else 0.0)
+            total_buy_cost = gross_buy + buy_fee if gross_buy > 0 else 0.0
             if state["running_qty"] <= 0:
                 state["opened_date"] = t_date
                 state["initial_qty"] = qty
                 state["peak_qty"] = qty
                 state["running_qty"] = qty
-                state["running_cost"] = qty * price if price > 0 else 0.0
+                state["running_cost"] = total_buy_cost
                 state["buys_by_date"] = {}
                 state["sells_by_date"] = {}
                 state["wave_realized_pnl"] = 0
@@ -3669,14 +3676,14 @@ def compute_holding_waves_from_statements(
                 if t_date == state["opened_date"]:
                     state["initial_qty"] += qty
                 state["running_qty"] += qty
-                if price > 0:
-                    state["running_cost"] += qty * price
+                if total_buy_cost > 0:
+                    state["running_cost"] += total_buy_cost
                 state["peak_qty"] = max(state["peak_qty"], state["running_qty"])
             if t_date:
                 b_slot = state["buys_by_date"].setdefault(t_date, {"qty": 0, "cost": 0.0})
                 b_slot["qty"] += qty
-                if price > 0:
-                    b_slot["cost"] += qty * price
+                if gross_buy > 0:
+                    b_slot["cost"] += gross_buy
             state["last_buy_date"] = t_date
         elif action == "SELL":
             cur_q = state["running_qty"]
@@ -3702,13 +3709,18 @@ def compute_holding_waves_from_statements(
                         s_slot["proceeds"] += gross_s
                         if avg_p > 0:
                             tax_rate = STANDARD_ETF_TAX_RATE if stock_no.startswith("00") else STANDARD_STOCK_TAX_RATE
-                            est_fee_tax = gross_s * (STANDARD_FEE_RATE + tax_rate) + (sold_q * avg_p) * STANDARD_FEE_RATE
-                            est_pnl = gross_s - (sold_q * avg_p) - est_fee_tax
+                            scale = (sold_q / qty) if qty > 0 else 1.0
+                            raw_sell_fee = _to_float(r.get("fee"), 0.0)
+                            raw_sell_tax = _to_float(r.get("tax"), 0.0)
+                            sell_fee = (raw_sell_fee * scale) if raw_sell_fee > 0 else (gross_s * STANDARD_FEE_RATE)
+                            sell_tax = (raw_sell_tax * scale) if raw_sell_tax > 0 else (gross_s * tax_rate)
+                            # `avg_p` 已含買進手續費，此處僅扣除賣出手續費與證交稅避免重複計費
+                            est_pnl = gross_s - (sold_q * avg_p) - sell_fee - sell_tax
                             s_slot["est_pnl"] = float(s_slot.get("est_pnl", 0.0)) + est_pnl
                             state["wave_realized_pnl"] = int(round(state["wave_realized_pnl"] + est_pnl))
             state["last_sell_date"] = t_date
 
-    for state in waves.values():
+    for stock_no, state in waves.items():
         buys_map = state.get("buys_by_date") or {}
         sells_map = state.get("sells_by_date") or {}
         buy_batches: list[dict[str, Any]] = []
@@ -3737,7 +3749,9 @@ def compute_holding_waves_from_statements(
         run_c = float(state.get("running_cost", 0.0))
         real_pnl = int(state.get("wave_realized_pnl", 0))
         if run_q > 0 and run_c > 0:
-            net_be = max(0.01, (run_c - real_pnl) / run_q)
+            tax_rate = STANDARD_ETF_TAX_RATE if stock_no.startswith("00") else STANDARD_STOCK_TAX_RATE
+            net_sell_factor = max(0.5, 1.0 - STANDARD_FEE_RATE - tax_rate)
+            net_be = max(0.01, (run_c - real_pnl) / (run_q * net_sell_factor))
             state["wave_net_breakeven_price"] = round(net_be, 2)
         else:
             state["wave_net_breakeven_price"] = 0.0
@@ -6086,10 +6100,12 @@ async def run_morning_battle_ai_review(
         sno = clean_leading_zero_code(mem.get("stock_no", ""))
         pid = str(mem.get("position_id", f"{mem.get('opened_date')}_{sno}"))
         hold = agg_holdings.get(sno, {})
-        t_info = (tech_map or {}).get(sno, {})
+        t_info = dict((tech_map or {}).get(sno, {}))
         deep_pre = (deep_fund_map or {}).get(sno, {})
         chip_pre = deep_pre.get("chip") or {}
         strat_pre = deep_pre.get("strategic_tech_pkg") if isinstance(deep_pre.get("strategic_tech_pkg"), Mapping) else {}
+        if strat_pre and strat_pre.get("rsi_14") is not None:
+            t_info["rsi_14"] = strat_pre["rsi_14"]
         beta_pre = (strat_pre.get("rs_beta") or {}).get("beta_60d") if isinstance(strat_pre.get("rs_beta"), Mapping) else None
         gk = build_tracked_position_gatekeeper_signals(
             mem,
