@@ -108,31 +108,35 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "analyzed_count": 1,
+      "ai_model": "single-fastpath-gate",
+      "strategy_comment": "單股前置門檻攔截：單股基本面體質分 68 < 70",
       "recommended_exposure_pct": null,
       "has_false_negative_alert": false,
       "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "watchlist": [
         {
           "stock_id": "3441",
           "stock_name": "聯一光",
           "sector": "光電業",
-          "close": 142.5,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "➡️ 量能平穩 (0.94x｜5MA>20MA)",
+          "reason": "單股前置門檻攔截：單股基本面體質分 68 < 70",
+          "close_at_pick": 142.5,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3441/technical-chart",
             "war_room": "charts/3441_fund.html"
-          }
+          },
+          "signal_id": "20261222-3441"
         }
-      ]
+      ],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }
