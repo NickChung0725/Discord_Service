@@ -238,15 +238,19 @@ def _pace_ai_call(min_interval_sec: float | None = None) -> None:
 class MacroIntelAIOutput(BaseModel):
     core_drivers: list[str] = Field(
         default_factory=list,
-        description="2~4 條昨晚美股/國際盤漲跌的核心事件主因與關鍵數據，每條結尾須附 [MM-DD｜來源]。",
+        description="3~5 條昨晚美股／國際盤漲跌的核心事件主因、主要指數與領漲領跌指標股表現（須保留具體漲跌幅與關鍵數據），每條約 50~90 字，結尾須附 [MM-DD｜來源]。",
     )
     unresolved_risks: list[str] = Field(
         default_factory=list,
-        description="2~3 條尚未解除之風險、各國央行利率/匯率套利平倉變數（含 Fed/日銀）、CPI 數據、出口管制或調查事件，每條結尾須附 [MM-DD｜來源]。",
+        description="3~4 條尚未解除之總經與政策變數（含 Fed／日銀等主要央行利率決議與升息機率、PCE／CPI／PPI 通膨與經濟數據、出口管制或關稅法案細節與後續時程），須保留具體數字與時間點，每條約 50~90 字，結尾須附 [MM-DD｜來源]。",
+    )
+    commodities_and_cross_asset: list[str] = Field(
+        default_factory=list,
+        description="0~3 條原文明確提及之國際原油（WTI／布蘭特價位與漲跌幅）、黃金／大宗商品、美債殖利率、主要匯率（美元／日圓／歐元）或加密資產關鍵報價與動向；若原文皆未提及則輸出空陣列 []，每條結尾須附 [MM-DD｜來源]。",
     )
     sector_impacts: list[str] = Field(
         default_factory=list,
-        description="2~3 條對台股科技/半導體/AI/記憶體/重要龍頭財報（含輝達/博通/美光/台積電）或外資資金面之實質傳導事實，每條結尾須附 [MM-DD｜來源]。",
+        description="3~4 條對台股科技／半導體／AI／電力能源基礎建設／記憶體、以及金融／工業／原物料類股輪動或外資資金面（含龍頭財報、機構觀點與主要國家財政政策）之實質傳導事實，每條約 50~90 字，結尾須附 [MM-DD｜來源]。",
     )
 
 
@@ -280,6 +284,7 @@ class MacroIntelCard:
     model_version: str = ""
     core_drivers: list[str] = field(default_factory=list)
     unresolved_risks: list[str] = field(default_factory=list)
+    commodities_and_cross_asset: list[str] = field(default_factory=list)
     sector_impacts: list[str] = field(default_factory=list)
     raw_articles: list[dict[str, Any]] = field(default_factory=list)
     fetched_at_epoch: float = 0.0
@@ -296,6 +301,9 @@ class MacroIntelCard:
             model_version=str(data.get("model_version") or ""),
             core_drivers=[str(x) for x in (data.get("core_drivers") or []) if str(x).strip()],
             unresolved_risks=[str(x) for x in (data.get("unresolved_risks") or []) if str(x).strip()],
+            commodities_and_cross_asset=[
+                str(x) for x in (data.get("commodities_and_cross_asset") or []) if str(x).strip()
+            ],
             sector_impacts=[str(x) for x in (data.get("sector_impacts") or []) if str(x).strip()],
             raw_articles=list(data.get("raw_articles") or []),
             fetched_at_epoch=float(data.get("fetched_at_epoch") or 0.0),
@@ -767,7 +775,7 @@ def fetch_macro_articles(
                 continue
 
             body_raw = str(item.get("content") or item.get("summary") or "")
-            body = clean_yahoo_and_cnyes_chrome(strip_html_to_text(body_raw))[:900]
+            body = clean_yahoo_and_cnyes_chrome(strip_html_to_text(body_raw))[:1400]
             if not body:
                 continue
             if not is_relevant_macro_article(title, body):
@@ -1068,13 +1076,14 @@ def fetch_stock_news_bundle(
 # Free-Tier AI Fact Distillation Prompts & Fallback Builders
 # --------------------------------------------------------------------------- #
 _MACRO_SYSTEM_INSTRUCTION = (
-    "你是專業財經新聞事實編輯。任務是將多篇國際與美股財經新聞正文去重、濃縮為高密度的純事實重點。\n"
+    "你是專業財經新聞事實編輯。任務是將多篇國際與美股財經新聞正文去重、拆解並濃縮為高密度、富含關鍵數據的純事實重點，供下游投資策略判讀。\n"
     "鐵則：\n"
     "1. 只准依據提供的原文撰寫，嚴禁補充任何原文沒寫的數據、政策或新聞。\n"
     "2. 嚴禁給出買進/賣出/抄底/逃命等投資操作建議。\n"
-    "3. 每條重點控制在 45 字內，結尾必須附上溯源標籤 [MM-DD｜來源]。\n"
-    "4. 忽略農場標題、無關八卦或重複報導。\n"
-    "5. 排雷優先序：Fed/日銀等主要央行利率與匯率套利平倉風險、通膨 CPI、半導體與 AI 龍頭（輝達/台積電 ADR/博通/美光/甲骨文/OpenAI）財報與信用風險、出口管制與關稅、美債美元。社會事件、選舉政治、人物八卦一律不得列入。"
+    "3. 每條重點控制在 50~90 字，充實保留原文具體數字（指數點位、漲跌幅 %、利率區間、升息機率、油價每桶美元、票數與事件時程），拒絕寫成空泛一句話標題；結尾必須附上溯源標籤 [MM-DD｜來源]。\n"
+    "4. 高資訊密度的綜合總覽報導（如〈美股盤後〉、〈紐約匯市〉）常同時包含股市、美債、國際原油、央行利率預期與匯率，應主動拆解並分流填入對應欄位，不可將整篇壓縮成單一句子而漏掉原油、利率或指標股異動。\n"
+    "5. 忽略農場標題、重複報導、企業贈股或消費官司花邊、社會事件、選舉政治與人物八卦。\n"
+    "6. 排雷與市場傳導優先序：Fed／日銀等主要央行利率決議與匯率套利平倉風險、PCE／CPI／PPI 通膨與經濟數據、國際原油（WTI／布蘭特）與大宗商品報價、美債殖利率與主要匯率、半導體與 AI 龍頭（輝達／台積電 ADR／博通／美光／甲骨文／OpenAI 等）財報與電力能源瓶頸、出口管制與關稅、以及金融／工業／原物料類股輪動與主要國家財政政策。"
 )
 
 _STOCK_SYSTEM_INSTRUCTION = (
@@ -1238,9 +1247,10 @@ def get_macro_intel(
                 as_of=as_of,
                 mode="ai",
                 model_version=resp.model_version,
-                core_drivers=validated.core_drivers[:4],
-                unresolved_risks=validated.unresolved_risks[:3],
-                sector_impacts=validated.sector_impacts[:3],
+                core_drivers=validated.core_drivers[:5],
+                unresolved_risks=validated.unresolved_risks[:4],
+                commodities_and_cross_asset=validated.commodities_and_cross_asset[:3],
+                sector_impacts=validated.sector_impacts[:4],
                 raw_articles=articles,
                 fetched_at_epoch=now_epoch,
                 from_cache=False,
@@ -1633,7 +1643,12 @@ def stock_card_to_alignable_items(card: StockIntelCard, *, max_items: int = 5) -
 # --------------------------------------------------------------------------- #
 def render_macro_prompt_block(card: MacroIntelCard) -> str:
     """Render concise, high-density international macro news block for macro_context.py."""
-    if card.mode == "empty" or not (card.core_drivers or card.unresolved_risks or card.sector_impacts):
+    if card.mode == "empty" or not (
+        card.core_drivers
+        or card.unresolved_risks
+        or card.commodities_and_cross_asset
+        or card.sector_impacts
+    ):
         return "- 近 48 小時國際財經與產業事實摘要：無重大異常新聞"
 
     tag = "AI 事實整理" if card.mode == "ai" else "原文清洗摘錄"
@@ -1645,6 +1660,10 @@ def render_macro_prompt_block(card: MacroIntelCard) -> str:
     if card.unresolved_risks:
         lines.append("  * 【尚未解除風險／變數】")
         for item in card.unresolved_risks:
+            lines.append(f"    - {item}")
+    if card.commodities_and_cross_asset:
+        lines.append("  * 【原物料、能源與跨資產動向】")
+        for item in card.commodities_and_cross_asset:
             lines.append(f"    - {item}")
     if card.sector_impacts:
         lines.append("  * 【產業與資金傳導】")

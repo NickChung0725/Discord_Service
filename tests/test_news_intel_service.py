@@ -390,6 +390,88 @@ class ViewAdapterAndPromptLoggingTests(unittest.TestCase):
         self.assertIn("美元指數 104.2 (+0.39%)", ctx["compact_line"])
         self.assertIn("輝達復職 [11-24｜鉅亨網美股]", ctx["prompt_block"])
 
+    def test_macro_intel_expanded_depth_commodities_and_legacy_cache_compat(self) -> None:
+        from services.news_intel_service import fetch_macro_articles
+
+        # 1) 原文截斷上限擴大至 1400 字（保留〈美股盤後〉後段原油與指數細節）
+        long_body = "美股三大指數連四紅，標普收復失地。" + ("市場聚焦通膨與企業財報數據。" * 70) + "布蘭特原油上漲0.66%收90.61美元，WTI上漲0.85%收81.94美元。"
+        fake_payload = {
+            "items": {
+                "data": [
+                    {
+                        "newsId": "9001",
+                        "title": "〈美股盤後〉美眾院通過晶片管制法案！費半逆勢收黑",
+                        "categoryName": "美股",
+                        "publishAt": int(datetime(2026, 12, 22, 6, 0, tzinfo=timezone(timedelta(hours=8))).timestamp()),
+                        "content": long_body,
+                    }
+                ]
+            }
+        }
+        fake_resp = MagicMock(status_code=200)
+        fake_resp.json.return_value = fake_payload
+        fake_resp.raise_for_status = MagicMock()
+        fake_sess = MagicMock()
+        fake_sess.get.return_value = fake_resp
+        arts = fetch_macro_articles(
+            session=fake_sess,
+            now_utc=datetime(2026, 12, 22, 0, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(len(arts), 1)
+        self.assertGreater(len(arts[0]["body"]), 900)
+        self.assertLessEqual(len(arts[0]["body"]), 1400)
+
+        # 2) AI 輸出保留擴充後上限（5/4/3/4）與原物料跨資產區塊
+        ai_payload = json.dumps(
+            {
+                "core_drivers": [f"主因{i} [12-22｜鉅亨網美股]" for i in range(1, 7)],
+                "unresolved_risks": [f"風險{i} [12-22｜鉅亨網外匯]" for i in range(1, 6)],
+                "commodities_and_cross_asset": [
+                    "布蘭特原油漲 0.66% 收 90.61 美元、WTI 漲 0.85% 收 81.94 美元；美債10年殖利率破 5% [12-22｜鉅亨網美股]",
+                    "日銀升息 1 碼至 1.5% 創 1995 年新高，日圓報 161.65 [12-22｜鉅亨網外匯]",
+                    "比特幣跌破 4.5 萬美元 [12-22｜鉅亨網美股]",
+                    "超額第4條應被截斷 [12-22｜鉅亨網美股]",
+                ],
+                "sector_impacts": [f"傳導{i} [12-22｜鉅亨網美股]" for i in range(1, 6)],
+            },
+            ensure_ascii=False,
+        )
+        ai_resp = AIResponse("google_ai_studio", "m", "m1", ai_payload, 500, 300)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with (
+                patch("services.news_intel_service.fetch_macro_articles", return_value=arts),
+                patch("services.news_intel_service._pace_ai_call"),
+                patch("services.ai_service.call_google_ai_structured", return_value=ai_resp),
+            ):
+                card = get_macro_intel(
+                    cache_dir=Path(tmpdir),
+                    now_utc=datetime(2026, 12, 22, 0, 0, tzinfo=timezone.utc),
+                    enable_ai=True,
+                )
+
+        self.assertEqual(len(card.core_drivers), 5)
+        self.assertEqual(len(card.unresolved_risks), 4)
+        self.assertEqual(len(card.commodities_and_cross_asset), 3)
+        self.assertEqual(len(card.sector_impacts), 4)
+        rendered = render_macro_prompt_block(card)
+        self.assertIn("【原物料、能源與跨資產動向】", rendered)
+        self.assertIn("布蘭特原油漲 0.66%", rendered)
+
+        # 3) 舊版快取缺少 commodities_and_cross_asset 欄位時須 100% 向下相容
+        legacy_card = MacroIntelCard.from_dict(
+            {
+                "as_of": "2026-12-21T07:30:00+08:00",
+                "mode": "ai",
+                "core_drivers": ["舊快取主因 [12-21｜鉅亨網美股]"],
+                "unresolved_risks": [],
+                "sector_impacts": [],
+            }
+        )
+        self.assertEqual(legacy_card.commodities_and_cross_asset, [])
+        legacy_rendered = render_macro_prompt_block(legacy_card)
+        self.assertIn("舊快取主因", legacy_rendered)
+        self.assertNotIn("原物料、能源與跨資產動向", legacy_rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

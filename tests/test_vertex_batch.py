@@ -296,7 +296,8 @@ class VertexBatchEngineTests(unittest.TestCase):
         self.assertEqual(rec["duration_sec"], 1.23)
         self.assertEqual((rec["prompt_tokens"], rec["completion_tokens"], rec["thought_tokens"], rec["total_tokens"]), (10, 5, 0, 15))
         self.assertEqual(rec["model_name"], "gemini-test-001")
-        self.assertEqual(len(rec), 14)
+        self.assertIsNone(rec["system_instruction"])
+        self.assertEqual(len(rec), 15)
 
     def test_extract_prompt_log_record_thought_tokens_and_fallback(self) -> None:
         resp_explicit = json.dumps(

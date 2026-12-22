@@ -437,6 +437,7 @@ def call_google_ai_structured(
                     task_type=task_type,
                     stock_id=stock_id or "GENERAL",
                     custom_id=custom_id,
+                    system_instruction=system_instruction,
                     blocking=blocking_bq_log,
                 )
             return meta
@@ -756,6 +757,7 @@ async def ask_gemini_with_meta(
                     task_type=task_type,
                     stock_id=stock_id,
                     custom_id=custom_id,
+                    system_instruction=system_instruction,
                     blocking=blocking_bq_log,
                 )
             if error is not None:
@@ -1357,6 +1359,7 @@ async def ask_vertex_ai_with_meta(
                     task_type=task_type,
                     stock_id=stock_id,
                     custom_id=custom_id,
+                    system_instruction=system_instruction,
                     blocking=blocking_bq_log,
                 )
                 return meta
@@ -1532,7 +1535,7 @@ def extract_prompt_log_record(
     default_model: str,
     call_mode: str = "VERTEX_BATCH",
 ) -> dict:
-    """精準對齊 discord_service.ai_prompt_logs 14 個欄位結構（含 thought_tokens）。"""
+    """精準對齊 discord_service.ai_prompt_logs 15 個欄位結構（含 thought_tokens 與 system_instruction）。"""
     request_raw = row.get("request", {})
     if isinstance(request_raw, str):
         try:
@@ -1543,6 +1546,22 @@ def extract_prompt_log_record(
         request_obj = request_raw or {}
     if not isinstance(request_obj, dict):
         request_obj = {}
+
+    if row.get("system_instruction"):
+        system_instruction: str | None = str(row["system_instruction"])
+    else:
+        sys_obj = request_obj.get("systemInstruction") or request_obj.get("system_instruction")
+        if isinstance(sys_obj, str):
+            system_instruction = sys_obj or None
+        elif isinstance(sys_obj, dict):
+            sys_parts = [
+                str(p["text"])
+                for p in (sys_obj.get("parts") or [])
+                if isinstance(p, dict) and p.get("text")
+            ]
+            system_instruction = "\n".join(sys_parts) if sys_parts else None
+        else:
+            system_instruction = None
 
     if row.get("prompt_text"):
         prompt_text = str(row["prompt_text"])
@@ -1609,6 +1628,7 @@ def extract_prompt_log_record(
         "prompt_text": prompt_text,
         "response_text": response_text,
         "response_raw": response_raw_str,
+        "system_instruction": system_instruction,
     }
 
 
@@ -1637,6 +1657,7 @@ def save_to_permanent_logs(bq_client: Any, project_id: str, records: list[dict])
                 bigquery.SchemaField("prompt_text", "STRING", mode="NULLABLE"),
                 bigquery.SchemaField("response_text", "STRING", mode="NULLABLE"),
                 bigquery.SchemaField("response_raw", "STRING", mode="NULLABLE"),
+                bigquery.SchemaField("system_instruction", "STRING", mode="NULLABLE"),
             ],
             write_disposition=bigquery.WriteDisposition.WRITE_APPEND,
             schema_update_options=[bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION],
@@ -1672,6 +1693,7 @@ def _archive_online_call_sync(
     task_type: str | None,
     stock_id: str | None,
     custom_id: str | None,
+    system_instruction: str | None = None,
 ) -> None:
     try:
         from google.cloud import bigquery
@@ -1720,6 +1742,7 @@ def _archive_online_call_sync(
                 },
                 ensure_ascii=False,
             ),
+            "system_instruction": str(system_instruction) if system_instruction else None,
         }
         bq_client = bigquery.Client(project=project_id, location=bq_location)
         save_to_permanent_logs(bq_client, project_id, [record])
@@ -1765,6 +1788,7 @@ def _archive_online_call(
     task_type: str | None = None,
     stock_id: str | None = None,
     custom_id: str | None = None,
+    system_instruction: str | None = None,
     blocking: bool = False,
 ) -> None:
     """Archive one ONLINE_GEMINI call to BigQuery; never raises.
@@ -1782,6 +1806,7 @@ def _archive_online_call(
         "task_type": task_type,
         "stock_id": stock_id,
         "custom_id": custom_id,
+        "system_instruction": system_instruction,
     }
     if blocking:
         try:

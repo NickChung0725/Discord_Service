@@ -5,7 +5,7 @@
 ---
 
 ## [v7.6.1] - 2026-12-22
-晨報實測三項數據層與口徑缺陷修復：上櫃融資缺值防覆寫與 5 日增減跳過缺值日 × 全站 RSI(14) 統一 Wilder EMA × 波段淨損益兩平價計入買進手續費與賣出稅費。
+晨報實測四項數據與新聞萃取升級：上櫃融資缺值防覆寫與 5 日增減跳過缺值日 × 全站 RSI(14) 統一 Wilder EMA × 波段淨損益兩平價計入買進手續費與賣出稅費 × 總經新聞摘要擴充深度與原物料／跨資產區塊。
 
 ### 🔧 優化與修正
 - **大盤融資缺值防呆與自動修復（[`finmind_stock_scanner.py`](/finmind_stock_scanner.py)、[`tests/test_margin_features.py`](/tests/test_margin_features.py)）**：
@@ -16,6 +16,12 @@
   - `build_strategic_tech_and_chip_package()` 同步輸出 `rsi_14`，晨報持股區在有 `strategic_tech_pkg`（含除權息還原序列）時優先對齊同口徑數值，徹底消除快取與 5 日逐日表落差。
 - **波段淨損益兩平價計入買進手續費與賣出稅費（[`taishin_portfolio_service.py`](/taishin_portfolio_service.py)、[`tests/test_taishin_nova.py`](/tests/test_taishin_nova.py)）**：
   - `compute_holding_waves_from_statements()` 買進累計成本 `running_cost` 計入對帳單實際 `fee`（缺值時以 `STANDARD_FEE_RATE` 估算），減碼損益計算不再重複扣除買進費；`wave_net_breakeven_price` 改按 `(running_cost - wave_realized_pnl) / (running_qty * (1 - STANDARD_FEE_RATE - tax_rate))`（個股 `0.3%`、ETF `0.1%`）換算真實淨保本賣價，修正未減碼時兩平價低於券商買入均價的矛盾，並維持 `wave_buy_log` 顯示原始成交單價不變。
+- **近 48 小時國際總經新聞摘要擴充深度與原物料／跨資產欄位（[`services/news_intel_service.py`](/services/news_intel_service.py)、[`tests/test_news_intel_service.py`](/tests/test_news_intel_service.py)）**：
+  - `fetch_macro_articles()` 單篇正文上限由 `900` 字放寬至 `1,400` 字，避免〈美股盤後〉等綜合總覽報導尾段指數與商品報價被截斷。
+  - `MacroIntelAIOutput`、`MacroIntelCard`（向下相容舊快取）與 `render_macro_prompt_block()` 新增 `commodities_and_cross_asset`（`【原物料、能源與跨資產動向】`，0~3 條），並將其餘三區上限擴充為 `core_drivers` 3~5 條、`unresolved_risks` 3~4 條、`sector_impacts` 3~4 條，單條字數由 45 字放寬至 50~90 字；強化 `_MACRO_SYSTEM_INSTRUCTION` 要求拆解高密度盤後總覽並保留原油、美債、FedWatch 機率、央行利率、關鍵個股異動與非科技類股輪動等量化事實。
+- **BigQuery `ai_prompt_logs` 自動擴充 `system_instruction` 第 15 欄與解析輸出（[`services/ai_service.py`](/services/ai_service.py)、[`scripts/parser_ai_prompt.py`](/scripts/parser_ai_prompt.py)、[`scripts/export_prompt_logs_to_csv.py`](/scripts/export_prompt_logs_to_csv.py)、[`tests/test_bq_ai_logging.py`](/tests/test_bq_ai_logging.py)）**：
+  - `save_to_permanent_logs()` 新增 `system_instruction`（`NULLABLE STRING`，搭配既有 `ALLOW_FIELD_ADDITION` 自動擴表），`call_google_ai_structured()`、`ask_vertex_ai_with_meta()`、`_archive_online_call()` 與 `extract_prompt_log_record()` 全面透傳與萃取 `system_instruction`；`scripts/export_prompt_logs_to_csv.py` 同步納入匯出。
+  - `scripts/parser_ai_prompt.py` 於每份匯出 `.md` 最上方（`PROMPT:` 之前）新增 `SYSTEM_INSTRUCTION:` 區塊（有內容則完整顯示，無則留空）。
 
 ---
 

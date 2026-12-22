@@ -41,13 +41,15 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
         self.assertIsNotNone(job_config)
         from google.cloud import bigquery
 
-        self.assertEqual(len(job_config.schema), 14)
+        self.assertEqual(len(job_config.schema), 15)
         schema_by_name = {field.name: field for field in job_config.schema}
         self.assertIn("custom_id", schema_by_name)
         self.assertIn("task_type", schema_by_name)
         self.assertIn("stock_id", schema_by_name)
         self.assertIn("thought_tokens", schema_by_name)
+        self.assertIn("system_instruction", schema_by_name)
         self.assertEqual(schema_by_name["thought_tokens"].field_type, "INTEGER")
+        self.assertEqual(schema_by_name["system_instruction"].field_type, "STRING")
         self.assertEqual(schema_by_name["created_at"].field_type, "TIMESTAMP")
         self.assertTrue(all(field.mode == "NULLABLE" for field in job_config.schema))
         self.assertIn(bigquery.SchemaUpdateOption.ALLOW_FIELD_ADDITION, job_config.schema_update_options)
@@ -137,6 +139,110 @@ class BigQueryAiLoggingGuaranteeTests(unittest.TestCase):
         raw_usage = json.loads(rec["response_raw"])["usageMetadata"]
         self.assertEqual(raw_usage["thoughtsTokenCount"], 1200)
         self.assertEqual(raw_usage["totalTokenCount"], 2600)
+        self.assertIsNone(rec["system_instruction"])
+
+    def test_system_instruction_archived_and_parsed_to_md(self) -> None:
+        import json
+        from pathlib import Path
+        import tempfile
+        from scripts.parser_ai_prompt import convert_json_to_txt
+
+        # 1) Online structured call forwards system_instruction to _archive_online_call
+        fake_meta = ai_service.AIResponse(
+            text='{"core_drivers": []}',
+            provider="google_ai_studio",
+            requested_model="gemini-flash-lite-latest",
+            model_version="gemini-3.5-flash-lite",
+            prompt_tokens=100,
+            output_tokens=20,
+        )
+        with (
+            patch.object(ai_service, "_call_google_ai_once", return_value=fake_meta),
+            patch.object(ai_service, "_append_ai_log"),
+            patch.object(ai_service, "_archive_online_call") as mock_archive,
+        ):
+            ai_service.call_google_ai_structured(
+                "新聞原文",
+                system_instruction="你是專業財經新聞事實編輯。",
+                task_type="NEWS_INTEL_MACRO",
+                stock_id="MACRO",
+                log_prompts=True,
+            )
+            mock_archive.assert_called_once()
+            self.assertEqual(mock_archive.call_args.kwargs["system_instruction"], "你是專業財經新聞事實編輯。")
+
+        # 2) _archive_online_call_sync persists system_instruction into BQ record
+        captured: list[dict] = []
+        with (
+            patch.dict("os.environ", {"GOOGLE_CLOUD_PROJECT_ID": "test-proj"}, clear=False),
+            patch("google.cloud.bigquery.Client", return_value=Mock()),
+            patch.object(ai_service, "save_to_permanent_logs", side_effect=lambda _c, _p, recs: captured.extend(recs) or 0.01),
+        ):
+            ai_service._archive_online_call_sync(
+                prompt="新聞原文",
+                meta=fake_meta,
+                elapsed_sec=1.0,
+                tag="news_intel_macro",
+                task_type="NEWS_INTEL_MACRO",
+                stock_id="MACRO",
+                custom_id="ONLINE_SYS_TEST",
+                system_instruction="你是專業財經新聞事實編輯。",
+            )
+        self.assertEqual(captured[0]["system_instruction"], "你是專業財經新聞事實編輯。")
+
+        # 3) Batch extract_prompt_log_record extracts systemInstruction from request JSON
+        batch_rec = ai_service.extract_prompt_log_record(
+            {
+                "custom_id": "B1",
+                "request": {
+                    "systemInstruction": {"parts": [{"text": "系統指令內容"}]},
+                    "contents": [{"parts": [{"text": "使用者提示"}]}],
+                },
+                "response": {},
+            },
+            duration_sec=1.0,
+            created_at=datetime(2026, 12, 22),
+            default_model="m",
+        )
+        self.assertEqual(batch_rec["system_instruction"], "系統指令內容")
+
+        # 4) parser_ai_prompt.py renders SYSTEM_INSTRUCTION at top (present vs blank)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_p = Path(tmpdir)
+            in_json = tmp_p / "bq_export.json"
+            out_dir = tmp_p / "out"
+            in_json.write_text(
+                json.dumps(
+                    [
+                        {
+                            "task_type": "NEWS_INTEL_MACRO",
+                            "stock_id": "MACRO",
+                            "created_at_tw": "2026/12/22 07:31:00",
+                            "model_name": "gemini-3.5-flash-lite",
+                            "system_instruction": "你是專業財經新聞事實編輯。",
+                            "prompt_text": "新聞正文",
+                            "response_text": '{"ok": true}',
+                        },
+                        {
+                            "task_type": "MORNING_BRIEF_STRATEGY",
+                            "stock_id": "PORTFOLIO",
+                            "created_at_tw": "2026/12/22 07:36:11",
+                            "model_name": "gemini-4-neon",
+                            "system_instruction": None,
+                            "prompt_text": "晨報正文",
+                            "response_text": "## 晨報",
+                        },
+                    ],
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            convert_json_to_txt(in_json, out_dir)
+            macro_md = (out_dir / "20261222-073100_news_intel_macro___MACRO.md").read_text(encoding="utf-8")
+            brief_md = (out_dir / "20261222-073611_morning_brief_strategy___PORTFOLIO.md").read_text(encoding="utf-8")
+            self.assertIn("SYSTEM_INSTRUCTION:\n你是專業財經新聞事實編輯。\n\n", macro_md)
+            self.assertLess(macro_md.index("SYSTEM_INSTRUCTION:"), macro_md.index("PROMPT:"))
+            self.assertIn("SYSTEM_INSTRUCTION:\n\n\n", brief_md)
 
 
 if __name__ == "__main__":
