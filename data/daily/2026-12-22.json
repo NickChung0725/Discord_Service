@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-22",
+  "applies_to_date": "2026-12-23",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-22",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,667.49（17MA 39,058.74／45MA 41,155.16／117MA 44,068.06／189MA 42,704.82）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,240.1 億 單日 +20.3 億 / 上櫃融資 1,315.0 億 單日 +22.5 億（截至 12/21，兩市合計 5,555.1 億｜單日 +42.8 億 / 5日 +60.1 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38667.49,
+      "change_pct": -2.16,
+      "change_base_date": "2026-12-21",
+      "ma17": 39058.74,
+      "ma45": 41155.16,
+      "ma117": 44068.06,
+      "ma189": 42704.82,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-21",
+      "margin_total_yi": 5555.1,
+      "margin_chg_1d_yi": 42.83,
+      "margin_chg_5d_yi": 60.07,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2412",
+          "stock_name": "中華電",
+          "sector": "通信網路業",
+          "close": 172.5,
+          "signal": "剛金叉起漲",
+          "vol_status": "💧 量縮整理 (0.31x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2412/technical-chart",
+            "war_room": "charts/2412_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "3441",
+          "stock_name": "聯一光",
+          "sector": "光電業",
+          "close": 142.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "➡️ 量能平穩 (0.94x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3441/technical-chart",
+            "war_room": "charts/3441_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
