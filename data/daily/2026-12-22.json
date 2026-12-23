@@ -1,8 +1,8 @@
 {
   "date": "2026-12-22",
   "applies_to_date": "2026-12-23",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-22",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-23",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -87,8 +87,25 @@
             "stop_loss": 157.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 169.5,
+            "price_date": "12/23",
+            "period_low": 169.5,
+            "period_high": 173.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 169.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/23 收盤 169.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業獲利與合約負債雙創近年新高、法人重倉鎖碼推升多頭排列，惟 PE 已逼近歷史區間上緣，宜採拉回 17MA 支撐區間低接操作。｜2026Q3 FCF 達 117.67 億元且近 8 季全數為正，屬充沛正現金流；ROE 11.35% 創近 8 季新高，淨負債比 -4.30% 財務極穩健。｜籌碼底氣：2025 年現金股利 5.20 元(殖利率 3.01%)；2026-W52 外資、投信、自營商同步買超，融資維持率 172.40%，屬法人鎖碼散戶退場。｜技術與支撐定位：收172.50元，五線均線呈多頭排列且全數上揚，惟近6日受阻174.50元前高，12/22量縮至7,422張，K9/D9於80附近高檔交叉向下，短線動能鈍化。籌碼面極佳，近20日外資與投信持續鎖碼，融資餘額降至900張處低檔區間，12/18單週集保400張以上大戶持股達80.9%。下檔164.00至169.00元為60日大量密集區，17MA(167.50)與法人20日成本(166.00至166.50)具強支撐。",
@@ -125,8 +142,25 @@
           "reason": "單股前置門檻攔截：單股基本面體質分 68 < 70",
           "close_at_pick": 142.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": true,
+            "trading_days_elapsed": 1,
+            "latest_close": 128.5,
+            "price_date": "12/23",
+            "period_low": 128.5,
+            "period_high": 141.5,
+            "effective_entry_price": 138.91,
+            "entry_fill_status": "FILLED_PULLBACK",
+            "filled_tiers_text": "",
+            "outcome_status": "STOP_LOSS_HIT",
+            "net_return_10d_pct": -5.62,
+            "entry_result_badge": "✅ 命中低接區間 (均價 138.9)",
+            "outcome_badge": "🛑 觸及硬停損 (報酬 -5.62%)",
+            "mfe_pct": 1.86,
+            "mae_pct": -7.49,
+            "pain_badge": "📉 最大套牢 -7.5% / 最高浮盈 +1.9%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3441/technical-chart",
