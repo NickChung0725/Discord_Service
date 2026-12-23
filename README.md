@@ -160,12 +160,12 @@ GEMINI_API_KEY=你的_Gemini_API_Key
 # - AI_MODEL_MID ：中級主力（/stock_ai 單股診斷/追問/比較、Agent 1 單股財報、Agent 3 獨立紅軍質疑 A2、22:45 持股健診備援）
 # - AI_MODEL_HIGH：高級旗艦（Agent 2 跨股研究總監、Agent 4 CIO 動態劇本決策、07:30 開盤作戰晨報 Stage 1）
 AI_MODEL_BASE=gemini-flash-lite-latest
-AI_MODEL_MID=gemini-4-hydrogen
+AI_MODEL_MID=gemini-helium
 AI_MODEL_HIGH=gemini-4-neon
 # 並且每次 AI 呼叫會把完整 Prompt/回覆與 thought_tokens/total_tokens 寫入 finmind_reports/logs/YYYY-MM-DD_ai_calls.log
 
 # 2-2. GCP Vertex AI（付費版）
-# - VERTEX_LOCATION：AI 模型端點一律使用 global（避免 gemini-4-neon / gemini-4-hydrogen 等新世代模型於區域端點報 404 NOT_FOUND）
+# - VERTEX_LOCATION：AI 模型端點一律使用 global（避免 gemini-4-neon / gemini-helium 等新世代模型於區域端點報 404 NOT_FOUND）
 # - BQ_LOCATION / GOOGLE_CLOUD_LOCATION：BigQuery 永久表與 Batch 暫存表放置區域（預設 us-central1）
 GOOGLE_CLOUD_PROJECT_ID=你的_GCP_Project_ID
 GOOGLE_CLOUD_LOCATION=us-central1
@@ -175,11 +175,12 @@ VERTEX_API_KEY=你的_Vertex_API_Key
 
 # Vertex AI Batch、BigQuery 與 SASD v7.0 投委會設定（07:30 晨報、21:30 / 22:00 投委會離線批次，享 50% 折扣）
 VERTEX_BATCH_ENABLED=true
-# Vertex AI 思考等級（Online 與 Batch 共用；Gemini 4 支援 LOW/MEDIUM/HIGH，設 auto 可恢復模型預設動態思考）
+# Vertex AI 思考等級（Online 與 Batch 共用；Gemini Helium / Gemini 4 支援 LOW/MEDIUM/HIGH，設 auto 可恢復模型預設動態思考）
 VERTEX_MID_THINKING_LEVEL=LOW
 VERTEX_HIGH_THINKING_LEVEL=MEDIUM
-# SASD v7.0 投委會與獨立紅軍開關（AI_RED_TEAM_MODE: batch=方案A2省50% | online | off）
+# SASD v7.0 投委會與獨立紅軍開關（AI_RED_TEAM_MODE: batch=方案A2省50% | online | off；AI_RED_TEAM_THINKING_LEVEL 控制獨立紅軍思考等級，預設 MEDIUM）
 AI_RED_TEAM_MODE=batch
+AI_RED_TEAM_THINKING_LEVEL=MEDIUM
 AI_RED_TEAM_BATCH_TIMEOUT_SECONDS=1800
 AI_SINGLE_CANDIDATE_FASTPATH=true
 # 歷史審計統計僅供自行複盤，預設不餵入 AI Prompt（設 true 才注入近 30 日校準備忘錄）

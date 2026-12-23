@@ -1719,6 +1719,7 @@ async def run_red_team_challenge(
     full_prompt = "\n".join(p for p in prompt_parts if p)
     mid_model = get_vertex_batch_stage1_model()
     rt_timeout = float(os.getenv("AI_RED_TEAM_BATCH_TIMEOUT_SECONDS") or "1800")
+    rt_thinking = (os.getenv("AI_RED_TEAM_THINKING_LEVEL") or "MEDIUM").strip().upper() or "MEDIUM"
 
     if mode == "batch" and use_vertex_batch:
         try:
@@ -1734,7 +1735,7 @@ async def run_red_team_challenge(
                         "task_type": task_type,
                         "stock_ids": {"RED_TEAM_STAGE3": "PORTFOLIO"},
                         "timeout_seconds": rt_timeout,
-                        "thinking_level": "LOW",
+                        "thinking_level": rt_thinking,
                         "response_schema": RedTeamChallengeResponse,
                     },
                 ),
@@ -1757,7 +1758,7 @@ async def run_red_team_challenge(
                     "stock_id": "PORTFOLIO",
                     "custom_id": f"{task_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
                     "blocking_bq_log": True,
-                    "thinking_level": "LOW",
+                    "thinking_level": rt_thinking,
                     "response_schema": RedTeamChallengeResponse,
                 },
             ),

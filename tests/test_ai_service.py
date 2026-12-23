@@ -241,6 +241,28 @@ class VertexAiTests(unittest.TestCase):
 
         with patch.dict(
             "os.environ",
+            {"AI_MODEL_MID": "gemini-helium", "AI_MODEL_HIGH": "gemini-4-neon"},
+            clear=True,
+        ):
+            self.assertTrue(ai_service._model_uses_thinking_level("gemini-helium"))
+            self.assertTrue(
+                ai_service._model_uses_thinking_level("publishers/google/models/gemini-helium")
+            )
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-helium"),
+                {"thinkingLevel": "LOW"},
+            )
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-helium", thinking_budget=0),
+                {"thinkingLevel": "LOW"},
+            )
+            self.assertEqual(
+                ai_service.resolve_vertex_thinking_config("gemini-helium", thinking_level="MEDIUM"),
+                {"thinkingLevel": "MEDIUM"},
+            )
+
+        with patch.dict(
+            "os.environ",
             {
                 "AI_MODEL_MID": "gemini-4-hydrogen",
                 "AI_MODEL_HIGH": "gemini-4-neon",

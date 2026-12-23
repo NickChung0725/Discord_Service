@@ -65,7 +65,7 @@ DEFAULT_VERTEX_BATCH_TIMEOUT_SECONDS = 7200.0  # 2 小時（避免 Vertex Batch 
 GOOGLE_AI_THINKING_BUDGET = 128
 DEFAULT_VERTEX_MID_THINKING_LEVEL = "LOW"
 DEFAULT_VERTEX_HIGH_THINKING_LEVEL = "MEDIUM"
-VALID_VERTEX_THINKING_LEVELS = frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH"})
+VALID_VERTEX_THINKING_LEVELS = frozenset({"MINIMAL", "LOW", "MEDIUM", "HIGH", "XHIGH"})
 DEFAULT_VERTEX_MID_THINKING_BUDGET = 512
 DEFAULT_VERTEX_HIGH_THINKING_BUDGET = 1536
 GOOGLE_AI_HTTP_TIMEOUT_MS = 300_000
@@ -940,9 +940,14 @@ def get_bq_location() -> str:
 
 
 def _model_uses_thinking_level(model: str) -> bool:
-    """Return True for Gemini 3+ / 4+ models that use thinkingLevel instead of thinkingBudget."""
+    """Return True for Gemini 3+ / 4+ / Helium-series models that use thinkingLevel instead of thinkingBudget."""
     normalized = (model or "").strip().lower()
-    return bool(re.search(r"(?:^|/)gemini-(?:[3-9]|\d{2,})(?:[.\-]|$)", normalized))
+    return bool(
+        re.search(
+            r"(?:^|/)gemini-(?:[3-9]|\d{2,}|helium|hydrogen|neon|carbon|argon)(?:[.\-]|$)",
+            normalized,
+        )
+    )
 
 
 def _is_vertex_high_model(model: str | None) -> bool:

@@ -4,6 +4,17 @@
 
 ---
 
+## [v7.6.2] - 2026-12-23
+中級模型升級 `gemini-helium` 相容識別防呆 × 獨立紅軍風控官思考等級參數化升級至 `MEDIUM`。
+
+### 🔧 優化與修正
+- **`gemini-helium` 思考等級識別防呆（[`services/ai_service.py`](/services/ai_service.py)、[`tests/test_ai_service.py`](/tests/test_ai_service.py)）**：
+  - 擴充 `_model_uses_thinking_level()` 以識別無數字版本號之次世代元素命名模型（如 `gemini-helium` / `publishers/google/models/gemini-helium`），避免傳入舊版 `thinking_budget` 覆寫時誤送不相容之 `thinkingBudget` 參數；`VALID_VERTEX_THINKING_LEVELS` 同步納入 `XHIGH`。
+- **獨立紅軍思考等級參數化並預設升級至 `MEDIUM`（[`quant/alignment_ai_picker.py`](/quant/alignment_ai_picker.py)、[`.env.example`](/.env.example)、[`README.md`](/README.md)）**：
+  - 解除紅軍（`run_red_team_challenge`）原寫死之 `thinking_level="LOW"`，改由環境變數 `AI_RED_TEAM_THINKING_LEVEL` 控制（預設 `MEDIUM`），強化 20 日逐日量價、高檔爆量換手與微結構破綻之反方壓力測試深度；`.env.example` 與本機／GCP VM `.env` 同步將 `AI_MODEL_MID` 預設切換為 `gemini-helium` 並統一變數格式與說明。
+
+---
+
 ## [v7.6.1] - 2026-12-22
 晨報實測四項數據與新聞萃取升級：上櫃融資缺值防覆寫與 5 日增減跳過缺值日 × 全站 RSI(14) 統一 Wilder EMA × 波段淨損益兩平價計入買進手續費與賣出稅費 × 總經新聞摘要擴充深度與原物料／跨資產區塊。
 
