@@ -34,5 +34,7 @@ $env:PYTHONIOENCODING = "utf-8"
 * **系統內部排程時刻**：如 `07:30`、`19:00`、`21:30`、`22:00`、`22:45` 等 Cron 觸發時間（應改寫為「盤前」「盤後」「昨夜盤後分析」「次日盤前終審」等業務語意；**真實台股交易時間如 `09:00 開盤`、`08:00~08:45` 不在此限**）。
 * **職稱與流程改以業務語言描述**：對 AI 與使用者統稱「基本面審計師」「產業研究總監」「獨立紅軍風控官」「首席投資長（CIO）」「盤前終審官」「投資委員會」。開發文件（`README.md`、`CHANGELOG.md`、`discord_service_sasd.md`）、程式註解／docstring 及內部程式識別字不受此限。
 
-## 4. Commit Message 語言規範 (Traditional Chinese Commit Message Rule)
-* 每當 AI 助理為使用者撰寫或提供 `git commit` 訊息時，**必須使用繁體中文撰寫**，簡潔明確說明本次異動的核心目的與主要修改模組。
+## 4. Commit Message 語言與格式規範 (Traditional Chinese Commit Message Rule)
+* 每當 AI 助理為使用者撰寫或執行 `git commit` 訊息時，**必須使用繁體中文撰寫**，且**嚴禁僅以單行簡陋標題帶過**，須比照專案既有歷史紀錄採用「**標題＋空行＋模組條列說明**」格式：
+  * **標題行**：可使用類型前綴（如 `feat:`、`fix:`、`refactor:`、`docs:`、`chore:`），簡潔精準點出本次異動的核心目的與主要項目。
+  * **內文條列**：空一行後以 `- ` 分點列出各核心變更，每點須標明涉及的檔案或模組名稱（如 `（services/ai_service.py、tests/test_ai_service.py）`），具體交代修改內容、設計動機、關鍵參數／預設值變化，以及補齊的離線測試與同步更新之文件（`README.md`、`CHANGELOG.md`、`discord_service_sasd.md` 等）。
