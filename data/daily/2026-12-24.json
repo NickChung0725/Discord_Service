@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-24",
+  "applies_to_date": "2026-12-25",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-24",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,040.02（17MA 38,626.48／45MA 40,759.52／117MA 43,913.99／189MA 42,747.56）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,202.3 億 單日 -41.0 億 / 上櫃融資 1,318.9 億 單日 -3.7 億（截至 12/23，兩市合計 5,521.2 億｜單日 -44.8 億 / 5日 +45.6 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38040.02,
+      "change_pct": 2.06,
+      "change_base_date": "2026-12-23",
+      "ma17": 38626.48,
+      "ma45": 40759.52,
+      "ma117": 43913.99,
+      "ma189": 42747.56,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-23",
+      "margin_total_yi": 5521.18,
+      "margin_chg_1d_yi": -44.75,
+      "margin_chg_5d_yi": 45.61,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "2412",
+          "stock_name": "中華電",
+          "sector": "通信網路業",
+          "close": 170.0,
+          "signal": "剛金叉起漲",
+          "vol_status": "💧 量縮整理 (0.29x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2412/technical-chart",
+            "war_room": "charts/2412_fund.html"
+          }
+        },
+        {
+          "stock_id": "2609",
+          "stock_name": "陽明",
+          "sector": "貨櫃航運",
+          "close": 60.4,
+          "signal": "即將金叉",
+          "vol_status": "💧 量縮整理 (0.77x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2609/technical-chart",
+            "war_room": "charts/2609_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "1303",
+          "stock_name": "南亞",
+          "sector": "塑膠原料與電子材料加工",
+          "close": 183.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "➡️ 量能平穩 (1.14x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1303/technical-chart",
+            "war_room": "charts/1303_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

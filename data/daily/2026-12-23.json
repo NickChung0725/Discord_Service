@@ -1,13 +1,13 @@
 {
   "date": "2026-12-23",
   "applies_to_date": "2026-12-24",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-23",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-24",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
-    "recommended_exposure_pct": null,
-    "summary": "🔴紅燈｜TAIEX 收盤 37,271.13（17MA 38,832.36／45MA 40,942.92／117MA 43,986.78／189MA 42,723.77）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）",
+    "recommended_exposure_pct": 50,
+    "summary": "🔴紅燈｜TAIEX 收盤 37,271.13（17MA 38,832.36／45MA 40,942.92／117MA 43,986.78／189MA 42,723.77）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,202.3 億 單日 -41.0 億 / 上櫃融資 1,318.9 億 單日 -3.7 億（兩市合計 5,521.2 億｜單日 -44.8 億 / 5日 +45.6 億｜⚡ 融資斷頭宣洩（留意止穩黃金坑））｜🛡️ 建議總持倉上限：35% ~ 50%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -20,12 +20,12 @@
       "ma189": 42723.77,
       "ma17_up": false,
       "ma45_down": true,
-      "margin_date": "2026-12-22",
-      "margin_total_yi": null,
-      "margin_chg_1d_yi": null,
-      "margin_chg_5d_yi": null,
-      "margin_regime": "",
-      "base_exposure": ""
+      "margin_date": "2026-12-23",
+      "margin_total_yi": 5521.18,
+      "margin_chg_1d_yi": -44.75,
+      "margin_chg_5d_yi": 45.61,
+      "margin_regime": "⚡ 融資斷頭宣洩（留意止穩黃金坑）",
+      "base_exposure": "35% ~ 50%"
     }
   },
   "strategies": []
