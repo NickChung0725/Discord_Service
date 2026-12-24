@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-24 19:08:49",
+  "updated_at": "2026-12-24 21:39:02",
   "available_dates": [
     "2026-12-24",
     "2026-12-23",
@@ -55,8 +55,7 @@
     "2026-11-27": "r",
     "2026-11-26": "r",
     "2026-11-25": "r",
-    "2026-11-24": "r",
-    "2026-11-23": "r"
+    "2026-11-24": "r"
   },
   "strategies_catalog": [
     {
@@ -73,6 +72,36 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261224-2412",
+      "signal_date": "2026-12-24",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2412",
+      "stock_name": "中華電",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 165.5,
+      "stop_loss": 159.0,
+      "tp1": 175.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261224-2609",
+      "signal_date": "2026-12-24",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2609",
+      "stock_name": "陽明",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 58.8,
+      "stop_loss": 53.5,
+      "tp1": 66.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261222-2412",
       "signal_date": "2026-12-22",
@@ -576,7 +605,7 @@
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 85
+          "score": 0
         }
       ]
     },
@@ -938,9 +967,9 @@
         {
           "date": "2026-12-24",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 75
         },
         {
           "date": "2026-12-22",
@@ -1135,9 +1164,9 @@
         {
           "date": "2026-12-24",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 80
         },
         {
           "date": "2026-11-30",
@@ -2703,7 +2732,7 @@
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 2,
-          "score": 74
+          "score": 0
         }
       ]
     },
