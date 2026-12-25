@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25 19:06:59",
+  "updated_at": "2026-12-25 21:31:05",
   "available_dates": [
     "2026-12-25",
     "2026-12-24",
@@ -55,8 +55,7 @@
     "2026-11-30": "r",
     "2026-11-27": "r",
     "2026-11-26": "r",
-    "2026-11-25": "r",
-    "2026-11-24": "r"
+    "2026-11-25": "r"
   },
   "strategies_catalog": [
     {
@@ -73,6 +72,36 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261225-2412",
+      "signal_date": "2026-12-25",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2412",
+      "stock_name": "中華電",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 164.5,
+      "stop_loss": 158.5,
+      "tp1": 174.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261225-2609",
+      "signal_date": "2026-12-25",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2609",
+      "stock_name": "陽明",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 58.1,
+      "stop_loss": 53.5,
+      "tp1": 66.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261224-2412",
       "signal_date": "2026-12-24",
@@ -245,82 +274,82 @@
       {
         "date": "2026-11-24",
         "cum_return_pct": -0.06,
-        "benchmark_pct": 0.0
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-25",
         "cum_return_pct": 0.03,
-        "benchmark_pct": -4.8
+        "benchmark_pct": 0.0
       },
       {
         "date": "2026-11-26",
         "cum_return_pct": 0.54,
-        "benchmark_pct": -2.42
+        "benchmark_pct": 2.5
       },
       {
         "date": "2026-11-27",
         "cum_return_pct": 0.71,
-        "benchmark_pct": -2.03
+        "benchmark_pct": 2.91
       },
       {
         "date": "2026-11-30",
         "cum_return_pct": 0.68,
-        "benchmark_pct": 2.49
+        "benchmark_pct": 7.66
       },
       {
         "date": "2026-12-01",
         "cum_return_pct": 0.88,
-        "benchmark_pct": 3.53
+        "benchmark_pct": 8.76
       },
       {
         "date": "2026-12-02",
         "cum_return_pct": 1.04,
-        "benchmark_pct": 2.82
+        "benchmark_pct": 8.0
       },
       {
         "date": "2026-12-03",
         "cum_return_pct": 0.84,
-        "benchmark_pct": 4.79
+        "benchmark_pct": 10.07
       },
       {
         "date": "2026-12-04",
         "cum_return_pct": 0.61,
-        "benchmark_pct": 2.1
+        "benchmark_pct": 7.25
       },
       {
         "date": "2026-12-07",
         "cum_return_pct": 0.67,
-        "benchmark_pct": -3.08
+        "benchmark_pct": 1.81
       },
       {
         "date": "2026-12-08",
         "cum_return_pct": 0.69,
-        "benchmark_pct": -2.86
+        "benchmark_pct": 2.05
       },
       {
         "date": "2026-12-09",
         "cum_return_pct": 0.7,
-        "benchmark_pct": -3.71
+        "benchmark_pct": 1.15
       },
       {
         "date": "2026-12-10",
         "cum_return_pct": 0.61,
-        "benchmark_pct": -3.1
+        "benchmark_pct": 1.79
       },
       {
         "date": "2026-12-11",
         "cum_return_pct": 0.56,
-        "benchmark_pct": -8.24
+        "benchmark_pct": -3.62
       },
       {
         "date": "2026-12-14",
         "cum_return_pct": 0.5,
-        "benchmark_pct": -7.71
+        "benchmark_pct": -3.06
       },
       {
         "date": "2026-12-15",
         "cum_return_pct": 0.45,
-        "benchmark_pct": -10.02
+        "benchmark_pct": -5.48
       }
     ]
   },
@@ -949,9 +978,9 @@
         {
           "date": "2026-12-25",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 74
         },
         {
           "date": "2026-12-24",
@@ -1082,7 +1111,7 @@
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 84
+          "score": 0
         }
       ]
     },
@@ -1153,9 +1182,9 @@
         {
           "date": "2026-12-25",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 80
         },
         {
           "date": "2026-12-24",
@@ -1709,21 +1738,6 @@
         }
       ]
     },
-    "3055": {
-      "stock_name": "蔚華科",
-      "sector": "半導體設備與測試代理",
-      "wantgoo_url": "https://www.wantgoo.com/stock/3055/technical-chart",
-      "war_room_url": "charts/3055_fund.html",
-      "appearances": [
-        {
-          "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
     "3078": {
       "stock_name": "僑威",
       "sector": "電源供應器",
@@ -1765,8 +1779,8 @@
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 5,
-          "score": 42
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-17",
@@ -1794,8 +1808,8 @@
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 52
+          "rank": 2,
+          "score": 0
         }
       ]
     },
@@ -1824,8 +1838,8 @@
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 78
+          "rank": 3,
+          "score": 0
         }
       ]
     },
@@ -2121,8 +2135,8 @@
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 3,
-          "score": 58
+          "rank": 4,
+          "score": 0
         }
       ]
     },
@@ -2540,8 +2554,8 @@
           "date": "2026-11-24",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 86
+          "rank": 5,
+          "score": 0
         }
       ]
     },
@@ -2588,13 +2602,6 @@
       "war_room_url": "charts/6526_fund.html",
       "appearances": [
         {
-          "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
-        {
           "date": "2026-11-18",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
@@ -2624,13 +2631,6 @@
       "wantgoo_url": "https://www.wantgoo.com/stock/6756/technical-chart",
       "war_room_url": "charts/6756_fund.html",
       "appearances": [
-        {
-          "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        },
         {
           "date": "2026-11-16",
           "strategy_id": "alignment_2130",
@@ -2679,28 +2679,6 @@
           "date": "2026-11-25",
           "strategy_id": "rebound_2200",
           "category": "WATCHLIST",
-          "rank": null,
-          "score": null
-        },
-        {
-          "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
-        }
-      ]
-    },
-    "7704": {
-      "stock_name": "明遠精密",
-      "sector": "半導體設備次系統與零組件",
-      "wantgoo_url": "https://www.wantgoo.com/stock/7704/technical-chart",
-      "war_room_url": "charts/7704_fund.html",
-      "appearances": [
-        {
-          "date": "2026-11-24",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
           "rank": null,
           "score": null
         }
