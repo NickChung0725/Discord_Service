@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-25 21:31:05",
+  "updated_at": "2026-12-25 21:31:48",
   "available_dates": [
     "2026-12-25",
     "2026-12-24",
@@ -456,7 +456,7 @@
         {
           "date": "2026-12-25",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
+          "category": "AVOID",
           "rank": null,
           "score": null
         },

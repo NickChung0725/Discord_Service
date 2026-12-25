@@ -174,31 +174,35 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "今日型態 A 候選股皆未通過流動性與財報硬性排雷門檻，建議觀望。",
       "recommended_exposure_pct": null,
       "has_false_negative_alert": false,
       "top_picks": [],
       "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "avoid": [
         {
           "stock_id": "1303",
           "stock_name": "南亞",
           "sector": "塑膠原料與電子材料加工",
-          "close": 183.5,
-          "signal": "REBOUND_TOUCH_HOLD",
-          "vol_status": "➡️ 量能平穩 (1.14x｜5MA>20MA)",
+          "reason": "【Stage 0 硬性攔截】斷頭踩踏警戒：估算融資維持率僅 131.3% 逼近 130% 追繳線且融資尚未退場，極易引發多殺多斷頭賣壓",
+          "close_at_pick": 183.5,
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1303/technical-chart",
             "war_room": "charts/1303_fund.html"
-          }
+          },
+          "signal_id": "20261225-1303"
         }
-      ]
+      ],
+      "pending_candidates": []
     }
   ]
 }
