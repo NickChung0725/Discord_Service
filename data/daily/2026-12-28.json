@@ -1,0 +1,74 @@
+{
+  "date": "2026-12-28",
+  "applies_to_date": "2026-12-29",
+  "applies_to_estimated": true,
+  "last_verified_date": "2026-12-28",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 37,870.34（17MA 38,427.56／45MA 40,559.13／117MA 43,848.96／189MA 42,774.80）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,203.9 億 單日 +1.6 億 / 上櫃融資 1,319.1 億 單日 +0.2 億（截至 12/24，兩市合計 5,523.1 億｜單日 +1.9 億 / 5日 +47.5 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 37870.34,
+      "change_pct": -0.45,
+      "change_base_date": "2026-12-25",
+      "ma17": 38427.56,
+      "ma45": 40559.13,
+      "ma117": 43848.96,
+      "ma189": 42774.8,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-24",
+      "margin_total_yi": 5523.07,
+      "margin_chg_1d_yi": 1.89,
+      "margin_chg_5d_yi": 47.5,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 2,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "1303",
+          "stock_name": "南亞",
+          "sector": "塑膠原料與電子材料加工",
+          "close": 180.5,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.60x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1303/technical-chart",
+            "war_room": "charts/1303_fund.html"
+          }
+        },
+        {
+          "stock_id": "1569",
+          "stock_name": "濱川",
+          "sector": "筆電與電子金屬機殼",
+          "close": 59.6,
+          "signal": "REBOUND_TOUCH_HOLD",
+          "vol_status": "💧 量縮整理 (0.36x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1569/technical-chart",
+            "war_room": "charts/1569_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}

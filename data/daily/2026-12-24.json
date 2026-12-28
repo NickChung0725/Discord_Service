@@ -1,8 +1,8 @@
 {
   "date": "2026-12-24",
-  "applies_to_date": "2026-12-25",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-25",
+  "applies_to_date": "2026-12-28",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-28",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -101,8 +101,25 @@
             "stop_loss": 53.5
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 59.9,
+            "price_date": "12/28",
+            "period_low": 59.6,
+            "period_high": 61.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 59.6)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/28 收盤 59.9)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3毛利率37.15%、營益率32.90%呈現三率連3季大幅擴張，業外佔比僅9.13%本業純度高。單季FCF 228.53億元（OCF/NI 140.85%）、淨負債比-42.44%財務極為強健。近3月加權營收YoY達72.0%，Q4前2月營收已達Q3的65.8%動能無虞。後續催化劑為12月營收、Q4高毛利驗證及2027年長約運價談判。｜籌碼底氣：2026-W52三大法人5日大買17,378張，其中投信5日買超11,912張、20日買超22,098張，外資20日買超16,490張；融資20日逆勢減少3,269張（使用率僅2.04%），屬極佳法人鎖碼結構。｜技術與支撐定位：近20日自53.60元震盪走高至60.40元，站穩17MA(58.04)與45MA(58.72)，惟45MA斜率仍負且5日後扣抵62元。12/24觸及60.80元留長上影且量縮至8,406張，K9達84.7過熱，上方60.80~65.00元為10月爆量套牢牆與POC(62.50)。籌碼極佳，20日投信買22,098張、外資買16,490張，融資降至20日低位，400張以上大戶佔67.8%(週增0.4%)，下檔58.10~59.30與56.00~56.40缺口具強支撐。",
@@ -160,8 +177,25 @@
             "stop_loss": 159.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 169.0,
+            "price_date": "12/28",
+            "period_low": 167.5,
+            "period_high": 171.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 167.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/28 收盤 169.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "台灣電信龍頭具寡占護城河，2026Q3毛利率38.29%、營益率22.75%與ROE 11.35%雙創近8季新高，業外佔比僅1.08%。單季FCF達117.67億元（OCF/NI 148.02%）、淨負債比-4.30%現金流極度充沛。合約負債攀升至240.19億元創高，Q4前2月營收已達Q3的69.7%，催化劑為12月營收及股利政策。｜籌碼底氣：2026-W52三大法人5日買超14,408張，20日合計買超逾8.5萬張（投信20日買超55,381張、外資20日買超29,582張）；融資餘額僅853張（使用率0.04%）且續減，籌碼極度乾淨。｜技術與支撐定位：近20日沿上升17MA(168.21)與45MA(164.19)多頭排列，12/16創高174.50後量縮回測至170元。12/24量急凍至5,543張(20MA量18,929張)收長上影，KD向下交叉(50.2/66.3)、MACD柱翻負(-0.130)。20日投信大買55,381張、外資買29,582張，惟12/24投信小轉賣764張；融資僅853張極乾淨，單週集保400張以上大戶佔80.9%，下檔164~169元累積41.8%大量牆。",
@@ -199,8 +233,25 @@
           "reason": "【Stage 0 硬性攔截】斷頭踩踏警戒：估算融資維持率僅 131.3% 逼近 130% 追繳線且融資尚未退場，極易引發多殺多斷頭賣壓",
           "close_at_pick": 183.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 180.5,
+            "price_date": "12/28",
+            "period_low": 173.0,
+            "period_high": 184.5,
+            "effective_entry_price": 178.39,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 178.4)",
+            "outcome_badge": "🛡️ 成功避開下跌 (-1.6%)",
+            "mfe_pct": 3.43,
+            "mae_pct": -3.02,
+            "pain_badge": "📉 最大套牢 -3.0% / 最高浮盈 +3.4%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1303/technical-chart",
