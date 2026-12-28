@@ -12,8 +12,8 @@
     "metrics": {
       "benchmark": "TAIEX",
       "close": 41119.55,
-      "change_pct": 4.61,
-      "change_base_date": "2026-11-27",
+      "change_pct": null,
+      "change_base_date": null,
       "ma17": 40329.16,
       "ma45": 44544.25,
       "ma117": 44989.56,

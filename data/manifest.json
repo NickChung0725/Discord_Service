@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-28 19:05:57",
+  "updated_at": "2026-12-28 21:32:51",
   "available_dates": [
     "2026-12-28",
     "2026-12-25",
@@ -53,10 +53,7 @@
     "2026-12-03": "r",
     "2026-12-02": "r",
     "2026-12-01": "r",
-    "2026-11-30": "r",
-    "2026-11-27": "r",
-    "2026-11-26": "r",
-    "2026-11-25": "r"
+    "2026-11-30": "r"
   },
   "strategies_catalog": [
     {
@@ -260,77 +257,77 @@
       {
         "date": "2026-11-25",
         "cum_return_pct": 0.15,
-        "benchmark_pct": 0.0
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-26",
         "cum_return_pct": 0.66,
-        "benchmark_pct": 2.5
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-27",
         "cum_return_pct": 0.83,
-        "benchmark_pct": 2.91
+        "benchmark_pct": null
       },
       {
         "date": "2026-11-30",
         "cum_return_pct": 0.81,
-        "benchmark_pct": 7.66
+        "benchmark_pct": 0.0
       },
       {
         "date": "2026-12-01",
         "cum_return_pct": 1.0,
-        "benchmark_pct": 8.76
+        "benchmark_pct": 1.02
       },
       {
         "date": "2026-12-02",
         "cum_return_pct": 1.17,
-        "benchmark_pct": 8.0
+        "benchmark_pct": 0.32
       },
       {
         "date": "2026-12-03",
         "cum_return_pct": 0.96,
-        "benchmark_pct": 10.07
+        "benchmark_pct": 2.25
       },
       {
         "date": "2026-12-04",
         "cum_return_pct": 0.74,
-        "benchmark_pct": 7.25
+        "benchmark_pct": -0.38
       },
       {
         "date": "2026-12-07",
         "cum_return_pct": 0.8,
-        "benchmark_pct": 1.81
+        "benchmark_pct": -5.43
       },
       {
         "date": "2026-12-08",
         "cum_return_pct": 0.82,
-        "benchmark_pct": 2.05
+        "benchmark_pct": -5.21
       },
       {
         "date": "2026-12-09",
         "cum_return_pct": 0.82,
-        "benchmark_pct": 1.15
+        "benchmark_pct": -6.05
       },
       {
         "date": "2026-12-10",
         "cum_return_pct": 0.74,
-        "benchmark_pct": 1.79
+        "benchmark_pct": -5.45
       },
       {
         "date": "2026-12-11",
         "cum_return_pct": 0.68,
-        "benchmark_pct": -3.62
+        "benchmark_pct": -10.47
       },
       {
         "date": "2026-12-14",
         "cum_return_pct": 0.62,
-        "benchmark_pct": -3.06
+        "benchmark_pct": -9.95
       },
       {
         "date": "2026-12-15",
         "cum_return_pct": 0.57,
-        "benchmark_pct": -5.48
+        "benchmark_pct": -12.2
       }
     ]
   },
@@ -437,7 +434,7 @@
         {
           "date": "2026-12-28",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         },
@@ -459,8 +456,8 @@
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 73
+          "rank": 1,
+          "score": 0
         }
       ]
     },
@@ -502,7 +499,7 @@
         {
           "date": "2026-12-28",
           "strategy_id": "rebound_2200",
-          "category": "PENDING_SCAN",
+          "category": "AVOID",
           "rank": null,
           "score": null
         },
@@ -582,22 +579,22 @@
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 83
+          "rank": 2,
+          "score": 0
         },
         {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 84
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-25",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 78
+          "score": 0
         },
         {
           "date": "2026-11-24",
@@ -683,8 +680,8 @@
           "date": "2026-11-27",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 78
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-26",
@@ -908,8 +905,8 @@
           "date": "2026-11-25",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 62
+          "rank": 2,
+          "score": 0
         }
       ]
     },
@@ -1011,14 +1008,14 @@
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 89
+          "score": 0
         },
         {
           "date": "2026-11-25",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 1,
-          "score": 82
+          "score": 0
         },
         {
           "date": "2026-11-24",
@@ -1068,7 +1065,7 @@
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 2,
-          "score": 76
+          "score": 0
         }
       ]
     },
@@ -1118,8 +1115,8 @@
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 76
+          "rank": 2,
+          "score": 0
         }
       ]
     },
@@ -1147,22 +1144,22 @@
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 5,
-          "score": 64
+          "rank": 3,
+          "score": 0
         },
         {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 3,
-          "score": 80
+          "score": 0
         },
         {
           "date": "2026-11-25",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 3,
-          "score": 66
+          "score": 0
         }
       ]
     },
@@ -1212,22 +1209,22 @@
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 79
+          "rank": 4,
+          "score": 0
         },
         {
           "date": "2026-11-26",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 81
+          "rank": 4,
+          "score": 0
         },
         {
           "date": "2026-11-25",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 75
+          "rank": 4,
+          "score": 0
         }
       ]
     },
@@ -1780,15 +1777,15 @@
           "date": "2026-11-27",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 85
+          "rank": 2,
+          "score": 0
         },
         {
           "date": "2026-11-26",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 3,
-          "score": 86
+          "score": 0
         },
         {
           "date": "2026-11-20",
@@ -1971,7 +1968,7 @@
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 5,
-          "score": 62
+          "score": 0
         },
         {
           "date": "2026-11-24",
@@ -1979,21 +1976,6 @@
           "category": "TOP_PICK",
           "rank": 4,
           "score": 0
-        }
-      ]
-    },
-    "3653": {
-      "stock_name": "健策",
-      "sector": "散熱模組與均熱片",
-      "wantgoo_url": "https://www.wantgoo.com/stock/3653/technical-chart",
-      "war_room_url": "charts/3653_fund.html",
-      "appearances": [
-        {
-          "date": "2026-11-26",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2103,13 +2085,6 @@
           "category": "TOP_PICK",
           "rank": 4,
           "score": 76
-        },
-        {
-          "date": "2026-11-27",
-          "strategy_id": "rebound_2200",
-          "category": "AVOID",
-          "rank": null,
-          "score": null
         }
       ]
     },
@@ -2195,8 +2170,8 @@
           "date": "2026-11-27",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 3,
-          "score": 85
+          "rank": 5,
+          "score": 0
         }
       ]
     },
