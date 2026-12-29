@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-12-28 21:32:51",
+  "updated_at": "2026-12-29 19:08:38",
   "overall": {
     "settled_trades": 84,
     "win_rate_pct": 54.8,
     "profit_factor": 0.94,
-    "false_negative_rate_pct": 22.0,
+    "false_negative_rate_pct": 22.8,
     "whipsaw_count": 2
   },
   "by_strategy": {
@@ -19,7 +19,7 @@
       "settled_trades": 40,
       "win_rate_pct": 55.0,
       "profit_factor": 1.18,
-      "false_negative_rate_pct": 23.3,
+      "false_negative_rate_pct": 25.8,
       "whipsaw_count": 1
     }
   },
@@ -29,7 +29,7 @@
       "settled_trades": 0,
       "win_rate_pct": null,
       "profit_factor": null,
-      "false_negative_rate_pct": null,
+      "false_negative_rate_pct": 100.0,
       "whipsaw_count": 0
     },
     {
@@ -95,7 +95,7 @@
       "settled_trades": 33,
       "win_rate_pct": 54.5,
       "profit_factor": 0.79,
-      "false_negative_rate_pct": 31.8,
+      "false_negative_rate_pct": 34.8,
       "whipsaw_count": 0
     },
     {

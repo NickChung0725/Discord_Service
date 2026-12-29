@@ -1,8 +1,8 @@
 {
   "date": "2026-12-28",
   "applies_to_date": "2026-12-29",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-28",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-29",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -39,7 +39,7 @@
       "ai_model": "gemini-4-neon",
       "strategy_comment": "【建議總持倉水位：0%】台股亮🔴紅燈空頭警戒，收37,870.34點連破45MA(48日)與189MA(30日)，量縮至20日均量0.75x且上市櫃跌遠多於漲。雖12/28純上市融資減26.6億、外資期指淨空單略降至98,632口，但兩市5日融資仍增47.5億，散戶凹單未洗清，須防跌破34,848左腳引發多殺多。今日操作以現金為王、嚴防接刀，暫不強行進場。",
       "recommended_exposure_pct": 0,
-      "has_false_negative_alert": false,
+      "has_false_negative_alert": true,
       "top_picks": [],
       "watchlist": [
         {
@@ -49,8 +49,25 @@
           "reason": "【首席投資長／投委會否決降級】完全採納紅軍否決意見。現價已破189MA且下檔量能真空，融資維持率129.7%卻未見斷頭清洗，投信狂倒後12/28外資承接亦驟降至+415張；疊加前瞻PE達23.5x偏高與業外佔比逾61%，大盤紅燈下接刀風險遠大於踏空，決議降級觀望。｜紅軍(HIGH/FALLING_KNIFE_OR_DISTRIBUTION): 融資斷頭與投信倒貨未止：估算融資維持率跌至129.70%追繳線以下，但近5日融資反增1,063張（12/28僅減42張），散戶凹單未洗清；疊加投信近6日狂賣131,640張、集保400張以上大戶單週降0.5%至84.7%，外資承接難抗斷頭賣壓。；下檔量能真空與高Beta補跌：收盤已跌破189MA(182.57)，下方168.00~183.00元僅佔60日量2.6%屬Support POC空洞；上方有232.00~243.00與254.50~262.50元向下缺口及229.00~320.00元套牢區，60日Beta達1.84且近20日超額報酬-21.44%。；評價偏高與相關性過高：以現價計Forward PE達23.5x（前瞻EPS 7.69元），遠高於同業中位合理價105.50元，且與既有投組60日相關係數0.80。次日開盤前須盯防國際EG/塑化與銅價波動及PCB/CCL電子材料供應鏈情緒風險。 ｜ CIO(VETO_CONCEDE): 完全採納紅軍否決意見。現價已破189MA且下檔量能真空，融資維持率129.7%卻未見斷頭清洗，投信狂倒後12/28外資承接亦驟降至+415張；疊加前瞻PE達23.5x偏高與業外佔比逾61%，大盤紅燈下接刀風險遠大於踏空，決議降級觀望。",
           "close_at_pick": 180.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 190.0,
+            "price_date": "12/29",
+            "period_low": 179.5,
+            "period_high": 192.0,
+            "effective_entry_price": 185.42,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 185.4)",
+            "outcome_badge": "⏳ 觀察追蹤中 (第 1 日，12/29 收盤 190.0)",
+            "mfe_pct": 3.55,
+            "mae_pct": -3.19,
+            "pain_badge": "📉 最大套牢 -3.2% / 最高浮盈 +3.5%",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1303/technical-chart",
@@ -67,8 +84,25 @@
           "reason": "【Stage 0 硬性攔截】最近一季本業虧損（營益率 -6.82%）且合約負債 0.12 億 < 1 億，無訂單保護",
           "close_at_pick": 59.6,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": true,
+            "trading_days_elapsed": 1,
+            "latest_close": 65.5,
+            "price_date": "12/29",
+            "period_low": 60.2,
+            "period_high": 65.5,
+            "effective_entry_price": 61.1,
+            "entry_fill_status": "FILLED_T1",
+            "filled_tiers_text": "",
+            "outcome_status": "TP1_HIT_WIN",
+            "net_return_10d_pct": 5.35,
+            "entry_result_badge": "✅ T+1 進場成交 (均價 61.1)",
+            "outcome_badge": "🚨 錯殺飆股 (最高 +7.2%)",
+            "mfe_pct": 7.2,
+            "mae_pct": -1.47,
+            "pain_badge": "🟢 買點極準 (最大套牢僅 -1.5%)",
+            "is_whipsawed": false,
+            "is_false_negative_miss": true
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/1569/technical-chart",
