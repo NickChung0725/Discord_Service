@@ -1,8 +1,8 @@
 {
   "date": "2026-12-29",
   "applies_to_date": "2026-12-30",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-29",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-30",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -101,8 +101,25 @@
             "stop_loss": 54.8
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 62.5,
+            "price_date": "12/30",
+            "period_low": 60.7,
+            "period_high": 62.5,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 60.7)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/30 收盤 62.5)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "本業三率連續擴張且現金流充沛，投信鎖碼與低估值共振，建議拉回3MA~17MA支撐區波段低接。｜2026Q3 ROE回升至8.33%，FCF達228.53億元(OCF/NI 140.85%)，屬充沛正現金流。｜籌碼底氣：2025年現金股利2.00元(殖利率3.28%)；2026-W53三大法人20日買超43813.10張、融資20日減3455張，屬法人鎖碼。｜技術與支撐定位：收61.00元站穩五線之上，12/17留56.00~56.40向上缺口，但精準觸及0.618反彈壓力61.00與布林上軌61.61，上方62.50為60日POC、63.10~65.00為套牢牆。K9達87.85過熱且近3日量縮至8,882張。籌碼面投信連9買力挺，融資20日減3,455張處1%低水位，2026-12-18集保400張以上大戶達67.8%(週增0.4%)，惟外資近3日轉賣3,701張，60日Beta僅0.52具抗跌性。",

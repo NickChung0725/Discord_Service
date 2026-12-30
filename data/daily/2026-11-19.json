@@ -2,7 +2,7 @@
   "date": "2026-11-19",
   "applies_to_date": "2026-11-20",
   "applies_to_estimated": false,
-  "last_verified_date": "2026-12-29",
+  "last_verified_date": "2026-12-30",
   "market_overview": {
     "light": "⚪ 尚無大盤資料",
     "regime_state": "",
@@ -144,8 +144,7 @@
             "bull_thesis": "",
             "invalidation_rule": ""
           },
-          "signal_id": "20261119-2207",
-          "promoted_from_date": "2026-11-18"
+          "signal_id": "20261119-2207"
         },
         {
           "rank": 3,
