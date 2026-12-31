@@ -1,8 +1,8 @@
 {
   "date": "2026-12-30",
   "applies_to_date": "2026-12-31",
-  "applies_to_estimated": true,
-  "last_verified_date": "2026-12-30",
+  "applies_to_estimated": false,
+  "last_verified_date": "2026-12-31",
   "market_overview": {
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
@@ -101,8 +101,25 @@
             "stop_loss": 54.6
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 62.7,
+            "price_date": "12/31",
+            "period_low": 61.8,
+            "period_high": 62.9,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 61.8)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/31 收盤 62.7)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3毛利率37.15%(QoQ+19.61%, YoY+21.25%)、營益率32.90%(QoQ+20.52%)展現強勁營業槓桿，前瞻PE僅4.5x遠低於同業中位數7.3x。單季FCF 228.53億元(OCF/NI 140.85%)、速動比456.96%。11月營收MoM+0.60%、YoY+66.51%，Q4前2月達成率65.8%，靜待12月營收與股利政策催化。｜籌碼底氣：籌碼動能為本批最強：2026-W53投信5日大買13,508張、20日狂買26,837張，外資20日亦買超24,181張，三大法人5日合計買超18,780張；融資20日大減3,640張(使用率2.02%)，屬高純度法人鎖碼。｜技術與支撐定位：放量1.68倍收62.5元創反彈高，收破布林上軌62.3元且正處60日最大量POC，K9達91.9嚴重超買、乖離17MA/45MA達6.6%，上方63.1~65.0元橫亙兩座爆量套牢牆。籌碼面極強：投信20日大買26,837張、外資買24,181張，融資創20日新低(0%水位)，12/18單週400張大戶增0.4%至67.8%。下檔58.6~60.5元均線與法人成本區支撐紮實。",
@@ -160,8 +177,25 @@
             "stop_loss": 242.0
           },
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 271.0,
+            "price_date": "12/31",
+            "period_low": 262.5,
+            "period_high": 272.0,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 262.5)",
+            "outcome_badge": "⏳ 模擬掛單未觸發 (第 1 日，12/31 收盤 271.0)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "details": {
             "bull_thesis": "2026Q3毛利率38.47%(QoQ+15.67%, YoY+12.32%)、營益率35.35%(QoQ+16.94%)呈三率大擴張，單季EPS達21.53元、ROE 13.59%。單季FCF 620.1億元(OCF/NI 142.7%)且合約負債升至148.56億元。Q4前2月營收已達Q3之71.1%，11月YoY+83.57%，催化劑為12月營收及2027年高股利政策。｜籌碼底氣：2026-W53呈現標準法人鎖碼格局：外資20日買超7,817張(持股31.05%)，投信5日急買5,932張，三大法人5日合計買超7,371張；同時融資20日續減1,291張，使用率僅1.04%，籌碼極度乾淨安定。｜技術與支撐定位：收269.5元創波段反彈高，站上五線均線，惟乖離17MA與45MA皆達5.1%、K9達81.85偏高，貼近布林上軌271元與前高274.5元，且12/30量12,511張遜於12/03突破量。籌碼極安定：外資20日買超7,817張、投信5日買5,932張，融資處20日6%低位，400張大戶連2週增至77.8%。下檔17MA/45MA(256.4)與投信60日成本(256)具強支撐。",
@@ -182,8 +216,25 @@
           "reason": "ROE 18.53%、FCF 153.5億元與合約負債349.4億元體質優良，但2026Q3毛利率與營益率呈YoY年減且單季波動劇烈，PE 9.67x逼近近一年區間上緣(10.2x)；加以投信20日狂賣24.39萬張與外資嚴重對作，建議待投信賣壓竭盡且Q4毛利率回穩後再納核心。",
           "close_at_pick": 47.5,
           "actual_verification": {
-            "is_pending": true,
-            "trading_days_elapsed": 0
+            "is_pending": false,
+            "is_settled": false,
+            "trading_days_elapsed": 1,
+            "latest_close": 48.8,
+            "price_date": "12/31",
+            "period_low": 47.0,
+            "period_high": 48.8,
+            "effective_entry_price": null,
+            "entry_fill_status": "PENDING",
+            "filled_tiers_text": "",
+            "outcome_status": "PENDING",
+            "net_return_10d_pct": null,
+            "entry_result_badge": "⏳ 模擬掛單未觸發 (第 1 日，期間最低 47.0)",
+            "outcome_badge": "⏳ 觀察追蹤中 (第 1 日，12/31 收盤 48.8)",
+            "mfe_pct": null,
+            "mae_pct": null,
+            "pain_badge": "",
+            "is_whipsawed": false,
+            "is_false_negative_miss": false
           },
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
