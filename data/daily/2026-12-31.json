@@ -7,7 +7,7 @@
     "light": "🔴紅燈 (空頭防禦警戒)",
     "regime_state": "RED_DEFENSIVE",
     "recommended_exposure_pct": 20,
-    "summary": "🔴紅燈｜TAIEX 收盤 38,835.27（17MA 38,121.25／45MA 40,059.41／117MA 43,679.87／189MA 42,866.32）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,202.7 億 單日 +17.5 億 / 上櫃融資 1,334.3 億 單日 +20.1 億（截至 12/30，兩市合計 5,537.0 億｜單日 +37.5 億 / 5日 -28.9 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "summary": "🔴紅燈｜TAIEX 收盤 38,835.27（17MA 38,121.25／45MA 40,059.41／117MA 43,679.87／189MA 42,866.32）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,218.8 億 單日 +16.1 億 / 上櫃融資 1,337.2 億 單日 +2.9 億（兩市合計 5,556.1 億｜單日 +19.0 億 / 5日 +34.9 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
     "us_market": "",
     "metrics": {
       "benchmark": "TAIEX",
@@ -20,10 +20,10 @@
       "ma189": 42866.32,
       "ma17_up": false,
       "ma45_down": true,
-      "margin_date": "2026-12-30",
-      "margin_total_yi": 5537.02,
-      "margin_chg_1d_yi": 37.53,
-      "margin_chg_5d_yi": -28.91,
+      "margin_date": "2026-12-31",
+      "margin_total_yi": 5556.06,
+      "margin_chg_1d_yi": 19.04,
+      "margin_chg_5d_yi": 34.88,
       "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
       "base_exposure": "<= 25%"
     }
@@ -287,31 +287,85 @@
     {
       "id": "rebound_2200",
       "tab_name": "🛡️ 型態A長均線反彈",
-      "status": "PENDING_AI",
-      "status_badge": "⏳ 等待盤後 AI 審計",
+      "status": "READY",
+      "status_badge": "",
       "total_candidates": 1,
-      "analyzed_count": 0,
-      "ai_model": "",
-      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
-      "recommended_exposure_pct": null,
+      "analyzed_count": 1,
+      "ai_model": "gemini-4-neon",
+      "strategy_comment": "台股紅燈空頭防禦警戒，收38,835點且連破45MA(51日)與189MA(33日)，反彈量縮至20日均量0.82倍。上市櫃融資合計5,556.1億(5日增34.9億)，散戶凹單未清，外資期貨淨空單仍高掛102,910口，謹防量縮反彈失敗引發多殺多。今日操作嚴禁追高與市價卡位，僅保留高體質個股低接預掛，總主動倉位上限控於15%。",
+      "recommended_exposure_pct": 15,
       "has_false_negative_alert": false,
-      "top_picks": [],
-      "watchlist": [],
-      "avoid": [],
-      "pending_candidates": [
+      "top_picks": [
         {
+          "rank": 1,
           "stock_id": "3044",
           "stock_name": "健鼎",
           "sector": "印刷電路板-PCB製造",
-          "close": 499.5,
-          "signal": "W_BOTTOM_PULLBACK_SETUP",
-          "vol_status": "💧 量縮整理 (0.55x)",
+          "score": 74,
+          "outlook_verdict": "無資料",
+          "allocation_weight_pct": 10.0,
+          "tactical_type": "⚖️ 117MA/189MA雙線低接反彈",
+          "execution_playbook": "TWO_TIER_CORE",
+          "execution_playbook_label": "⚖️ 二階防踏空配置",
           "links": {
             "wantgoo": "https://www.wantgoo.com/stock/3044/technical-chart",
             "war_room": "charts/3044_fund.html"
-          }
+          },
+          "predicted_plan": {
+            "close_at_pick": 499.5,
+            "chase_limit": 483.5,
+            "weighted_avg_entry": 478.25,
+            "tranches": [
+              {
+                "tranche_no": 1,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 483.0,
+                "weight_pct": 50.0,
+                "text": "對齊12/29與12/30雙低點(482~482.5元)、117MA(485.37)下緣及大量支撐區下界，預掛限價單承接量縮回測。"
+              },
+              {
+                "tranche_no": 2,
+                "order_type": "LIMIT_PULLBACK",
+                "price": 473.5,
+                "weight_pct": 50.0,
+                "text": "對齊189MA(473.68)機構鐵板支撐及12/11、12/14、12/23三重低點(474元)，預掛限價單承接紅燈盤中洗盤。"
+              }
+            ],
+            "entry_mode": "兩批分攤進場（兼顧成交率與均價）",
+            "tier1": {
+              "price": 483.0,
+              "text": "【第1批 50% 拉回限價】483.00元（對齊12/29與12/30雙低點(482~482.5元)、117MA(485.37)下緣及大量支撐區下界，預掛限價單承接量縮回測。）"
+            },
+            "tier2": {
+              "price": 473.5,
+              "text": "【第2批 50% 拉回限價】473.50元（對齊189MA(473.68)機構鐵板支撐及12/11、12/14、12/23三重低點(474元)，預掛限價單承接紅燈盤中洗盤。）"
+            },
+            "tier3": {
+              "price": null,
+              "text": ""
+            },
+            "tp1": 523.0,
+            "tp2": 538.0,
+            "stop_loss": 454.0
+          },
+          "actual_verification": {
+            "is_pending": true,
+            "trading_days_elapsed": 0
+          },
+          "details": {
+            "bull_thesis": "健鼎2026Q3三率連續擴張且11月營收年增117.91%，PE 16.84x具估值吸引力，惟需留意DIO升至86.14天與投信調節，宜沿17MA/45MA支撐區分批布局。｜2026Q3 ROE攀升至26.42%；受高強度CapEx與營運資金增加影響，FCF定性為戰略擴產型流出。｜籌碼底氣：2025年現金股利12.70元(殖利率2.54%)；2026-W53外資5日買超4,278.10張、投信賣超3,274.00張，融資維持率164.60%無斷頭風險。｜技術與支撐定位：收499.50元貼合17MA(499.76)，守穩45MA(490.72)、117MA(485.37)與189MA(473.68)，KD於47低檔金叉且MACD綠柱連3日收斂。籌碼呈土洋對作，外資連4日大買4,077張(20日均價496.50)，投信連8日調節3,948張；融資處20日20%低水位且維持率164.60%乾淨。惟量縮至2,150張，上檔523至538元套牢牆反壓重。",
+            "invalidation_rule": "2026Q3 DIO升至86.14天，OCF/NI降至62.47%，2026Q2曾出現FCF -35.24億元；2026-W53投信5日賣超3,274.00張呈土洋對作，量比0.55x短線量縮｜失效退場：收盤跌破454.00元硬停損執行；若進場後外資轉為連2日大賣超逾千張且189MA失守則提前退場；反彈逼近515元若量縮滯漲且投信續砍，移至成本保本。",
+            "committee_debate": "紅軍(MEDIUM/TWO_SPEED_UNCERTAIN): 投信連8日調節(-3,948張)且土洋劇烈對作：近4日外資大買+4,077張對決投信連賣-3,053張，投信20日成本519.00元處套牢狀態，500元上方解套賣壓沉重。；上方套牢量能牆與短線量縮：12/09爆量9,115張區間523.00~534.00元已跌破轉強反壓，並疊加60日最大量POC(538.00元)；12/31量能僅2,150張(低於20MA量3,898張)，難有效換手突破。；高Beta暴露系統性急殺風險：60日Beta達1.49，搭配紅燈大盤與外資逾10萬口期貨空單，且基本面DIO與短借偏高；次日盤前須盯防國際科技與PCB供應鏈波動及外部突發利空風險。 ｜ CIO(ACCEPT_AND_ADJUST): 採納紅軍對投信連賣、DIO升至86.14天及523至538元爆量套牢牆之警示。惟外資連4日強買逾4千張且融資低檔乾淨，放棄追價並下修進場價至117MA與189MA雙階低接，同時將TP1下移對齊523元壓力下緣，嚴控高Beta下檔風險。",
+            "sl_basis": "跌破12/28長下影線低點(454.50元)即宣告W底右腳結構破壞",
+            "tp1_basis": "12/09跌破之9,115張爆量套牢牆下緣與黃金分割0.618反壓(524元)",
+            "overnight_contract": "費半 <= -2.00%或台灣ETF <= -1.50%或VIX >= 25.00；或隔夜美股AI伺服器或PCB供應鏈重大砍單利空"
+          },
+          "signal_id": "20261231-3044"
         }
-      ]
+      ],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": []
     }
   ]
 }
