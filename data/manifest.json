@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31 19:09:10",
+  "updated_at": "2026-12-31 21:41:44",
   "available_dates": [
     "2026-12-31",
     "2026-12-30",
@@ -55,8 +55,7 @@
     "2026-12-04": "r",
     "2026-12-03": "r",
     "2026-12-02": "r",
-    "2026-12-01": "r",
-    "2026-11-30": "r"
+    "2026-12-01": "r"
   },
   "strategies_catalog": [
     {
@@ -73,6 +72,51 @@
     }
   ],
   "active_signals": [
+    {
+      "signal_id": "20261231-2603",
+      "signal_date": "2026-12-31",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2603",
+      "stock_name": "長榮",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 264.5,
+      "stop_loss": 239.5,
+      "tp1": 294.0,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261231-2609",
+      "signal_date": "2026-12-31",
+      "strategy_id": "alignment_2130",
+      "stock_id": "2609",
+      "stock_name": "陽明",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 60.5,
+      "stop_loss": 55.9,
+      "tp1": 68.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
+    {
+      "signal_id": "20261231-3045",
+      "signal_date": "2026-12-31",
+      "strategy_id": "alignment_2130",
+      "stock_id": "3045",
+      "stock_name": "台灣大",
+      "status": "WAITING",
+      "status_label": "模擬掛單未觸發",
+      "entry_price": 127.5,
+      "stop_loss": 120.0,
+      "tp1": 137.5,
+      "latest_close": null,
+      "price_date": "",
+      "trading_days_elapsed": 0
+    },
     {
       "signal_id": "20261230-2603",
       "signal_date": "2026-12-30",
@@ -260,62 +304,62 @@
       {
         "date": "2026-11-30",
         "cum_return_pct": 1.89,
-        "benchmark_pct": 0.0
+        "benchmark_pct": null
       },
       {
         "date": "2026-12-01",
         "cum_return_pct": 2.15,
-        "benchmark_pct": 1.02
+        "benchmark_pct": 0.0
       },
       {
         "date": "2026-12-02",
         "cum_return_pct": 2.37,
-        "benchmark_pct": 0.32
+        "benchmark_pct": -0.69
       },
       {
         "date": "2026-12-03",
         "cum_return_pct": 2.1,
-        "benchmark_pct": 2.25
+        "benchmark_pct": 1.21
       },
       {
         "date": "2026-12-04",
         "cum_return_pct": 1.8,
-        "benchmark_pct": -0.38
+        "benchmark_pct": -1.39
       },
       {
         "date": "2026-12-07",
         "cum_return_pct": 1.88,
-        "benchmark_pct": -5.43
+        "benchmark_pct": -6.39
       },
       {
         "date": "2026-12-08",
         "cum_return_pct": 1.91,
-        "benchmark_pct": -5.21
+        "benchmark_pct": -6.17
       },
       {
         "date": "2026-12-09",
         "cum_return_pct": 1.91,
-        "benchmark_pct": -6.05
+        "benchmark_pct": -7.0
       },
       {
         "date": "2026-12-10",
         "cum_return_pct": 1.8,
-        "benchmark_pct": -5.45
+        "benchmark_pct": -6.4
       },
       {
         "date": "2026-12-11",
         "cum_return_pct": 1.72,
-        "benchmark_pct": -10.47
+        "benchmark_pct": -11.38
       },
       {
         "date": "2026-12-14",
         "cum_return_pct": 1.65,
-        "benchmark_pct": -9.95
+        "benchmark_pct": -10.86
       },
       {
         "date": "2026-12-15",
         "cum_return_pct": 1.58,
-        "benchmark_pct": -12.2
+        "benchmark_pct": -13.09
       }
     ]
   },
@@ -329,7 +373,7 @@
         {
           "date": "2026-12-31",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         },
@@ -351,8 +395,8 @@
           "date": "2026-11-30",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 3,
-          "score": 82
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-27",
@@ -626,7 +670,7 @@
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
           "rank": 2,
-          "score": 88
+          "score": 0
         },
         {
           "date": "2026-11-27",
@@ -901,9 +945,9 @@
         {
           "date": "2026-12-31",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 3,
+          "score": 76
         },
         {
           "date": "2026-12-30",
@@ -937,8 +981,8 @@
           "date": "2026-11-30",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 4,
-          "score": 76
+          "rank": 3,
+          "score": 0
         },
         {
           "date": "2026-11-26",
@@ -958,9 +1002,9 @@
         {
           "date": "2026-12-31",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 1,
+          "score": 84
         },
         {
           "date": "2026-12-30",
@@ -994,8 +1038,8 @@
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 2,
-          "score": 78
+          "rank": 1,
+          "score": 0
         },
         {
           "date": "2026-11-26",
@@ -1058,7 +1102,7 @@
         {
           "date": "2026-12-31",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
+          "category": "WATCHLIST",
           "rank": null,
           "score": null
         },
@@ -1102,8 +1146,8 @@
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 3,
-          "score": 76
+          "rank": 2,
+          "score": 0
         },
         {
           "date": "2026-11-27",
@@ -1537,16 +1581,16 @@
     },
     "3045": {
       "stock_name": "台灣大",
-      "sector": "通信網路業",
+      "sector": "電信服務",
       "wantgoo_url": "https://www.wantgoo.com/stock/3045/technical-chart",
       "war_room_url": "charts/3045_fund.html",
       "appearances": [
         {
           "date": "2026-12-31",
           "strategy_id": "alignment_2130",
-          "category": "PENDING_SCAN",
-          "rank": null,
-          "score": null
+          "category": "TOP_PICK",
+          "rank": 2,
+          "score": 82
         }
       ]
     },
@@ -1693,8 +1737,8 @@
           "date": "2026-11-30",
           "strategy_id": "alignment_2130",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 90
+          "rank": 4,
+          "score": 0
         },
         {
           "date": "2026-11-27",
@@ -1941,8 +1985,8 @@
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 5,
-          "score": 65
+          "rank": 3,
+          "score": 0
         },
         {
           "date": "2026-11-27",
@@ -2150,7 +2194,7 @@
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
           "rank": 4,
-          "score": 68
+          "score": 0
         },
         {
           "date": "2026-11-23",
@@ -2207,8 +2251,8 @@
           "date": "2026-11-30",
           "strategy_id": "rebound_2200",
           "category": "TOP_PICK",
-          "rank": 1,
-          "score": 84
+          "rank": 5,
+          "score": 0
         },
         {
           "date": "2026-11-26",
