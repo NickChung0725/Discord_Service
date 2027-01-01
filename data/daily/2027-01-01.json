@@ -1,0 +1,139 @@
+{
+  "date": "2027-01-01",
+  "applies_to_date": "2027-01-04",
+  "applies_to_estimated": true,
+  "last_verified_date": "2027-01-01",
+  "market_overview": {
+    "light": "🔴紅燈 (空頭防禦警戒)",
+    "regime_state": "RED_DEFENSIVE",
+    "recommended_exposure_pct": 25,
+    "summary": "🔴紅燈｜TAIEX 收盤 38,835.27（17MA 38,121.25／45MA 40,059.41／117MA 43,679.87／189MA 42,866.32）— 空頭防禦警戒（跌破 45MA 且季線下彎，嚴格過濾基本面與現金流）｜💳 上市融資 4,218.8 億 單日 +16.1 億 / 上櫃融資 1,337.2 億 單日 +2.9 億（截至 12/31，兩市合計 5,556.1 億｜單日 +19.0 億 / 5日 +34.9 億｜🚨 散戶凹單未洗清（提防多殺多斷頭））｜🛡️ 建議總持倉上限：<= 25%",
+    "us_market": "",
+    "metrics": {
+      "benchmark": "TAIEX",
+      "close": 38835.27,
+      "change_pct": 0.0,
+      "change_base_date": "2026-12-31",
+      "ma17": 38121.25,
+      "ma45": 40059.41,
+      "ma117": 43679.87,
+      "ma189": 42866.32,
+      "ma17_up": false,
+      "ma45_down": true,
+      "margin_date": "2026-12-31",
+      "margin_total_yi": 5556.06,
+      "margin_chg_1d_yi": 19.04,
+      "margin_chg_5d_yi": 34.88,
+      "margin_regime": "🚨 散戶凹單未洗清（提防多殺多斷頭）",
+      "base_exposure": "<= 25%"
+    }
+  },
+  "strategies": [
+    {
+      "id": "alignment_2130",
+      "tab_name": "🔥 右側順勢強勢股",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 5,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "1216",
+          "stock_name": "統一",
+          "sector": "食品加工與綜合通路",
+          "close": 78.7,
+          "signal": "即將金叉",
+          "vol_status": "💧 量縮整理 (0.66x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/1216/technical-chart",
+            "war_room": "charts/1216_fund.html"
+          }
+        },
+        {
+          "stock_id": "2603",
+          "stock_name": "長榮",
+          "sector": "貨櫃航運",
+          "close": 271.0,
+          "signal": "剛金叉起漲",
+          "vol_status": "🔥 放量點火 (2.51x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2603/technical-chart",
+            "war_room": "charts/2603_fund.html"
+          }
+        },
+        {
+          "stock_id": "2609",
+          "stock_name": "陽明",
+          "sector": "貨櫃航運",
+          "close": 62.7,
+          "signal": "剛金叉起漲",
+          "vol_status": "➡️ 量能平穩 (1.11x｜5MA>20MA)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2609/technical-chart",
+            "war_room": "charts/2609_fund.html"
+          }
+        },
+        {
+          "stock_id": "2618",
+          "stock_name": "長榮航",
+          "sector": "航空客貨運",
+          "close": 48.8,
+          "signal": "即將金叉",
+          "vol_status": "📈 溫和放量 (1.34x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/2618/technical-chart",
+            "war_room": "charts/2618_fund.html"
+          }
+        },
+        {
+          "stock_id": "3045",
+          "stock_name": "台灣大",
+          "sector": "通信網路業",
+          "close": 129.0,
+          "signal": "即將金叉",
+          "vol_status": "➡️ 量能平穩 (0.92x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3045/technical-chart",
+            "war_room": "charts/3045_fund.html"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rebound_2200",
+      "tab_name": "🛡️ 型態A長均線反彈",
+      "status": "PENDING_AI",
+      "status_badge": "⏳ 等待盤後 AI 審計",
+      "total_candidates": 1,
+      "analyzed_count": 0,
+      "ai_model": "",
+      "strategy_comment": "⏳ 等待盤後 AI 審計：以下為盤後量化初選清單，AI 深度財報與三階低接點位將於排程完成後自動更新。",
+      "recommended_exposure_pct": null,
+      "has_false_negative_alert": false,
+      "top_picks": [],
+      "watchlist": [],
+      "avoid": [],
+      "pending_candidates": [
+        {
+          "stock_id": "3044",
+          "stock_name": "健鼎",
+          "sector": "印刷電路板-PCB製造",
+          "close": 499.5,
+          "signal": "W_BOTTOM_PULLBACK_SETUP",
+          "vol_status": "💧 量縮整理 (0.55x)",
+          "links": {
+            "wantgoo": "https://www.wantgoo.com/stock/3044/technical-chart",
+            "war_room": "charts/3044_fund.html"
+          }
+        }
+      ]
+    }
+  ]
+}
