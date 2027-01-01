@@ -1,5 +1,5 @@
 {
-  "updated_at": "2027-01-01 19:07:43",
+  "updated_at": "2027-01-01 21:38:05",
   "overall": {
     "settled_trades": 85,
     "win_rate_pct": 55.3,
@@ -90,6 +90,14 @@
     }
   ],
   "monthly": [
+    {
+      "period": "2027-01",
+      "settled_trades": 0,
+      "win_rate_pct": null,
+      "profit_factor": null,
+      "false_negative_rate_pct": null,
+      "whipsaw_count": 0
+    },
     {
       "period": "2026-12",
       "settled_trades": 34,
